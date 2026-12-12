@@ -143,7 +143,13 @@ async function openEdit() {
 
 /** Opens the sheet, writes the instruction and sends it. */
 async function send(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await openEdit());
+  await openEdit();
+  return sendFromForm(user);
+}
+
+/** The same from the form that is already open. */
+async function sendFromForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: '✏️ Поправи с AI' }));
   const sheet = await screen.findByRole('dialog', { name: 'Поправи с AI' });
   await user.type(
     within(sheet).getByLabelText('Какво да се промени?'),
@@ -289,7 +295,7 @@ describe('„Поправи с AI“ в редакцията', () => {
   });
 
   describe('добив и съвети', () => {
-    const REMINDER = 'Добивът е за старото количество (4 порции).';
+    const REMINDER = 'Добивът е за старото количество (4 порции). Провери го.';
     const withYield = {
       ...recipe,
       yieldText: 'около 300 мл',
@@ -336,6 +342,62 @@ describe('„Поправи с AI“ в редакцията', () => {
       await user.type(yieldField(), '!');
 
       expect(screen.queryByText(REMINDER)).not.toBeInTheDocument();
+    });
+
+    /** Човекът пише порции във формата, без да записва, и после приема поправка. */
+    async function acceptAfterTyping(
+      user: ReturnType<typeof userEvent.setup>,
+      typed: string,
+      accepted: number,
+    ) {
+      serveRevise(revised(accepted), 0, withYield);
+      await openEdit();
+      const servings = screen.getByLabelText('Порции');
+      await user.clear(servings);
+      await user.type(servings, typed);
+      expect(
+        screen.queryByText(/Добивът е за старото/),
+      ).not.toBeInTheDocument();
+      await sendFromForm(user);
+      await user.click(await screen.findByRole('button', { name: 'Приеми' }));
+      expect(servings).toHaveValue(String(accepted));
+    }
+
+    it('няма подсещане, когато поправката връща порциите на добива след незаписана смяна', async () => {
+      const user = userEvent.setup();
+      await acceptAfterTyping(user, '6', 4);
+
+      expect(
+        screen.queryByText(/Добивът е за старото/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('подсеща и когато човекът вече е написал порциите на поправката', async () => {
+      const user = userEvent.setup();
+      await acceptAfterTyping(user, '8', 8);
+
+      expect(yieldField()).toHaveAccessibleDescription(REMINDER);
+
+      const servings = screen.getByLabelText('Порции');
+      await user.clear(servings);
+      await user.type(servings, '4');
+      expect(screen.queryByText(REMINDER)).not.toBeInTheDocument();
+    });
+
+    it('добив, редактиран във формата, е за порциите в нея', async () => {
+      const user = userEvent.setup();
+      serveRevise(revised(4), 0, withYield);
+      await openEdit();
+      const servings = screen.getByLabelText('Порции');
+      await user.clear(servings);
+      await user.type(servings, '6');
+      await user.type(yieldField(), '!');
+      await sendFromForm(user);
+      await user.click(await screen.findByRole('button', { name: 'Приеми' }));
+
+      expect(yieldField()).toHaveAccessibleDescription(
+        'Добивът е за старото количество (6 порции). Провери го.',
+      );
     });
 
     it.each([

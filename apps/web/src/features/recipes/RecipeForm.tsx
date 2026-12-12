@@ -321,20 +321,17 @@ export function RecipeForm({
     () => initialValues ?? emptyRecipeFormValues(),
   );
   const [replacedKey, setReplacedKey] = useState(aiReplacement?.key);
-  /**
-   * GLOSSARY: Добив. Порциите, за които е написан добивът, след като поправка ги е сменила; `undefined` = няма за какво да
-   * се подсеща (и щом добивът се редактира).
-   */
-  const [yieldServings, setYieldServings] = useState<string>();
+  /** GLOSSARY: Добив. Порциите, за които е написан добивът: заредените или тези при последната му редакция. */
+  const [yieldServings, setYieldServings] = useState(values.servings);
+  /** Последната приета поправка е за други порции от тези на добива; редакцията на добива го нулира. */
+  const [yieldOutdated, setYieldOutdated] = useState(false);
   if (aiReplacement && aiReplacement.key !== replacedKey) {
     setReplacedKey(aiReplacement.key);
-    if (
-      yieldServings === undefined &&
-      values.yieldText.trim() !== '' &&
-      aiReplacement.servings !== undefined &&
-      aiReplacement.servings !== Number(values.servings)
-    ) {
-      setYieldServings(values.servings);
+    if (aiReplacement.servings !== undefined) {
+      setYieldOutdated(
+        values.yieldText.trim() !== '' &&
+          aiReplacement.servings !== Number(yieldServings),
+      );
     }
     setValues((current) => ({
       ...current,
@@ -435,12 +432,11 @@ export function RecipeForm({
     setValues((current) => ({ ...current, [key]: value }));
   }
 
-  // Върнати порции (от човека или от следваща поправка): добивът пак е за тях.
+  // Върне ли човекът порциите на добива, той пак е за тях.
   const yieldHint =
-    yieldServings === undefined ||
-    Number(yieldServings) === Number(values.servings)
-      ? undefined
-      : `Добивът е за старото количество (${yieldServings.trim() || '?'} порции).`;
+    yieldOutdated && Number(yieldServings) !== Number(values.servings)
+      ? `Добивът е за старото количество (${yieldServings.trim() || '?'} порции). Провери го.`
+      : undefined;
 
   function updateRowByKey(key: string, patch: Partial<IngredientRowValues>) {
     setValues((current) => ({
@@ -774,7 +770,8 @@ export function RecipeForm({
                 value={values.yieldText}
                 onChange={(event) => {
                   set('yieldText', event.target.value);
-                  setYieldServings(undefined);
+                  setYieldServings(values.servings);
+                  setYieldOutdated(false);
                 }}
               />
             )}
