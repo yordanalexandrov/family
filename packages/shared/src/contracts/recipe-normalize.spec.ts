@@ -421,6 +421,60 @@ describe('recipeNormalize.outputSchema: components', () => {
   });
 });
 
+describe('recipeNormalize.outputSchema: kind, yield and tips', () => {
+  it('keeps the kind of the recipe and the yield and tips of the source', () => {
+    const output = validOutput();
+    Object.assign(output.recipe, {
+      kind: 'sauce',
+      yieldText: 'около 300 мл',
+      tips: 'До 4 дни в хладилник.\nСтава и за салата.',
+    });
+
+    expect(outputSchema.parse(output).recipe).toMatchObject({
+      kind: 'sauce',
+      yieldText: 'около 300 мл',
+      tips: 'До 4 дни в хладилник.\nСтава и за салата.',
+    });
+  });
+
+  it('takes null for a source without yield and tips', () => {
+    expect(outputSchema.parse(validOutput()).recipe).toMatchObject({
+      kind: 'dish',
+      yieldText: null,
+      tips: null,
+    });
+  });
+
+  it('refuses an unknown kind, and an answer without the three fields', () => {
+    const output = validOutput();
+    output.recipe.kind = 'dressing';
+    expect(issuePaths(output)).toEqual(['recipe.kind']);
+
+    delete output.recipe.kind;
+    delete output.recipe.yieldText;
+    delete output.recipe.tips;
+    expect(issuePaths(output).sort()).toEqual([
+      'recipe.kind',
+      'recipe.tips',
+      'recipe.yieldText',
+    ]);
+  });
+
+  it('refuses a yield over 60 characters and tips over 500', () => {
+    const output = validOutput();
+    output.recipe.yieldText = 'м'.repeat(60);
+    output.recipe.tips = 'м'.repeat(500);
+    expect(issuePaths(output)).toEqual([]);
+
+    output.recipe.yieldText = 'м'.repeat(61);
+    output.recipe.tips = 'м'.repeat(501);
+    expect(issuePaths(output).sort()).toEqual([
+      'recipe.tips',
+      'recipe.yieldText',
+    ]);
+  });
+});
+
 describe('recipeNormalize.responseFormat', () => {
   it('is a strict JSON Schema: every object closed and every property required', () => {
     const { schema } = recipeNormalize.responseFormat;

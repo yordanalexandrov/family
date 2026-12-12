@@ -163,6 +163,16 @@ cp -p ~/.openclaw/workspace-family-meal/{SOUL,USER,IDENTITY}.md $W/
 
 Еднократно, **преди** първия deploy с [family-revise.md](family-revise.md) (#315), по „Нов агент с търсене: `family-cook`“ отгоре, с `family-revise` вместо `family-cook`: настройките на `family-recipe` (модел с fallback, `thinkingDefault`, `skills`, `subagents` и `tools`, т.е. с `web_search` и `web_fetch`). Проверки: `jq '.agents.entries["family-revise"].tools == .agents.entries["family-recipe"].tools' ~/.openclaw/openclaw.json` → `true`, същото за `family-revise-next`, и диагностиката за `web_search` отгоре срещу `family-revise-next`.
 
+Видът, добивът и съветите (#385, GLOSSARY: Вид на рецептата, Добив, Съвети): `import:smoke` има вградените случаи `sauce`, `dressing`, `marinade`, `spice` и `side`, а пържолите в марината (`steak`) трябва да останат ястие. Всеки отговор печата вида, таговете, добива и съветите; друг вид, добив или съвети, каквито източникът няма (или пропуснати), и слот таг извън ястие са ✗ и exit 1. За собствени източници `--kind <вид>` казва какъв вид се очаква от всички в пускането, а при линк се печатат и `recipeYield` и `description` на страницата, за да се сравнят добивът и съветите с източника:
+
+```bash
+export OPENCLAW_IMPORT_AGENT=family-import-next
+pnpm --filter api import:smoke -- --case sauce --case dressing --case marinade --case spice --case side --case steak --repeat 3
+pnpm --filter api import:smoke -- --kind sauce --url <линк> --url <линк> --repeat 2
+pnpm --filter api import:smoke -- --kind marinade --text-file <файл.txt или папка> --repeat 2
+pnpm --filter api import:smoke -- --kind side --photo <снимка или папка> --repeat 2
+```
+
 Компонентите (#325, GLOSSARY: Компонент): `import:smoke` има вградените случаи `risotto` (ризото за 1 порция с песто за 5) и `pizza` (плънка за 1 пица, тесто за 2), които трябва да дадат компонент, а мусаката `bg` (заливка за същите порции) не трябва; разминаване е ✗ и exit 1. `--repeat N` пуска всеки случай N пъти, а всеки отговор печата компонентите и на кой компонент е всеки ред. `suggest:smoke` печата компонентите на всяко предложение с редовете им, `--no-component` прави предложение с компонент ✗ (за мусака), а `--repeat N` пита N пъти.
 
 `revise:smoke` поправя мусаката от фикстурата `recipe-revise.input.json` с „картофите искат още 20 мин“ (времето трябва да стане 110 мин), „заливката е малко, двойна доза“ и „никъде не пише сол“, ризото за 1 порция с песто за 5 с „пестото е за 5 порции, направи го за 1“, указание, за което трябва търсене (бешамел вместо кисело мляко с обичайната доза за тава 30×20), и указание извън рецептата, което трябва да е `noResults`. Всеки случай се пуска `--repeat` пъти (по подразбиране 2), а `--case <име>` пуска само него. Всеки случай казва кои продукти и стъпки указанието може да смени; всички други, порциите, времето и подготовката трябва да са дословно същите, иначе ✗ и exit 1. Поправка, която не сменя нищо, също е ✗. За всеки отговор се печатат бележката, сменените, махнатите и новите редове и стъпки, порциите и времето. `--recipe` (рецепта от `GET /api/recipes/:id`) с `--instruction "…"` пуска свое указание, без проверки. Регистърът е seed продуктите с измислени id-та.

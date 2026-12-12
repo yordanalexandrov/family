@@ -73,7 +73,7 @@ export interface RecipeSuggestionsService {
   getRequest(id: string): Promise<SuggestionRequestDetail>;
   /**
    * Copies the (edited) suggestion into the registry and marks it approved, in one transaction. Without `appliance` in
-   * the input the recipe takes the suggestion's; `null` is none.
+   * the input the recipe takes the suggestion's; `null` is none. So with `yieldText` and `tips`, and with `kind`.
    */
   approveSuggestion(
     id: string,
@@ -195,6 +195,20 @@ function applianceOf(suggestion: AnyRecipeSuggestion): string | null {
 }
 
 /**
+ * The kind, the yield and the tips the agent gave the suggestion of an import (GLOSSARY: Вид на рецептата, Добив,
+ * Съвети); nothing for one of `recipe.suggest`, which is always a dish.
+ */
+function kindFieldsOf(
+  suggestion: AnyRecipeSuggestion,
+): Pick<ApproveSuggestionInput, 'kind' | 'yieldText' | 'tips'> {
+  if (suggestion.origin !== 'import') {
+    return {};
+  }
+  const { kind, yieldText, tips } = suggestion.payload;
+  return { kind, yieldText, tips };
+}
+
+/**
  * Suggestion requests and the decisions on their suggestions (GLOSSARY: Заявка за предложения, Предложение за рецепта),
  * also on the one suggestion of an import (`recipe.normalize`): approval and rejection do not depend on the origin. Created once in `buildApp()` as `app.recipeSuggestions`. Requests go through `requests`, registered with
  * {@link suggestionRequestStore}.
@@ -246,8 +260,12 @@ export function createRecipeSuggestionsService({
     approveSuggestion(id, input, actingUserId) {
       return db.transaction(async (tx) => {
         const proposed = await lockWith(tx, id, 'proposed', ALREADY_DECIDED);
+        const fromAgent = kindFieldsOf(proposed);
         const {
           appliance = applianceOf(proposed),
+          kind = fromAgent.kind,
+          yieldText = fromAgent.yieldText,
+          tips = fromAgent.tips,
           revisionId,
           ...rest
         } = input;
@@ -256,7 +274,13 @@ export function createRecipeSuggestionsService({
         }
         const recipe = await addRecipe(
           tx,
-          { ...rest, ...(appliance === null ? {} : { appliance }) },
+          {
+            ...rest,
+            kind,
+            yieldText,
+            tips,
+            ...(appliance === null ? {} : { appliance }),
+          },
           proposed.origin === 'import'
             ? await importedSource(tx, proposed.importRequestId)
             : undefined,

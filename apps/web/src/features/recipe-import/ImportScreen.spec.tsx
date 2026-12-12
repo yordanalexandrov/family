@@ -5,7 +5,7 @@ import type {
   RecipeImportRequest,
   RecipeSuggestion,
 } from '@family/shared';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -253,6 +253,52 @@ describe('ImportScreen', () => {
         ],
       },
     ]);
+  });
+
+  it('внесен сос идва с вида, добива и съветите си; поправени или изтрити, отиват с „Одобри“', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const api = serveImport({
+      ...DONE,
+      suggestion: {
+        ...importedSuggestion,
+        payload: {
+          ...importedSuggestion.payload,
+          kind: 'sauce',
+          yieldText: 'около 300 мл',
+          tips: 'До 4 дни в хладилник.',
+          tags: ['quick'],
+          ingredients: importedSuggestion.payload.ingredients.filter(
+            (line) => line.newProduct === null,
+          ),
+        },
+      },
+    });
+
+    renderApp(`/recipes/import/${importId}`);
+
+    const kind = await screen.findByRole('combobox', { name: 'Вид' });
+    expect(kind).toHaveDisplayValue('Сос');
+    const yieldText = screen.getByRole('textbox', { name: 'Добив' });
+    expect(yieldText).toHaveValue('около 300 мл');
+    const tips = screen.getByRole('textbox', { name: 'Съвети' });
+    expect(tips).toHaveValue('До 4 дни в хладилник.');
+
+    await user.selectOptions(kind, 'Марината');
+    await user.clear(yieldText);
+    await user.type(tips, ' Не се замразява.');
+    await user.click(screen.getByRole('button', { name: 'Одобри' }));
+
+    await waitFor(() =>
+      expect(api.approved).toEqual([
+        expect.objectContaining({
+          kind: 'marinade',
+          yieldText: null,
+          tips: 'До 4 дни в хладилник. Не се замразява.',
+          tags: ['quick'],
+        }),
+      ]),
+    );
   });
 
   it('„Отхвърли“ връща към „Внеси рецепта“ с toast „Отхвърлено · Върни“; „Върни“ отваря пак прегледа', async () => {

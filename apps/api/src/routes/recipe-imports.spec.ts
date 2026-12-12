@@ -1483,6 +1483,96 @@ describe('deciding an imported suggestion', () => {
     ).toEqual(payload.ingredients.map(() => null));
   });
 
+  it('a suggestion stored before the kind, the yield and the tips reads as a dish without them', async () => {
+    const suggestion = await aSuggestion();
+    await app.db.execute(
+      sql`update recipe_suggestion set payload = payload - 'kind' - 'yieldText' - 'tips' where id = ${suggestion.id}`,
+    );
+
+    const response = await getImport(suggestion.importRequestId);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().suggestion.payload).toMatchObject({
+      kind: 'dish',
+      yieldText: null,
+      tips: null,
+    });
+  });
+
+  /** The suggestion of an imported sauce, whose agent also gave it a slot tag. */
+  async function aSauce() {
+    answerInTurn((input) => {
+      const answer = normalizeAnswer(input);
+      if (answer.recipe) {
+        Object.assign(answer.recipe, {
+          kind: 'sauce',
+          yieldText: 'около 300 мл',
+          tips: 'До 4 дни в хладилник.',
+          tags: ['dinner', 'quick'],
+        });
+      }
+      return answer;
+    });
+    const { suggestion } = await finished(
+      await imported({ kind: 'text', text: BLOG_TEXT }),
+    );
+    if (!suggestion) {
+      throw new Error('import without a suggestion');
+    }
+    return suggestion;
+  }
+
+  async function approvedWith(
+    suggestion: ImportedSuggestion,
+    overrides: object,
+  ) {
+    const response = await decide(suggestion.id, 'approve', {
+      ...editedInput(suggestion),
+      ...overrides,
+    });
+    expect(response.statusCode).toBe(201);
+    const { recipe } = approvedSuggestionResponseSchema.parse(response.json());
+    const stored = await getRecipe(recipe.id);
+    return stored.json().recipe as Recipe;
+  }
+
+  it('a sauce approved by a client with an older schema enters the registry as a sauce, with its yield and tips and without slot tags', async () => {
+    const suggestion = await aSauce();
+    expect(suggestion.payload).toMatchObject({
+      kind: 'sauce',
+      yieldText: 'около 300 мл',
+      tips: 'До 4 дни в хладилник.',
+    });
+
+    expect(await approvedWith(suggestion, {})).toMatchObject({
+      kind: 'sauce',
+      yieldText: 'около 300 мл',
+      tips: 'До 4 дни в хладилник.',
+      tags: ['quick'],
+    });
+  });
+
+  it('approval with yieldText: null and tips: null removes them, and keeps the kind it does not name', async () => {
+    expect(
+      await approvedWith(await aSauce(), { yieldText: null, tips: null }),
+    ).toMatchObject({ kind: 'sauce', yieldText: null, tips: null });
+  });
+
+  it('approval takes the kind, the yield and the tips the person edited; as a dish it keeps its slots', async () => {
+    expect(
+      await approvedWith(await aSauce(), {
+        kind: 'dish',
+        yieldText: '2 буркана',
+        tips: 'Замразява се.',
+      }),
+    ).toMatchObject({
+      kind: 'dish',
+      yieldText: '2 буркана',
+      tips: 'Замразява се.',
+      tags: ['dinner', 'quick'],
+    });
+  });
+
   /** The recipe of an approved text import (with its link), as `GET /api/recipes/:id` reads it. */
   async function approvedRecipe() {
     const suggestion = await aSuggestion();

@@ -80,11 +80,15 @@ export type SuggestionPayload = z.infer<typeof suggestionPayloadSchema>;
 
 /**
  * A `NormalizedRecipe` of `recipe.normalize` as an import's suggestion stores it: its steps are step objects (with a
- * place for a photo), not the contract's text. One stored before the preparation or the components reads with none.
+ * place for a photo), not the contract's text. One stored before the preparation or the components reads with none, and
+ * one stored before the kind, the yield and the tips (#385) as a `dish` without them.
  */
 export const importPayloadSchema = normalizedRecipeSchema.extend({
   steps: z.array(recipeStepSchema).min(1),
   preparation: normalizedRecipeSchema.shape.preparation.default([]),
+  kind: normalizedRecipeSchema.shape.kind.default('dish'),
+  yieldText: normalizedRecipeSchema.shape.yieldText.default(null),
+  tips: normalizedRecipeSchema.shape.tips.default(null),
 });
 
 export type ImportPayload = z.infer<typeof importPayloadSchema>;
@@ -169,7 +173,8 @@ export type RecipeSuggestionResponse = z.infer<
 
 /**
  * `POST /api/recipe-suggestions/:id/approve`: the (edited) recipe. Without `appliance` the recipe takes the suggestion's,
- * `null` is none (the user chose „Без уред“).
+ * `null` is none (the user chose „Без уред“). So do `yieldText` and `tips`, and without `kind` the recipe is of the
+ * suggestion's, so a client with an older schema (Рецептурникът) keeps what it does not know.
  */
 export const approveSuggestionInputSchema = recipeInputFieldsSchema
   // The source of an approved import is the api's to copy (GLOSSARY: Източник на рецепта), not the client's.

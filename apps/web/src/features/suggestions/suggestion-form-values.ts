@@ -53,8 +53,8 @@ export function suggestionToFormValues(
 /**
  * Началните стойности на `RecipeForm` от внасяне. Редът с `ingredientId` идва свързан с продукта от `linked`
  * (регистъра); редът с `newProduct` остава неразрешен, с предложеното име и форма „Нов продукт“, попълнена от него.
- * Бележката на реда (оригиналната единица) остава в рецептата, а подготовката и компонентите идват във формата, за да
- * се поправят.
+ * Бележката на реда (оригиналната единица) остава в рецептата, а видът, добивът, съветите, подготовката и компонентите
+ * идват във формата, за да се поправят.
  */
 export function importToFormValues(
   recipe: ImportPayload,
@@ -66,7 +66,10 @@ export function importToFormValues(
   return {
     ...emptyRecipeFormValues(),
     title: recipe.title,
+    kind: recipe.kind,
     servings: String(recipe.servings),
+    yieldText: recipe.yieldText ?? '',
+    tips: recipe.tips ?? '',
     prepMinutes: recipe.prepMinutes === null ? '' : String(recipe.prepMinutes),
     sourceUrl: displaySourceUrl(sourceUrl ?? ''),
     tags: [...recipe.tags],

@@ -17,7 +17,7 @@
 - `SuggestForm.tsx:submit` — без слот не се праща; празните полета не се включват
 - `SuggestScreen.tsx:parseSuggestSearch` — ястие (`mealId`) има само с деня си (`mealDate`); формата праща `mealId`, докато редът „За ястието от …“ не е махнат с „Махни“
 - `SuggestionReview.tsx:SuggestionReview` — преглед само при статус `proposed`, иначе `Decided`
-- `SuggestionReview.tsx:ReviewSuggestion` — „Одобри“ е изключен само докато тече търсенето на продуктите (`useResolvedIngredients`); при несвързан ред `RecipeForm` (`requireResolvedIngredients`) отваря листа му вместо да праща; при рецепта със същото заглавие основното действие е „Отвори“; `revisionId` се праща само при приета поправка; „Без уред“ се праща изрично като `appliance: null`, иначе api-то взима уреда на предложението
+- `SuggestionReview.tsx:ReviewSuggestion` — „Одобри“ е изключен само докато тече търсенето на продуктите (`useResolvedIngredients`); при несвързан ред `RecipeForm` (`requireResolvedIngredients`) отваря листа му вместо да праща; при рецепта със същото заглавие основното действие е „Отвори“; `revisionId` се праща само при приета поправка; „Без уред“ се праща изрично като `appliance: null`, иначе api-то взима уреда на предложението; видът, добивът и съветите на внасянето идват във формата (`suggestion-form-values.ts:importToFormValues`), защото тя винаги праща и трите
 - `SuggestionReview.tsx:ReviewSuggestion` — „✏️ Поправи с AI“ снима формата (`toRevisableRecipe` → `revisionBaseOf`) и отваря `ReviseSheet` с цел `suggestionId`; приетата поправка влиза във формата през `revisionReplacement`
 - `DecisionToast.tsx:DecisionToast` — след „Отвори“ (`leaving` ref) не чисти search-а
 - `SuggestionCard.tsx:DINNER_AHEAD_MINUTES` — вечеря над 6 часа показва „иска подготовка от предния ден“

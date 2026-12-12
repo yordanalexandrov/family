@@ -1,7 +1,10 @@
 {
   "recipe": {
     "title": "Пилешко филе с ориз на фурна",
+    "kind": "dish",
     "servings": 4,
+    "yieldText": null,
+    "tips": null,
     "prepMinutes": 50,
     "tags": ["lunch", "dinner"],
     "assumptions": "Порциите са „4–6“ в източника: взех 4. 1 чаша ориз е около 200 г, а 2 скилидки чесън са 2 бр.",

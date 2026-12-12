@@ -636,6 +636,10 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
     expect(recipe).toMatchObject({
       title: suggestion.payload.title,
       sourceUrl: suggestion.payload.sourceUrl,
+      // `recipe.suggest` gives no kind, yield or tips: its recipes are dishes.
+      kind: 'dish',
+      yieldText: null,
+      tips: null,
     });
     expect(recipe.ingredients).toHaveLength(input.ingredients.length);
     expect(approved).toMatchObject({

@@ -1,12 +1,14 @@
 // Imports recipes through the real `family-import` agent, through the api's OpenClaw client, and prints them.
 // Manual check against the gateway (docs/openclaw/README.md → "Smoke преди merge"); not part of `pnpm test`.
-//   pnpm --filter api import:smoke -- [--case bg|en|beans|steak|fan|salad|risotto|pizza] [--repeat N] [--text-file <file or dir> ...] [--source-url <url>] [--url <link> ...] [--photo <file or dir> ...] [--save out.json]
+//   pnpm --filter api import:smoke -- [--case bg|en|beans|steak|fan|salad|risotto|pizza|sauce|dressing|marinade|spice|side] [--kind <kind>] [--repeat N] [--text-file <file or dir> ...] [--source-url <url>] [--url <link> ...] [--photo <file or dir> ...] [--save out.json]
 // Without `--text-file`, `--url` or `--photo` it imports the built-in texts: a Bulgarian blog post („Продукти:“ /
 // „Начин на приготвяне:“, a range of servings, cups and cloves), an English recipe with cups and ounces, four
 // short Bulgarian recipes for the preparation (soaked beans, a marinated steak, chicken in a fan oven, a salad), and two
 // for the components (GLOSSARY: Компонент, #325): a risotto for 1 with a pesto for 5 and a pizza whose dough is for
 // two. Those two must give a component and the moussaka of „bg“ (a topping for the same servings) must not; a miss is
-// ✗ and exit 1. `--repeat` runs every case that many times. `--url`
+// ✗ and exit 1. Five more are not dishes (GLOSSARY: Вид на рецептата, #385): a sauce, a dressing, a marinade, a spice
+// mix and a side; each case says its kind and whether the text has a yield and tips, and a slot tag on anything but a
+// dish is ✗ for every source. `--kind` is the kind expected of the given texts, links and photos. `--repeat` runs every case that many times. `--url`
 // fetches and reads the page the way the api does (services/recipe-page) before the agent; its `HowToStep.image`s go
 // as references (`s1`, …), and after the answer the photos the agent chose are downloaded and made JPEGs as the api
 // does (`prepareStepPhotos`: public addresses, 10 MB, 10 s, at most 50 megapixels), without storing them. `--photo` makes the picture
@@ -23,11 +25,15 @@ import {
   IMPORT_PHOTO_MAX_SIDE,
   IMPORT_PHOTOS_MAX_BYTES,
   importPhotoLayout,
+  isSlotTag,
   preparationKind,
   preparationLabel,
+  RECIPE_KIND_LABELS_BG,
+  type RecipeKind,
   type RecipeNormalizeInput,
   type RecipeNormalizeOutput,
   type RecipeNormalizeSource,
+  recipeKindSchema,
   recipeNormalize,
   UNIT_LABELS_BG,
 } from '@family/shared';
@@ -201,6 +207,67 @@ const SALAD = `Шопска салата
 
 Нарежете доматите, краставицата и чушката на кубчета, а лука на полумесеци. Смесете ги, посолете и полейте с олиото. Настържете сиренето отгоре и поръсете с магданоз.`;
 
+const SAUCE = `Чимичури
+
+Класическият аржентински зелен сос за месо. Получават се около 300 мл.
+
+1 връзка магданоз
+4 скилидки чесън
+1 ч.л. сух риган
+1/2 ч.л. люти люспи
+50 мл червен винен оцет
+150 мл зехтин
+1 ч.л. сол
+
+Накълцайте магданоза и чесъна на ситно с нож, не в пасатор. Смесете ги с ригана, люспите, солта и оцета и оставете 10 минути. Долейте зехтина и разбъркайте.
+
+Съвет: в затворен буркан се пази до 4 дни в хладилник. Чудесен е и за риба на скара. Вместо магданоз може да сложите половината кориандър.`;
+
+const DRESSING = `Honey Mustard Dressing
+
+Ingredients
+1/4 cup olive oil
+2 tbsp Dijon mustard
+2 tbsp honey
+2 tbsp lemon juice
+salt and pepper
+
+Whisk everything together in a small bowl until smooth and creamy.
+
+Perfect for a quick dinner salad! Keeps in the fridge for up to 1 week; shake well before using.`;
+
+const MARINADE = `Марината за пилешки крилца
+
+За 1 кг крилца:
+4 с.л. соев сос
+2 с.л. мед
+2 с.л. олио
+3 скилидки чесън
+1 парче джинджифил (2 см)
+
+Настържете чесъна и джинджифила. Разбъркайте всичко, докато медът се разтвори. Залейте крилцата и ги оставете в хладилника поне 2 часа.`;
+
+const SPICE = `Подправка за барбекю (суха смес)
+
+Стига за едно малко бурканче, около 100 г.
+
+3 с.л. пушен червен пипер
+2 с.л. кафява захар
+1 с.л. сол
+1 с.л. чесън на прах
+1 ч.л. кимион
+1 ч.л. черен пипер
+
+Смесете всичко в купа и разтрийте бучките на захарта с пръсти. Пресипете в бурканче.
+
+Пази се на тъмно и сухо до 6 месеца.`;
+
+const SIDE = `Картофено пюре (гарнитура)
+
+Продукти за 4 порции: 1 кг картофи, 150 мл топло прясно мляко, 60 г масло, сол.
+
+Обелете картофите, нарежете ги и ги сварете в подсолена вода за около 20 минути. Отцедете ги и ги намачкайте с маслото. Добавете млякото на части и разбийте до гладко пюре.`;
+
 /**
  * One thing to import: a name for the output and the source as the api would send it; what reading the page gave or
  * the photo as sent (`page`); why it cannot go to the agent (`fetchFailure`: a page that does not open, a photo the api
@@ -211,6 +278,11 @@ interface SmokeCase {
   name: string;
   /** GLOSSARY: Компонент — whether the recipe must have a component (`true`) or must not (`false`); unchecked when absent. */
   component?: boolean;
+  /** GLOSSARY: Вид на рецептата — the kind the recipe must have; unchecked when absent. */
+  kind?: RecipeKind;
+  /** GLOSSARY: Добив, Съвети — whether the source has them, so the recipe must (`true`) or must not; unchecked when absent. */
+  yieldText?: boolean;
+  tips?: boolean;
   source?: RecipeNormalizeSource;
   page?: string;
   fetchFailure?: string;
@@ -223,31 +295,106 @@ const BUILT_IN: SmokeCase[] = [
     name: 'bg',
     // The moussaka's topping („За заливката“) is for the same servings: never a component.
     component: false,
+    kind: 'dish',
+    yieldText: false,
     source: {
       kind: 'text',
       text: BULGARIAN_BLOG,
       url: 'https://blog.example/musaka-kato-na-baba',
     },
   },
-  { name: 'en', source: { kind: 'text', text: ENGLISH_RECIPE } },
+  { name: 'en', kind: 'dish', source: { kind: 'text', text: ENGLISH_RECIPE } },
   // Preparation (#283): soaking from the evening, a marinade and the fridge without an oven, an oven with a fan and a
   // rack, and a dish with neither oven nor preparation; „bg“ is an oven at 200° without a mode, „en“ °F and °C.
-  { name: 'beans', source: { kind: 'text', text: BEANS } },
-  { name: 'steak', source: { kind: 'text', text: STEAK } },
-  { name: 'fan', source: { kind: 'text', text: FAN_CHICKEN } },
-  { name: 'salad', source: { kind: 'text', text: SALAD } },
+  {
+    name: 'beans',
+    kind: 'dish',
+    yieldText: false,
+    tips: false,
+    source: { kind: 'text', text: BEANS },
+  },
+  // Its marinade is part of the dish: one kind for the whole recipe.
+  {
+    name: 'steak',
+    kind: 'dish',
+    yieldText: false,
+    source: { kind: 'text', text: STEAK },
+  },
+  {
+    name: 'fan',
+    kind: 'dish',
+    yieldText: false,
+    tips: false,
+    source: { kind: 'text', text: FAN_CHICKEN },
+  },
+  {
+    name: 'salad',
+    kind: 'side',
+    yieldText: false,
+    tips: false,
+    source: { kind: 'text', text: SALAD },
+  },
   // Components (#325): a pesto for 5 next to a risotto for 1, a dough for two pizzas next to a topping for one.
   {
     name: 'risotto',
     component: true,
+    kind: 'dish',
     source: { kind: 'text', text: RISOTTO },
   },
-  { name: 'pizza', component: true, source: { kind: 'text', text: PIZZA } },
+  {
+    name: 'pizza',
+    component: true,
+    kind: 'dish',
+    source: { kind: 'text', text: PIZZA },
+  },
+  // Kinds (#385): with a yield and tips, with one of them, with neither.
+  {
+    name: 'sauce',
+    component: false,
+    kind: 'sauce',
+    yieldText: true,
+    tips: true,
+    source: { kind: 'text', text: SAUCE },
+  },
+  {
+    name: 'dressing',
+    component: false,
+    kind: 'sauce',
+    yieldText: false,
+    tips: true,
+    source: { kind: 'text', text: DRESSING },
+  },
+  {
+    name: 'marinade',
+    component: false,
+    kind: 'marinade',
+    yieldText: false,
+    tips: false,
+    source: { kind: 'text', text: MARINADE },
+  },
+  {
+    name: 'spice',
+    component: false,
+    kind: 'spice_mix',
+    yieldText: true,
+    tips: true,
+    source: { kind: 'text', text: SPICE },
+  },
+  {
+    name: 'side',
+    component: false,
+    kind: 'side',
+    yieldText: false,
+    tips: false,
+    source: { kind: 'text', text: SIDE },
+  },
 ];
 
-const USAGE = `Usage: pnpm --filter api import:smoke -- [--case <name>] [--repeat N] [--text-file <file or dir> ...] [--source-url <url>] [--url <link> ...] [--photo <file or dir> ...] [--save out.json]
+const USAGE = `Usage: pnpm --filter api import:smoke -- [--case <name>] [--kind <kind>] [--repeat N] [--text-file <file or dir> ...] [--source-url <url>] [--url <link> ...] [--photo <file or dir> ...] [--save out.json]
   no options         the built-in cases (${BUILT_IN.map((c) => c.name).join(', ')})
   --case <name>      only that built-in case (repeatable)
+  --kind <kind>      the kind every given text, link and photo must come out as (${recipeKindSchema.options.join(', ')});
+                     goes with --text-file, --url or --photo, the built-in cases have their own
   --repeat <N>       run every case N times (default 1)
   --text-file <p>    pasted text from a file, or every *.txt in a directory (repeatable); replaces the built-in cases
   --source-url <url> the source link sent with every --text-file
@@ -265,6 +412,7 @@ const { values } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
   options: {
     case: { type: 'string', multiple: true },
+    kind: { type: 'string' },
     repeat: { type: 'string' },
     'text-file': { type: 'string', multiple: true },
     'source-url': { type: 'string' },
@@ -326,7 +474,11 @@ async function pageCases(links: string[]): Promise<SmokeCase[]> {
       : `text ${page.text?.length ?? 0} знака, ${photos}`;
     cases.push({
       name: link,
-      page: `краен URL ${page.url}, ${sent}, свалено за ${seconds} s`,
+      page: `краен URL ${page.url}, ${sent}, свалено за ${seconds} s${
+        page.jsonLd
+          ? `\n   В източника: recipeYield ${JSON.stringify(page.jsonLd.recipeYield) ?? '—'}, description ${JSON.stringify(page.jsonLd.description) ?? '—'}`
+          : ''
+      }`,
       source: page.jsonLd
         ? { kind: 'page', url: page.url, jsonLd: page.jsonLd }
         : { kind: 'page', url: page.url, text: page.text ?? '' },
@@ -451,7 +603,18 @@ async function selectCases(): Promise<SmokeCase[]> {
     if (cases.length === 0) {
       usage('No *.txt files or photos found.');
     }
-    return cases;
+    const { kind } = values;
+    if (kind === undefined) {
+      return cases;
+    }
+    const expected = recipeKindSchema.safeParse(kind);
+    if (!expected.success) {
+      usage(`Unknown kind ${kind}.`);
+    }
+    return cases.map((c) => ({ ...c, kind: expected.data }));
+  }
+  if (values.kind) {
+    usage('--kind goes with --text-file, --url or --photo.');
   }
   if (values['source-url']) {
     usage('--source-url goes with --text-file.');
@@ -563,6 +726,9 @@ function summary(
   const newCount = recipe.ingredients.filter((line) => line.newProduct).length;
   return [
     `${recipe.title} (${recipe.servings} порции, ${recipe.prepMinutes ?? '?'} мин, ${recipe.tags.join(', ') || 'без тагове'})`,
+    `   Вид: ${RECIPE_KIND_LABELS_BG[recipe.kind]} (${recipe.kind})`,
+    `   Добив: ${recipe.yieldText ?? 'няма'}`,
+    `   Съвети: ${recipe.tips ?? 'няма'}`,
     `   Допускания: ${recipe.assumptions || '—'}`,
     `   Компоненти: ${recipe.components.length === 0 ? 'няма' : recipe.components.map((c) => `${c.name} · за ${c.servings} порции (${recipe.ingredients.filter((line) => line.component === recipe.components.indexOf(c)).length} реда)`).join('; ')}`,
     `   Продукти: ${recipe.ingredients.length}, нови: ${newCount}`,
@@ -617,6 +783,49 @@ function componentCheck(
   };
 }
 
+/**
+ * `✓`/`✗` for the kind, the yield and the tips a case expects, and for any source `✗` when something that is not a dish
+ * has a slot tag (GLOSSARY: Вид на рецептата).
+ */
+function kindCheck(
+  { kind, yieldText, tips }: Pick<SmokeCase, 'kind' | 'yieldText' | 'tips'>,
+  { recipe }: RecipeNormalizeOutput,
+): { line: string; ok: boolean } {
+  if (!recipe) {
+    const ok = kind === undefined;
+    return { line: ok ? '' : `   Вид: ✗ трябва ${kind}, няма рецепта\n`, ok };
+  }
+  const checks: { ok: boolean; text: string }[] = [];
+  if (kind !== undefined) {
+    checks.push({
+      ok: recipe.kind === kind,
+      text: `Вид: трябва ${kind}, е ${recipe.kind}`,
+    });
+  }
+  for (const [label, expected, value] of [
+    ['добив', yieldText, recipe.yieldText],
+    ['съвети', tips, recipe.tips],
+  ] as const) {
+    if (expected !== undefined) {
+      checks.push({
+        ok: (value !== null) === expected,
+        text: `Източникът е ${expected ? 'с' : 'без'} ${label}, рецептата е ${value === null ? 'без' : 'с'}`,
+      });
+    }
+  }
+  if (recipe.kind !== 'dish') {
+    const slots = recipe.tags.filter(isSlotTag);
+    checks.push({
+      ok: slots.length === 0,
+      text: `Без слот тагове: ${slots.join(', ') || 'няма'}`,
+    });
+  }
+  return {
+    line: checks.map((c) => `   ${c.ok ? '✓' : '✗'} ${c.text}\n`).join(''),
+    ok: checks.every((c) => c.ok),
+  };
+}
+
 const runs = cases.flatMap((c) =>
   Array.from({ length: repeat }, (_, run) =>
     repeat === 1 ? c : { ...c, name: `${c.name} #${run + 1}` },
@@ -626,6 +835,9 @@ const runs = cases.flatMap((c) =>
 for (const {
   name,
   component,
+  kind,
+  yieldText,
+  tips,
   source,
   page,
   fetchFailure,
@@ -673,11 +885,12 @@ for (const {
           )
         : { photos: new Map<string, string>(), dropped: 0 };
     const expected = componentCheck(component, output);
-    if (!expected.ok) {
+    const ofKind = kindCheck({ kind, yieldText, tips }, output);
+    if (!expected.ok || !ofKind.ok) {
       failed = true;
     }
     process.stdout.write(
-      `[${name}] ${summary(output, seconds, stepImages, checked.photos, checked.dropped)}${expected.line}\n`,
+      `[${name}] ${summary(output, seconds, stepImages, checked.photos, checked.dropped)}${expected.line}${ofKind.line}\n`,
     );
     saved[name] = output;
   } catch (error) {
