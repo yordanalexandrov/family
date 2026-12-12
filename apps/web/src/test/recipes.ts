@@ -4,6 +4,7 @@ import {
   type LinkedRecipe,
   type MealExtra,
   type Recipe,
+  type RecipeKind,
   type RecipeSummary,
 } from '@family/shared';
 import { HttpResponse, http } from 'msw';
@@ -163,6 +164,26 @@ export function toSummary(recipe: Recipe): RecipeSummary {
     rating,
     openRevision,
   };
+}
+
+/** `GET /api/recipes` върху `recipes` като api: по заглавие (`q`) и по вид (`kind`). */
+export function serveRecipeSearch(recipes: readonly Recipe[]) {
+  server.use(
+    http.get('/api/recipes', ({ request }) => {
+      const search = new URL(request.url).searchParams;
+      const q = (search.get('q') ?? '').toLowerCase();
+      const kinds = search.getAll('kind') as RecipeKind[];
+      return HttpResponse.json({
+        recipes: recipes
+          .filter(
+            (recipe) =>
+              recipe.title.toLowerCase().includes(q) &&
+              (kinds.length === 0 || kinds.includes(recipe.kind)),
+          )
+          .map(toSummary),
+      });
+    }),
+  );
 }
 
 /** Една заявка за оценка: `rating: null` е `DELETE`. */

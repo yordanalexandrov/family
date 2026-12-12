@@ -3,6 +3,7 @@ import {
   extraBatches,
   type Meal,
   type MealComment,
+  type MealExtra,
   type MealPlan,
   type MenuProposalRequest,
   type MenuReworkRequest,
@@ -289,9 +290,13 @@ export function serveMealRestores(plan: MealPlan) {
 
 /**
  * `PUT`/`DELETE /api/menu/meals/:id/extras/:recipeId` върху ястията на `plan` като api: дозите и „Вече е направено“ на
- * едно допълнение или махането му; връща ястието. Връща заявките по ред.
+ * едно допълнение или махането му; връща ястието. `brings` дава какво идва с рецепта, която още не е допълнение: тя и
+ * свързаните ѝ. Връща заявките по ред.
  */
-export function serveMealExtras(plan: MealPlan) {
+export function serveMealExtras(
+  plan: MealPlan,
+  brings: Record<string, MealExtra[]> = {},
+) {
   const requests: { method: string; path: string; body?: unknown }[] = [];
   const handle = async (
     request: Request,
@@ -317,12 +322,16 @@ export function serveMealExtras(plan: MealPlan) {
       '/api/menu/meals/:id/extras/:recipeId',
       async ({ params, request }) => {
         const body = (await request.json()) as PutMealExtra;
+        const recipeId = String(params.recipeId);
         return handle(
           request,
           String(params.id),
           (extras, { servings }) =>
-            extras.map((extra) =>
-              extra.recipeId !== params.recipeId
+            (extras.some((extra) => extra.recipeId === recipeId)
+              ? extras
+              : [...extras, ...(brings[recipeId] ?? [])]
+            ).map((extra) =>
+              extra.recipeId !== recipeId
                 ? extra
                 : {
                     ...extra,

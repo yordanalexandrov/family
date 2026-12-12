@@ -204,7 +204,8 @@ export const mealExtraParamsSchema = z.object({
 
 /**
  * `PUT /api/menu/meals/:id/extras/:recipeId`: what the day says about the extra; a field left out stays as it is.
- * `batches` (GLOSSARY: Доза) is only for a preparation, `null` goes back to the computed ones. Answers the meal.
+ * `batches` (GLOSSARY: Доза) is only for a preparation, `null` goes back to the computed ones. `{}` adds the recipe when
+ * it is not an extra yet, with the linked recipes it brings. Answers the meal.
  */
 export const putMealExtraSchema = z
   .object({

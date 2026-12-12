@@ -736,3 +736,194 @@ describe('extras of a meal: changed and removed for the day', () => {
     unsubscribe();
   });
 });
+
+/** „Добави“: `PUT` without anything to change. */
+function addExtra(mealId: string, recipeId: string) {
+  return putExtra(mealId, recipeId, {});
+}
+
+describe('extras of a meal: added for the day', () => {
+  let monday: string;
+  let rice: string;
+  let chimichurri: string;
+
+  /** Monday with the chicken, its rice and its chimichurri (for 6; the meal is for 2). */
+  beforeEach(async () => {
+    ({ rice, chimichurri } = await chickenWithSides());
+    monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+  });
+
+  it('a salad comes after the others and brings its dressing, to this meal only', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    const dressing = await seedRecipe('Дресинг', 'sauce', 2);
+    await linkRecipes(salad, [dressing]);
+    // The removed one leaves a hole in the positions.
+    await removeExtra(monday, rice);
+
+    const response = await addExtra(monday, salad);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().meal.extras).toMatchObject([
+      { title: 'Чимичури' },
+      { title: 'Салата', batches: null, ready: false },
+      { title: 'Дресинг', batches: { count: 1, chosen: false }, ready: false },
+    ]);
+    expect((await readMeals())[0].extras).toEqual(response.json().meal.extras);
+    const recipe = (await inject('GET', `/api/recipes/${CHICKEN}`)).json()
+      .recipe;
+    expect(
+      recipe.linkedRecipes.map((linked: { title: string }) => linked.title),
+    ).toEqual(['Ориз', 'Чимичури']);
+  });
+
+  it('a dish can be one too', async () => {
+    const response = await addExtra(monday, LENTILS);
+
+    expect(response.json().meal.extras[2]).toMatchObject({
+      recipeId: LENTILS,
+      kind: 'dish',
+      batches: null,
+    });
+  });
+
+  it('added again changes nothing: not its batches and readiness, nor what was removed after it', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    const dressing = await seedRecipe('Дресинг', 'sauce');
+    await linkRecipes(salad, [dressing, chimichurri]);
+    await putExtra(monday, chimichurri, { batches: 3, ready: true });
+    await addExtra(monday, salad);
+    await removeExtra(monday, dressing);
+    const before = (await readMeals())[0].extras;
+
+    const again = await addExtra(monday, salad);
+    const sauce = await addExtra(monday, chimichurri);
+
+    expect([again.statusCode, sauce.statusCode]).toEqual([200, 200]);
+    expect(sauce.json().meal.extras).toEqual(before);
+    expect(before).toMatchObject([
+      { title: 'Ориз' },
+      { title: 'Чимичури', batches: { count: 3, chosen: true }, ready: true },
+      { title: 'Салата' },
+    ]);
+  });
+
+  it('brings neither the main recipe, nor an archived one, nor what the main one lost for the day', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    const dressing = await seedRecipe('Дресинг', 'sauce');
+    const herbs = await seedRecipe('Билкова смес', 'spice_mix');
+    await linkRecipes(salad, [CHICKEN, dressing, herbs]);
+    await inject('POST', `/api/recipes/${dressing}/archive`);
+    await removeExtra(monday, rice);
+
+    const response = await addExtra(monday, salad);
+
+    expect(titles(response.json().meal)).toEqual([
+      'Чимичури',
+      'Салата',
+      'Билкова смес',
+    ]);
+  });
+
+  it('brings as many as fit in 10, then refuses another one with nothing stored', async () => {
+    for (let n = 1; n <= 5; n += 1) {
+      await addExtra(monday, await seedRecipe(`Гарнитура ${n}`, 'side'));
+    }
+    const salad = await seedRecipe('Салата', 'side');
+    const sauces: string[] = [];
+    for (let n = 1; n <= 4; n += 1) {
+      sauces.push(await seedRecipe(`Сос ${n}`, 'sauce'));
+    }
+    await linkRecipes(salad, [chimichurri, ...sauces]);
+
+    const full = (await addExtra(monday, salad)).json().meal;
+
+    expect(titles(full)).toHaveLength(10);
+    expect(titles(full).slice(7)).toEqual(['Салата', 'Сос 1', 'Сос 2']);
+    const refused = await addExtra(monday, sauces[2] ?? '');
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({
+      error: 'conflict',
+      message:
+        'Към ястието вече има 10 допълнения, повече не се събират. Махни някое.',
+    });
+    expect((await addExtra(monday, salad)).statusCode).toBe(200);
+    expect((await readMeals())[0].extras).toEqual(full.extras);
+  });
+
+  it('answers 400 for the main recipe, an unknown one and an archived one', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    await inject('POST', `/api/recipes/${salad}/archive`);
+
+    const main = await addExtra(monday, CHICKEN);
+    const unknown = await addExtra(
+      monday,
+      'd0000000-0000-4000-8000-000000000001',
+    );
+    const archived = await addExtra(monday, salad);
+
+    expect(main.statusCode).toBe(400);
+    expect(main.json()).toMatchObject({ error: 'invalid_action' });
+    for (const response of [unknown, archived]) {
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'invalid_reference' });
+    }
+    expect((await readMeals())[0].extras).toHaveLength(2);
+  });
+
+  it('is refused as the other changes: no acting user, no recipe, a rework, a past day', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+
+    const nobody = await app.inject({
+      method: 'PUT',
+      url: `/api/menu/meals/${monday}/extras/${salad}`,
+      payload: {},
+    });
+    expect(nobody.statusCode).toBe(400);
+
+    const empty = (await readMeals())[1].id;
+    expect((await addExtra(empty, salad)).json()).toMatchObject({
+      code: 'meal_without_recipe',
+    });
+
+    await testDb().execute(
+      sql`insert into menu_rework_request (week_start, plan_id, requested_by)
+          select week_start, id, ${DANI.id} from meal_plan`,
+    );
+    expect((await addExtra(monday, salad)).json()).toMatchObject({
+      code: 'menu_reworking',
+    });
+    await testDb().execute(sql`delete from menu_rework_request`);
+
+    clock = TUESDAY;
+    expect((await addExtra(monday, salad)).json()).toMatchObject({
+      code: 'past_meal',
+    });
+    expect((await readMeals())[0].extras).toHaveLength(2);
+  });
+
+  it('keeps the votes and the thread, writes no news and signals both screens', async () => {
+    const vote = await app.inject({
+      method: 'PUT',
+      url: `/api/menu/meals/${monday}/vote`,
+      headers: { 'x-acting-user': POLI.id },
+      payload: { value: 'down' },
+    });
+    const { extras: _before, ...before } = vote.json().meal;
+    const news = await testDb().select().from(menuActivity);
+    const salad = await seedRecipe('Салата', 'side');
+    const signals: unknown[] = [];
+    const unsubscribe = app.events.subscribe((event) => signals.push(event));
+
+    const { extras, ...after } = (await addExtra(monday, salad)).json().meal;
+    unsubscribe();
+
+    expect(extras).toHaveLength(3);
+    expect(after).toEqual(before);
+    expect(await testDb().select().from(menuActivity)).toEqual(news);
+    expect(signals).toEqual([
+      { type: 'menu.changed', weekStart: WEEK },
+      { type: 'shopping.changed', weekStart: WEEK },
+    ]);
+  });
+});

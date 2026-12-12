@@ -1,7 +1,7 @@
-import type { Meal, MealPlan } from '@family/shared';
-import { screen, within } from '@testing-library/react';
+import type { Meal, MealPlan, Recipe } from '@family/shared';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { delay, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dinnerRecipes,
@@ -14,7 +14,13 @@ import {
   thisWeek,
 } from '../../test/menu';
 import { apiError, dani, fixtureNow, poli, server } from '../../test/msw';
-import { chimichurri, extraOf, riceSide } from '../../test/recipes';
+import {
+  chimichurri,
+  extraOf,
+  omelette,
+  riceSide,
+  serveRecipeSearch,
+} from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
 const [, , moussaka] = dinnerRecipes;
@@ -26,6 +32,21 @@ const withExtras = (overrides: Partial<Meal> = {}): Partial<Meal> => ({
   extras: [extraOf(riceSide), extraOf(chimichurri)],
   ...overrides,
 });
+
+const salad: Recipe = {
+  ...riceSide,
+  id: 'bbbbbbbb-0000-4000-8000-000000000011',
+  title: 'Зелена салата',
+};
+
+const dressing: Recipe = {
+  ...chimichurri,
+  id: 'bbbbbbbb-0000-4000-8000-000000000012',
+  title: 'Дресинг',
+};
+
+/** Мусаката като рецепта от регистъра: основната на ястието. */
+const main: Recipe = { ...omelette, id: moussaka.id, title: moussaka.title };
 
 /** Листът на ястието от деня `day` (0 = понеделник), отворен от адреса, и редът „Към ястието“ в него. */
 async function openRow(plan: MealPlan, day: number) {
@@ -252,6 +273,177 @@ describe('MealSheet: „Към ястието“ (ADR-0019)', () => {
 
     const friday = screen.getByRole('dialog', { name: 'петък, 6 ноември' });
     expect(within(friday).queryByText('Към ястието')).toBeNull();
+  });
+
+  describe('„Добави“', () => {
+    beforeEach(() =>
+      serveRecipeSearch([
+        dressing,
+        salad,
+        main,
+        { ...omelette, title: 'Зелен омлет' },
+        riceSide,
+        chimichurri,
+      ]),
+    );
+
+    const add = (view: HTMLElement) =>
+      within(view).queryByRole('button', { name: 'Добави' });
+
+    async function openSearch(plan: MealPlan) {
+      const opened = await openExtras(plan);
+      await opened.user.click(
+        within(opened.view).getByRole('button', { name: 'Добави' }),
+      );
+      const search = within(opened.sheet).getByRole('region', {
+        name: 'Добави към ястието',
+      });
+      const options = () =>
+        within(within(search).getByRole('list', { name: 'Рецепти' }))
+          .queryAllByRole('button')
+          .map((button) => button.textContent);
+      return { ...opened, search, options };
+    }
+
+    const extraTitles = (sheet: HTMLElement) =>
+      within(within(sheet).getByRole('region', { name: 'Към ястието' }))
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('.meal-extra__title')?.textContent);
+
+    it('салатата донася дресинга си и двете се виждат', async () => {
+      const plan = planFor(thisWeek, {
+        3: withExtras({ extras: [extraOf(chimichurri)] }),
+      });
+      const requests = serveMealExtras(plan, {
+        [salad.id]: [extraOf(salad), extraOf(dressing)],
+      });
+      const { user, sheet, search, options } = await openSearch(plan);
+      expect(within(search).getByRole('searchbox')).toHaveFocus();
+      // Без закаченото чимичури и без ястия.
+      await waitFor(() =>
+        expect(options()).toEqual([
+          'ДресингСос',
+          'Зелена салатаГарнитура',
+          'Бял оризГарнитура',
+        ]),
+      );
+
+      await user.click(
+        within(search).getByRole('button', { name: /Зелена салата/ }),
+      );
+
+      await waitFor(() =>
+        expect(extraTitles(sheet)).toEqual([
+          'Чимичури',
+          'Зелена салата',
+          'Дресинг',
+        ]),
+      );
+      expect(requests).toEqual([
+        {
+          method: 'PUT',
+          path: `/api/menu/meals/${plan.meals[3]?.id}/extras/${salad.id}`,
+          body: {},
+        },
+      ]);
+    });
+
+    it('избраната се вижда веднага, преди отговора', async () => {
+      const plan = planFor(thisWeek, { 3: withExtras({ extras: [] }) });
+      server.use(
+        http.put('/api/menu/meals/:id/extras/:recipeId', async () => {
+          await delay('infinite');
+        }),
+      );
+      const { user, sheet, search } = await openSearch(plan);
+
+      await user.click(
+        await within(search).findByRole('button', { name: /Дресинг/ }),
+      );
+
+      await waitFor(() => expect(extraTitles(sheet)).toEqual(['Дресинг']));
+      expect(within(sheet).getByRole('status')).toHaveTextContent('1 доза');
+    });
+
+    it('ястие излиза при търсене по име, след гарнитурите; основната я няма', async () => {
+      const plan = planFor(thisWeek, { 3: withExtras() });
+      const { user, search, options } = await openSearch(plan);
+      const box = within(search).getByRole('searchbox', {
+        name: 'Търси рецепта',
+      });
+
+      await user.type(box, 'зелен');
+      await waitFor(() =>
+        expect(options()).toEqual(['Зелена салатаГарнитура', 'Зелен омлет']),
+      );
+      await user.clear(box);
+      await user.type(box, moussaka.title);
+
+      expect(
+        await within(search).findByText('Няма друга рецепта с това име.'),
+      ).toBeVisible();
+    });
+
+    it('„Назад“ от търсенето връща към допълненията, после към прегледа', async () => {
+      const plan = planFor(thisWeek, { 3: withExtras() });
+      const { user, sheet, search } = await openSearch(plan);
+
+      await user.click(within(search).getByRole('button', { name: 'Назад' }));
+      expect(extraTitles(sheet)).toEqual(['Бял ориз', 'Чимичури']);
+      await user.click(within(sheet).getByRole('button', { name: 'Добави' }));
+      window.history.back();
+      await waitFor(() =>
+        expect(extraTitles(sheet)).toEqual(['Бял ориз', 'Чимичури']),
+      );
+      window.history.back();
+
+      expect(
+        await within(sheet).findByRole('button', { name: /^Към ястието/ }),
+      ).toBeVisible();
+    });
+
+    it('при отказ показва съобщението на api-то и маха избраната', async () => {
+      const plan = planFor(thisWeek, { 3: withExtras() });
+      server.use(
+        http.put('/api/menu/meals/:id/extras/:recipeId', () =>
+          apiError(409, 'conflict', 'Към ястието вече има 10 допълнения.'),
+        ),
+      );
+      const { user, sheet, search } = await openSearch(plan);
+
+      await user.click(
+        await within(search).findByRole('button', { name: /Дресинг/ }),
+      );
+
+      expect(
+        await within(sheet).findByText('Към ястието вече има 10 допълнения.'),
+      ).toBeVisible();
+      expect(extraTitles(sheet)).toEqual(['Бял ориз', 'Чимичури']);
+    });
+
+    it('при 10 допълнения вместо „Добави“ пише защо го няма', async () => {
+      const plan = planFor(thisWeek, {
+        3: withExtras({
+          extras: Array.from({ length: 10 }, (_, n) => ({
+            ...extraOf(riceSide),
+            recipeId: `bbbbbbbb-0000-4000-8000-0000000001${10 + n}`,
+            title: `Гарнитура ${n + 1}`,
+          })),
+        }),
+      });
+      const { user, view, extra } = await openExtras(plan);
+      serveMealExtras(plan);
+      expect(add(view)).toBeNull();
+      expect(
+        within(view).getByText(/^Към ястието има 10 допълнения/),
+      ).toBeVisible();
+
+      await user.click(
+        extra('Гарнитура 3').getByRole('button', { name: /^Махни/ }),
+      );
+
+      expect(add(view)).toBeVisible();
+    });
   });
 
   describe('само за четене', () => {

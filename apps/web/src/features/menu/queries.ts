@@ -18,6 +18,7 @@ import {
   type PutMealExtra,
   putMealExtraSchema,
   putVoteSchema,
+  type RecipeSummary,
   swapMealsSchema,
   totalServings,
   type UpdateMeal,
@@ -223,11 +224,13 @@ export interface MealExtraChange {
   recipeId: string;
   /** `null` маха допълнението от ястието. */
   values: PutMealExtra | null;
+  /** „Добави“ (с празни `values`): рецептата, която още не е допълнение, за да се види веднага. */
+  added?: RecipeSummary;
 }
 
 /**
- * Дозите, „Вече е направено“ или махането на едно допълнение (GLOSSARY: Допълнение към ястие): `PUT` и `DELETE`. Не е
- * смяна на ястието: разговорът и гласовете остават. Оптимистично, за да се броят бързите натискания на − / +; заявките
+ * Дозите, „Вече е направено“, добавянето или махането на едно допълнение (GLOSSARY: Допълнение към ястие): `PUT` и `DELETE`. Не е
+ * смяна на ястието: разговорът и гласовете остават. Свързаните на добавената идват с отговора. Оптимистично, за да се броят бързите натискания на − / +; заявките
  * чакат една друга, а в кеша влиза само отговорът на последната, за да не върне брояча назад. При грешка планът се
  * връща както е бил и се презарежда.
  */
@@ -250,17 +253,20 @@ export function useChangeMealExtra(weekStart: DateKey) {
               body: JSON.stringify(putMealExtraSchema.parse(values)),
             },
       ).then((body) => body.meal),
-    async onMutate({ meal, recipeId, values }) {
+    async onMutate({ meal, recipeId, values, added }) {
       await queryClient.cancelQueries({ queryKey: menuKeys.plan(weekStart) });
       setMeal(queryClient, weekStart, {
         ...meal,
-        extras: meal.extras.flatMap((extra) =>
-          extra.recipeId !== recipeId
-            ? extra
-            : values === null
-              ? []
-              : changedExtra(extra, values, meal),
-        ),
+        extras: [
+          ...meal.extras.flatMap((extra) =>
+            extra.recipeId !== recipeId
+              ? extra
+              : values === null
+                ? []
+                : changedExtra(extra, values, meal),
+          ),
+          ...(added ? [newExtra(added, meal)] : []),
+        ],
       });
       return { previous: meal };
     },
@@ -279,6 +285,20 @@ export function useChangeMealExtra(weekStart: DateKey) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     },
   });
+}
+
+/** Току-що добавената рецепта като допълнение: сметнати дози и неготова. */
+function newExtra(recipe: RecipeSummary, meal: Meal): MealExtra {
+  const { id, title, kind, archivedAt, servings } = recipe;
+  return {
+    recipeId: id,
+    title,
+    kind,
+    archivedAt,
+    servings,
+    batches: extraBatches(recipe, null, totalServings(meal.servings)),
+    ready: false,
+  };
 }
 
 /** Допълнението, както api-то ще го върне след `values`. */

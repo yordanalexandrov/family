@@ -1,9 +1,4 @@
-import type {
-  LinkedRecipe,
-  Recipe,
-  RecipeInput,
-  RecipeKind,
-} from '@family/shared';
+import type { LinkedRecipe, Recipe, RecipeInput } from '@family/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -15,7 +10,7 @@ import {
   linkTo,
   omelette,
   riceSide,
-  toSummary,
+  serveRecipeSearch,
 } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
@@ -25,21 +20,8 @@ const registry = [chickenWithRice, omelette, riceSide, chimichurri];
 function serveForm(linkedRecipes: LinkedRecipe[], recipes = registry) {
   let stored: Recipe = { ...chickenWithRice, linkedRecipes };
   const saved: RecipeInput[] = [];
+  serveRecipeSearch(recipes);
   server.use(
-    http.get('/api/recipes', ({ request }) => {
-      const search = new URL(request.url).searchParams;
-      const q = (search.get('q') ?? '').toLowerCase();
-      const kinds = search.getAll('kind') as RecipeKind[];
-      return HttpResponse.json({
-        recipes: recipes
-          .filter(
-            (recipe) =>
-              recipe.title.toLowerCase().includes(q) &&
-              (kinds.length === 0 || kinds.includes(recipe.kind)),
-          )
-          .map(toSummary),
-      });
-    }),
     http.get(`/api/recipes/${chickenWithRice.id}`, () =>
       HttpResponse.json({ recipe: stored }),
     ),

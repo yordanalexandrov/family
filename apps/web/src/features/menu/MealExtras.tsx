@@ -1,6 +1,7 @@
 import {
   EXTRA_BATCHES_MAX,
   extraBatches,
+  MEAL_EXTRAS_MAX,
   type Meal,
   type MealExtra,
   type PutMealExtra,
@@ -12,9 +13,46 @@ import type { MealExtraChange } from './queries';
 
 /**
  * Под-изгледът „Към ястието“ в листа на ястието (GLOSSARY: Допълнение към ястие, ADR-0019): всяко допълнение с вида
- * му, − / + дози само за заготовка, „Вече е направено“ и „Махни“, все за този ден. С `readOnly` само се чете.
+ * му, − / + дози само за заготовка, „Вече е направено“ и „Махни“, а под тях „Добави“ (`onAdd`), докато станат
+ * `MEAL_EXTRAS_MAX`; все за този ден. С `readOnly` само се чете.
  */
 export function MealExtras({
+  meal,
+  readOnly,
+  onChange,
+  onAdd,
+}: {
+  meal: Meal;
+  readOnly: boolean;
+  onChange: (change: MealExtraChange) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <>
+      {meal.extras.length === 0 ? (
+        <p className="meal-extras__note">Няма нищо към ястието.</p>
+      ) : (
+        <ExtrasList meal={meal} readOnly={readOnly} onChange={onChange} />
+      )}
+      {!readOnly &&
+        (meal.extras.length < MEAL_EXTRAS_MAX ? (
+          <button
+            type="button"
+            className="button button--quiet meal-extras__add"
+            onClick={onAdd}
+          >
+            Добави
+          </button>
+        ) : (
+          <p className="meal-extras__note">
+            Към ястието има {MEAL_EXTRAS_MAX} допълнения, повече не се събират.
+          </p>
+        ))}
+    </>
+  );
+}
+
+function ExtrasList({
   meal,
   readOnly,
   onChange,
@@ -23,9 +61,6 @@ export function MealExtras({
   readOnly: boolean;
   onChange: (change: MealExtraChange) => void;
 }) {
-  if (meal.extras.length === 0) {
-    return <p className="meal-extras__empty">Няма нищо към ястието.</p>;
-  }
   return (
     <ul className="meal-extras">
       {meal.extras.map((extra) => (

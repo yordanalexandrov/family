@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { batches } from '../food/component.js';
 import { isPreparationKind, type RecipeKind } from '../food/recipe-kind.js';
 
-/** At most this many extras (GLOSSARY: Допълнение към ястие) come to a meal with its recipe. */
+/** The most extras (GLOSSARY: Допълнение към ястие) of a meal: those that come with its recipe and those added by hand. */
 export const MEAL_EXTRAS_MAX = 10;
 
 /** The most batches (GLOSSARY: Доза) of an extra a person can choose. */

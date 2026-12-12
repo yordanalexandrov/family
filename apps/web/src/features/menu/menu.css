@@ -812,9 +812,13 @@ button.meal-sheet__row:hover {
   list-style: none;
 }
 
-.meal-extras__empty {
+.meal-extras__note {
   margin: 0;
   color: var(--color-text-muted);
+}
+
+.meal-extras__add {
+  align-self: flex-start;
 }
 
 .meal-extra {

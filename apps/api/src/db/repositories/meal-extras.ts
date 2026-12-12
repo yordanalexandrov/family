@@ -1,11 +1,13 @@
 import {
   extraBatches,
+  MEAL_EXTRAS_MAX,
+  type Meal,
   type MealExtra,
   type PutMealExtra,
   type Servings,
   totalServings,
 } from '@family/shared';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { recipe } from '../schema/food.js';
 import { type KeptMealExtra, mealExtra } from '../schema/menu.js';
@@ -97,6 +99,41 @@ export async function replaceMealExtras(
       })),
     );
   }
+}
+
+/**
+ * Adds `recipeId` after the extras of `meal`, with the recipes it brings (`followLinks`) that are not there yet, as many
+ * as fit in {@link MEAL_EXTRAS_MAX}; those already there stay as they are. The caller has checked that there is room for
+ * the recipe itself. Run it in a transaction that holds the week's lock.
+ */
+export async function addMealExtra(
+  db: DbExecutor,
+  meal: Pick<Meal, 'id' | 'recipeId' | 'extras'>,
+  recipeId: string,
+): Promise<void> {
+  const taken = new Set(meal.extras.map((extra) => extra.recipeId));
+  if (meal.recipeId !== null) {
+    taken.add(meal.recipeId);
+  }
+  const brought = followLinks(await listRecipeLinks(db), recipeId, {
+    taken,
+    limit: MEAL_EXTRAS_MAX - meal.extras.length - 1,
+  });
+  // Not the count of the extras: a removed one leaves a hole.
+  const [last] = await db
+    .select({ position: max(mealExtra.position) })
+    .from(mealExtra)
+    .where(eq(mealExtra.mealId, meal.id));
+  const first = (last?.position ?? -1) + 1;
+  await db.insert(mealExtra).values(
+    [recipeId, ...brought].map((id, index) => ({
+      mealId: meal.id,
+      recipeId: id,
+      position: first + index,
+      batches: null,
+      ready: false,
+    })),
+  );
 }
 
 /** Writes what `values` carries of one extra of a meal; a meal without it stays as it is. */

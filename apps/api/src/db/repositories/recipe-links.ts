@@ -37,16 +37,28 @@ export async function listRecipeLinks(db: DbExecutor): Promise<RecipeLinks> {
  * linked recipes, then theirs, and so on in breadth; each once, without `recipeId` itself, at most
  * {@link MEAL_EXTRAS_MAX}. An archived recipe is not taken and its links are not followed. The only place that follows
  * links: everything else reads the extras of the meal.
+ *
+ * For a recipe added to a meal that has others: `taken` are the recipes already there, neither taken again nor followed
+ * (what they bring was decided for the day), and `limit` is how many still fit.
  */
-export function followLinks(links: RecipeLinks, recipeId: string): string[] {
+export function followLinks(
+  links: RecipeLinks,
+  recipeId: string,
+  {
+    taken = new Set(),
+    limit = MEAL_EXTRAS_MAX,
+  }: { taken?: ReadonlySet<string>; limit?: number } = {},
+): string[] {
   // A Set keeps the order of insertion and also goes over what is added to it during the loop: it is the queue.
   const found = new Set([recipeId]);
   for (const id of found) {
     for (const linked of links.get(id) ?? []) {
-      if (found.size > MEAL_EXTRAS_MAX) {
+      if (found.size > limit) {
         break;
       }
-      found.add(linked);
+      if (!taken.has(linked)) {
+        found.add(linked);
+      }
     }
   }
   found.delete(recipeId);

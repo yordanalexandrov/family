@@ -122,7 +122,7 @@ export const menuRoutes: FastifyPluginAsyncZod = async (app) => {
     }),
   );
 
-  // GLOSSARY: Допълнение към ястие (ADR-0019): its batches and „Вече е направено“ for the day, and „Махни“.
+  // GLOSSARY: Допълнение към ястие (ADR-0019): its batches and „Вече е направено“ for the day, „Добави“ (an empty body) and „Махни“.
   app.put(
     '/api/menu/meals/:id/extras/:recipeId',
     {
@@ -133,7 +133,7 @@ export const menuRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => ({
-      meal: await service.updateExtra(
+      meal: await service.putExtra(
         request.params.id,
         request.params.recipeId,
         request.body,

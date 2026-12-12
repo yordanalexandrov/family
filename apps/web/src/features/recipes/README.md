@@ -12,7 +12,7 @@
 - `RecipeEditor.tsx:NewRecipeScreen`, `EditRecipeScreen`, `parseEditRecipeSearch` — `/recipes/new` и `/recipes/$id/edit` (`?revise`)
 - `RecipeList.tsx:RecipeList`, `RecipeView.tsx:RecipeView`, `RecipeFiltersSheet.tsx:RecipeFiltersSheet`, `RecipeFilters`, `NO_FILTERS`, `clearedFilters`, `countFilters` — регистър, рецепта, филтри
 - `IngredientLineSheet.tsx:IngredientLineSheet`, `IngredientPicker.tsx:IngredientPicker`, `NewIngredientForm.tsx:NewIngredientForm`, `StepSheet.tsx:StepSheet`, `ComponentSheet.tsx:ComponentSheet` — листовете на формата
-- `LinkedRecipesField.tsx:LinkedRecipesField`, `LinkedRecipePicker.tsx:LinkedRecipePicker` — „Върви с“ във формата (GLOSSARY: Свързана рецепта): редовете с листа им и търсенето в регистъра; `LinkedRecipeBadges.tsx:LinkedRecipeBadges` — видът и „Архивирана“ до заглавието, и в изгледа
+- `LinkedRecipesField.tsx:LinkedRecipesField`, `LinkedRecipePicker.tsx:LinkedRecipePicker` — „Върви с“ във формата (GLOSSARY: Свързана рецепта): редовете с листа им и листът за добавяне; `RecipeSearch.tsx:RecipeSearch` — търсенето в регистъра, и за „Добави“ към ястие (`features/menu`); `LinkedRecipeBadges.tsx:LinkedRecipeBadges` — видът и „Архивирана“ до заглавието, и в изгледа
 - `refinements.ts:useRequestRefinement`, `useRefinement`; `RefineSheet.tsx:RefineSheet`, `ComparisonColumn` — „Подобри рецептата“
 - `revisions.ts:useRequestRevision`, `useRevision`, `useRejectRevision`, `useRefreshRevision`, `revisionReplacement`, `revisionBaseOf`, `RevisionTarget`, `RevisionBase`, `ComparedLine` (ползват се и от `features/suggestions` за поправка на предложение); `ReviseSheet.tsx:ReviseSheet`; `OpenRevisionBadge.tsx:OpenRevisionBadge` — „Поправи с AI“
 - `RecipeSource.tsx:RecipeSource` — „Източник“ (GLOSSARY: Източник на рецепта): линк в нов таб, лист с текста (и с линка) или снимките в `PhotoViewer` с номер „1/3“; ползва се и от `features/suggestions`
@@ -30,7 +30,7 @@
 - `RecipeForm.tsx:RecipeForm` — `aiReplacement` се прилага веднъж за нов `key` (`replacedKey`)
 - `RecipeForm.tsx:RecipeForm` — слот таговете се показват само при вид „Ястие“; избраните преди смяната остават във формата, докато не се запише
 - `RecipeForm.tsx:RecipeForm` — поправка, сменила порциите, показва до „Добив“, че е за старото количество; подсещането не спира записа и го няма, щом добивът се редактира или порциите се върнат
-- `LinkedRecipePicker.tsx:LinkedRecipePicker` — без търсене предлага само гарнитури и заготовки, при търсене всеки вид; самата рецепта, вече избраните и архивираните ги няма
+- `RecipeSearch.tsx:RecipeSearch` — без търсене предлага само гарнитури и заготовки, при търсене всеки вид, ястията последни; самата рецепта, вече избраните и архивираните ги няма
 - `recipe-form-values.ts:toRecipeInput` — „Върви с“ се праща винаги, и `[]` (без полето api-то пази записаните)
 - `RecipeEditor.tsx:useSaveAndView` — 409 `revision_stale` не записва и опреснява поправката
 - `RecipeView.tsx:RecipeDetails` — оценка, редакция и архив искат действащ потребител; „Готви“, „Как мина?“ и „Източник“ само на интерактивно устройство

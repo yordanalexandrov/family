@@ -7,6 +7,7 @@ import {
   isAiLine,
   isEmptyMeal,
   isPastMeal,
+  MEAL_EXTRAS_MAX,
   MENU_PROPOSE_MIN_RECIPES,
   MENU_REWORKING_MESSAGE,
   MENU_SLOTS,
@@ -30,6 +31,7 @@ import {
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
 import {
+  addMealExtra,
   copyLinkedRecipes,
   deleteMealExtra,
   replaceMealExtras,
@@ -71,6 +73,7 @@ import { hasPendingRework } from '../db/repositories/menu-reworks.js';
 import { listUseUp } from '../db/repositories/pantry.js';
 import {
   countMenuRecipes,
+  isActiveRecipe,
   isMenuRecipe,
   listMenuRecipes,
 } from '../db/repositories/recipes.js';
@@ -112,6 +115,10 @@ const NO_RECIPE_FOR_EXTRAS =
   'Ястието е без рецепта: допълнения има само към рецепта';
 /** A side or a dish is made for the servings of the meal: it has no batches (GLOSSARY: Доза). */
 const NO_BATCHES = 'Дози има само заготовката';
+const EXTRA_OF_ITSELF = 'Рецептата на ястието не може да е допълнение към него';
+const NOT_EXTRA_RECIPE = 'Рецептата не е в регистъра или е архивирана';
+/** The 409 of „Добави“ for a meal that already has {@link MEAL_EXTRAS_MAX} extras. */
+const EXTRAS_FULL = `Към ястието вече има ${MEAL_EXTRAS_MAX} допълнения, повече не се събират. Махни някое.`;
 const NO_SUCH_COMMENT = 'Няма такъв коментар';
 const EMPTY_MEAL = 'Денят е празен: първо избери ястие, после се гласува';
 
@@ -173,17 +180,18 @@ export interface MenuService {
   /**
    * What the day says about an extra of the meal (GLOSSARY: Допълнение към ястие): its batches and „Вече е направено“;
    * what `values` leaves out stays. Not a change of the meal: the votes, the thread, the notifications and „Върни“ for
-   * the last change are left alone. 404 for a recipe that is not an extra of it, 400 for batches of one that is not a
-   * preparation, 409 `meal_without_recipe`, `past_meal` and `menu_reworking`.
+   * the last change are left alone. 400 for batches of one that is not a preparation, 409 `meal_without_recipe`,
+   * `past_meal` and `menu_reworking`.
+   *
+   * Empty `values` add a recipe that is not an extra yet („Добави“), with the linked recipes it brings, up to
+   * {@link MEAL_EXTRAS_MAX} in all; one that is stays as it is. 400 for the recipe of the meal, an unknown and an
+   * archived one, 409 when there is no room. With something to change, such a recipe is 404: the other person may have
+   * just removed it, and a late „Вече е направено“ must not bring it back.
    */
-  updateExtra(
-    id: string,
-    recipeId: string,
-    values: PutMealExtra,
-  ): Promise<Meal>;
+  putExtra(id: string, recipeId: string, values: PutMealExtra): Promise<Meal>;
   /**
    * „Махни“ for an extra, for this meal only; one it does not have is already removed. Refused as
-   * {@link MenuService.updateExtra}, and no more a change of the meal.
+   * {@link MenuService.putExtra}, and no more a change of the meal.
    */
   removeExtra(id: string, recipeId: string): Promise<Meal>;
   /** Puts (`value`) or takes back (`null`) the vote of `actingUserId`; refused for a past meal. Signals only `menu.changed`. */
@@ -574,11 +582,16 @@ export function createMenuService({
       return meal;
     },
 
-    updateExtra(id, recipeId, values) {
+    putExtra(id, recipeId, values) {
       return changeExtras(id, async (tx, meal) => {
         const extra = meal.extras.find((one) => one.recipeId === recipeId);
         if (!extra) {
-          throw new NotFoundError(NO_SUCH_EXTRA);
+          if (Object.keys(values).length > 0) {
+            throw new NotFoundError(NO_SUCH_EXTRA);
+          }
+          await refuseAsExtra(tx, meal, recipeId);
+          await addMealExtra(tx, meal, recipeId);
+          return;
         }
         if (typeof values.batches === 'number' && extra.batches === null) {
           throw new InvalidActionError(NO_BATCHES);
@@ -863,6 +876,23 @@ export async function refuseReworkingWeek(
   await lockWeek(tx, await weekOf(tx, planId));
   if (await hasPendingRework(tx, planId)) {
     throw refuse('menu_reworking', MENU_REWORKING_MESSAGE);
+  }
+}
+
+/** What cannot be added as an extra of `meal`: its own recipe, one that cannot be picked, or an 11th. */
+async function refuseAsExtra(
+  tx: DbExecutor,
+  meal: Meal,
+  recipeId: string,
+): Promise<void> {
+  if (recipeId === meal.recipeId) {
+    throw new InvalidActionError(EXTRA_OF_ITSELF);
+  }
+  if (!(await isActiveRecipe(tx, recipeId))) {
+    throw new InvalidReferenceError(NOT_EXTRA_RECIPE);
+  }
+  if (meal.extras.length >= MEAL_EXTRAS_MAX) {
+    throw new ConflictError(EXTRAS_FULL);
   }
 }
 

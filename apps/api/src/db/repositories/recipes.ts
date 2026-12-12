@@ -460,6 +460,19 @@ export async function existingRecipeIds(
   return new Set(rows.map((row) => row.id));
 }
 
+/** Whether the recipe is in the registry and not archived, of any kind. */
+export async function isActiveRecipe(
+  db: DbExecutor,
+  id: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: recipe.id })
+    .from(recipe)
+    .where(and(eq(recipe.id, id), isNull(recipe.archivedAt)))
+    .limit(1);
+  return row !== undefined;
+}
+
 /** Titles of the recipes that are not archived: the registry context of `recipe.suggest`. */
 export async function listActiveRecipeTitles(
   db: DbExecutor,
