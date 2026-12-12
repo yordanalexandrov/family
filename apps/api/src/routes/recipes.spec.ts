@@ -742,6 +742,63 @@ describe('GET /api/recipes', () => {
     expect(invalid.statusCode).toBe(400);
   });
 
+  it('keeps recipes of any of the given kinds', async () => {
+    await createdRecipe(recipeInput({ title: 'Мусака' }));
+    await createdRecipe(recipeInput({ title: 'Песто', kind: 'sauce' }));
+    await createdRecipe(recipeInput({ title: 'Чимичури', kind: 'marinade' }));
+
+    expect(await listTitles('?kind=sauce')).toEqual(['Песто']);
+    expect(await listTitles('?kind=sauce&kind=marinade')).toEqual([
+      'Песто',
+      'Чимичури',
+    ]);
+    expect(await listTitles('?kind=side')).toEqual([]);
+    expect(await listTitles('')).toEqual(['Мусака', 'Песто', 'Чимичури']);
+  });
+
+  it('combines the kind with the search, the tags, the time, the archived ones and the order', async () => {
+    const sauce = (overrides: Partial<RecipeInputBody>) =>
+      createdRecipe(
+        recipeInput({
+          kind: 'sauce',
+          tags: ['quick'],
+          prepMinutes: 10,
+          ...overrides,
+        }),
+      );
+    await sauce({ title: 'Сос айоли' });
+    await sauce({ title: 'Сос бешамел' });
+    const archived = await sauce({ title: 'Сос винегрет' });
+    await sauce({ title: 'Песто' });
+    await sauce({ title: 'Сос без таг', tags: [] });
+    await sauce({ title: 'Сос рагу', prepMinutes: 90 });
+    await sauce({ title: 'Сос за спагети', kind: 'dish' });
+    expect((await archive(archived.id)).statusCode).toBe(200);
+    const rated = await app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${archived.id}/rating`,
+      headers,
+      payload: { rating: 5 },
+    });
+    expect(rated.statusCode).toBe(200);
+
+    const filters = `?kind=sauce&kind=marinade&tag=quick&time=0-15&q=${encodeURIComponent('сос')}`;
+    expect(await listTitles(filters)).toEqual(['Сос айоли', 'Сос бешамел']);
+    expect(
+      await listTitles(`${filters}&includeArchived=true&sort=rating`),
+    ).toEqual(['Сос винегрет', 'Сос айоли', 'Сос бешамел']);
+  });
+
+  it('answers 400 validation_error for an unknown kind', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/recipes?kind=sauce&kind=soup',
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: 'validation_error' });
+  });
+
   it('hides archived recipes unless includeArchived=true', async () => {
     const old = await createdRecipe(recipeInput({ title: 'Стара рецепта' }));
     await createdRecipe(recipeInput({ title: 'Нова рецепта' }));

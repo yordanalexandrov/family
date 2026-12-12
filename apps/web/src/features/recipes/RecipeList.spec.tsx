@@ -72,7 +72,7 @@ describe('RecipeList', () => {
     await user.click(screen.getByRole('button', { name: 'Филтри' }));
 
     const sheet = screen.getByRole('dialog', { name: 'Филтри' });
-    for (const group of ['Етикет', 'Време', 'Подреди']) {
+    for (const group of ['Вид', 'Етикет', 'Време', 'Подреди']) {
       expect(
         within(sheet).getByRole('group', { name: group }),
       ).toBeInTheDocument();
@@ -115,6 +115,91 @@ describe('RecipeList', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  it('няколко вида влизат в query-то веднага, броят се във „Филтри (N)“, а „Изчисти“ ги маха', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const queries = serveRecipes();
+
+    renderApp('/recipes');
+    await screen.findByRole('link', { name: /Омлет/ });
+    await user.click(screen.getByRole('button', { name: 'Филтри' }));
+    const sheet = screen.getByRole('dialog', { name: 'Филтри' });
+    const kinds = within(sheet).getByRole('group', { name: 'Вид' });
+    expect(
+      within(kinds)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual([
+      'Ястие',
+      'Гарнитура',
+      'Сос',
+      'Марината',
+      'Подправка',
+      'Друга заготовка',
+    ]);
+    for (const name of ['Сос', 'Марината', 'Ястие', 'Ястие']) {
+      await user.click(within(kinds).getByRole('button', { name }));
+    }
+    await expect
+      .poll(() => queries.at(-1)?.getAll('kind'))
+      .toEqual(['sauce', 'marinade']);
+    expect(within(kinds).getByRole('button', { name: 'Сос' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(within(sheet).getByRole('button', { name: 'Готово' }));
+    expect(
+      screen.getByRole('button', { name: 'Филтри (2)' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Изчисти' }));
+    expect(screen.getByRole('button', { name: 'Филтри' })).toBeInTheDocument();
+    await expect.poll(() => queries.at(-1)?.has('kind')).toBe(false);
+  });
+
+  it('видът се помни; запомнено без видове и непознат вид не чупят екрана', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const queries = serveRecipes();
+    // Записано от версия без вида.
+    sessionStorage.setItem(
+      'family.recipeFilters',
+      JSON.stringify({
+        tags: ['quick'],
+        times: [],
+        includeArchived: false,
+        sort: 'title',
+      }),
+    );
+
+    const first = renderApp('/recipes');
+    await user.click(await screen.findByRole('button', { name: 'Филтри (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Сос' }));
+    expect(queries.some((query) => query.has('kind'))).toBe(true);
+    first.unmount();
+
+    const second = renderApp('/recipes');
+    await user.click(await screen.findByRole('button', { name: 'Филтри (2)' }));
+    expect(screen.getByRole('button', { name: 'Сос' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    second.unmount();
+
+    sessionStorage.setItem(
+      'family.recipeFilters',
+      JSON.stringify({ kinds: ['soup', 'side'], tags: [] }),
+    );
+    const before = queries.length;
+    renderApp('/recipes');
+    await screen.findByRole('button', { name: 'Филтри (1)' });
+    await screen.findByRole('link', { name: /Омлет/ });
+    const kinds = queries
+      .slice(before)
+      .flatMap((query) => query.getAll('kind'));
+    expect(new Set(kinds)).toEqual(new Set(['side']));
   });
 
   it('„Изчисти“ се появява при избор и маха филтрите — в листа и над списъка', async () => {
@@ -319,7 +404,8 @@ describe('RecipeList', () => {
     setUpDevice('phone', dani.id);
     server.use(
       http.get('/api/recipes', ({ request }) => {
-        const narrowed = new URL(request.url).searchParams.has('time');
+        const params = new URL(request.url).searchParams;
+        const narrowed = params.has('time') || params.has('kind');
         const recipes = narrowed ? [] : [chickenWithRice, omelette];
         return HttpResponse.json({ recipes: recipes.map(toSummary) });
       }),
@@ -337,6 +423,13 @@ describe('RecipeList', () => {
       screen.getByRole('searchbox', { name: 'Търси' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Изчисти' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Изчисти' }));
+    expect(await screen.findByText('2 рецепти')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Филтри' }));
+    await user.click(screen.getByRole('button', { name: 'Марината' }));
+    expect(await screen.findByText('0 от 2')).toBeInTheDocument();
+    expect(screen.getByText('Няма рецепти по този избор.')).toBeInTheDocument();
   });
 
   it.each(['phone', 'browser'] as const)(

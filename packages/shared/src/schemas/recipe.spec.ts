@@ -95,6 +95,7 @@ describe('recipesQuerySchema', () => {
 describe('recipeFiltersSchema', () => {
   it('keeps the known filters of a stored value', () => {
     const filters = {
+      kinds: ['sauce', 'marinade'],
       tags: ['dinner', 'quick'],
       times: ['15-30'],
       includeArchived: true,
@@ -106,18 +107,21 @@ describe('recipeFiltersSchema', () => {
   it('drops what an older or edited value no longer knows, field by field', () => {
     expect(
       recipeFiltersSchema.parse({
+        kinds: ['soup', 'sauce', null],
         tags: ['dinner', 'spicy', 3],
         times: 'all',
         includeArchived: 'yes',
         sort: 'stars',
       }),
     ).toEqual({
+      kinds: ['sauce'],
       tags: ['dinner'],
       times: [],
       includeArchived: false,
       sort: 'title',
     });
     expect(recipeFiltersSchema.parse({})).toEqual({
+      kinds: [],
       tags: [],
       times: [],
       includeArchived: false,

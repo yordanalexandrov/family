@@ -26,6 +26,7 @@ import {
   eq,
   gt,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   lte,
@@ -186,12 +187,14 @@ export async function listRecipes(
   db: DbExecutor,
   {
     q,
+    kind = [],
     tag = [],
     time = [],
     includeArchived,
     sort = 'title',
   }: {
     q?: string;
+    kind?: readonly RecipeKind[];
     tag?: readonly Tag[];
     time?: readonly PrepTimeRange[];
     includeArchived: boolean;
@@ -213,6 +216,7 @@ export async function listRecipes(
     .where(
       and(
         q ? ilike(recipe.title, likePattern(q)) : undefined,
+        kind.length > 0 ? inArray(recipe.kind, [...kind]) : undefined,
         tagsFilter(tag),
         timeFilter(time),
         includeArchived ? undefined : isNull(recipe.archivedAt),
