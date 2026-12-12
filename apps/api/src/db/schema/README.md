@@ -12,7 +12,7 @@
 - `user.ts:userRole, user` – enum `user_role` и таблица `user`.
 - `appliance.ts:appliance` – `appliance`.
 - `dashboard.ts:calendarSource, calendarEvent, budgetSnapshot, syncRun` – `calendar_source`, `calendar_event`, `budget_snapshot`, `sync_run`.
-- `food.ts:ingredient, recipe, recipeComponent, recipeIngredient` – `ingredient`, `recipe`, `recipe_component`, `recipe_ingredient`.
+- `food.ts:ingredient, recipe, recipeComponent, recipeIngredient, recipeLink` – `ingredient`, `recipe`, `recipe_component`, `recipe_ingredient`, `recipe_link` (Свързана рецепта, ADR-0019).
 - `food.ts:recipeSuggestionRequest, recipeImportRequest, recipeSuggestion, recipeRefineRequest, recipeRevisionRequest, cookingQuestionRequest` – `recipe_suggestion_request`, `recipe_import_request`, `recipe_suggestion`, `recipe_refine_request`, `recipe_revision_request`, `cooking_question_request`.
 - `menu.ts:mealPlan, meal, mealVote, mealComment, mealChange, menuProposalRequest, mealReplaceRequest, menuReworkRequest` – `meal_plan`, `meal`, `meal_vote`, `meal_comment`, `meal_removal`, `menu_proposal_request`, `meal_replace_request`, `menu_rework_request`.
 - `notifications.ts:pushSubscription, notificationSetting, notificationLog, menuActivity, inboxItem` – `push_subscription`, `notification_setting`, `notification_log`, `menu_activity`, `inbox_item` (Входяща кутия, ADR-0015).
@@ -25,7 +25,7 @@
 
 - `checks.ts` – изброимите стойности са `text` с `CHECK` по стойностите от `packages/shared`, а не Postgres enum. Изключения: `user.ts:userRole` (Postgres enum); `dashboard.ts:calendarSource` (`kind`) и `dashboard.ts:syncRun` (`source`, `status`) с `CHECK` по вписани на ръка литерали; `calendar_source.color_token` е без `CHECK`.
 - `appliance.ts:appliance` – уникален `appliance_name_unique` по `lower(name)`. `food.ts:ingredient` – уникален `ingredient_name_key` по `lower(trim(name))` и `CHECK` за единица и щанд.
-- `food.ts:recipe` – `kind` е от `recipeKindSchema` (по подразбиране `dish`), `servings >= 1`, `rating` между 1 и 5, таговете са подмножество на позволените; `yield_text` и `tips` са по избор (`null` = няма), а дължината им се пази от schema-та на входа. При `recipe_component` името е с дължина от 1 до `COMPONENT_NAME_MAX`, а `servings >= 1`. Двойката `(recipe_id, position)` е уникална в `recipe_component` и в `recipe_ingredient`.
+- `food.ts:recipe` – `kind` е от `recipeKindSchema` (по подразбиране `dish`), `servings >= 1`, `rating` между 1 и 5, таговете са подмножество на позволените; `yield_text` и `tips` са по избор (`null` = няма), а дължината им се пази от schema-та на входа. При `recipe_component` името е с дължина от 1 до `COMPONENT_NAME_MAX`, а `servings >= 1`. Двойката `(recipe_id, position)` е уникална в `recipe_component`, в `recipe_ingredient` и в `recipe_link`; там и двойката рецепти е уникална, без връзка към себе си.
 - `food.ts:recipeIngredient` – `unit <> 'pinch' or quantity is null`; `ingredient_id` е FK с `onDelete restrict`.
 - `food.ts:recipeSuggestion` – `num_nonnulls(request_id, import_request_id) = 1`; уникален `(request_id, position)`; уникален `import_request_id` (едно предложение на внасяне).
 - `food.ts:recipeRevisionRequest` – `num_nonnulls(recipe_id, suggestion_id) = 1`; `decision` е с `CHECK` по стойностите на решението.

@@ -1,6 +1,7 @@
 import { PREPARATION_MAX } from '@family/shared';
 import { useCallback, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { move } from '../../lib/move';
 import { PreparationKindIcon } from './PreparationItemLabel';
 import {
   type PreparationItemErrors,
@@ -25,15 +26,6 @@ export interface PreparationFieldProps {
   errors: Readonly<Record<string, string>>;
   /** Новият списък; при местене и махане и как се местят индексите, за да последват грешките елемента си. */
   onChange: (items: PreparationItemValues[], reindex?: Reindex) => void;
-}
-
-function move<T>(items: readonly T[], from: number, to: number): T[] {
-  const next = [...items];
-  const [item] = next.splice(from, 1);
-  if (item !== undefined) {
-    next.splice(to, 0, item);
-  }
-  return next;
 }
 
 function itemErrors(

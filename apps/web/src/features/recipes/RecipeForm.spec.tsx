@@ -34,6 +34,7 @@ function serveForm() {
     ...omelette,
     ...saved.at(-1)?.body,
     ingredients: [],
+    linkedRecipes: [],
   });
   server.use(
     http.get('/api/ingredients', ({ request }) => {
@@ -159,6 +160,7 @@ describe('RecipeForm', () => {
           steps: [{ text: 'Свари пилето.' }, { text: 'Добави фиде.' }],
           preparation: [],
           components: [],
+          linkedRecipes: [],
           ingredients: [
             {
               ingredientId: chicken.id,
@@ -363,6 +365,7 @@ describe('RecipeForm', () => {
         nutritionPer100g: { kcal: 150, proteinG: 12, fatG: 5, carbsG: 14 },
         preparation: [],
         components: [],
+        linkedRecipes: [],
         ingredients: [
           {
             ingredientId: chicken.id,

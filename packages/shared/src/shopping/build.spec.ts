@@ -82,6 +82,7 @@ function recipe(
     sourcePhotos: [],
     preparation: [],
     components: [],
+    linkedRecipes: [],
     ingredients: lines.map(([ingredient, quantity, unit]) => ({
       ingredientId: ingredient.id,
       quantity,

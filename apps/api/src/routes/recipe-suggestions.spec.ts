@@ -704,6 +704,35 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
     expect(recipe.steps[0]).toEqual({ text: first.text, photoId });
   });
 
+  it('keeps the linked recipes chosen in the review (GLOSSARY: Свързана рецепта)', async () => {
+    const suggestion = await aSuggestion();
+    const side = await app.inject({
+      method: 'POST',
+      url: '/api/recipes',
+      headers,
+      payload: {
+        title: 'Ориз',
+        kind: 'side',
+        servings: 4,
+        steps: [{ text: 'Свари.' }],
+        tags: [],
+        ingredients: [],
+      },
+    });
+    const { id } = side.json().recipe;
+
+    const response = await decide(suggestion.id, 'approve', {
+      ...(await editedInput(suggestion)),
+      linkedRecipes: [{ id }],
+    });
+
+    expect(response.statusCode).toBe(201);
+    const { recipe } = approvedSuggestionResponseSchema.parse(response.json());
+    expect(recipe.linkedRecipes).toEqual([
+      { id, title: 'Ориз', kind: 'side', archivedAt: null },
+    ]);
+  });
+
   it('creates the recipe with the same step photos as the suggestion, not copies', async () => {
     const photoId = await storedStepPhoto(app);
     const suggestion = await withStepPhoto(await aSuggestion(), photoId);

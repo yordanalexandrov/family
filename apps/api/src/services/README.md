@@ -15,7 +15,7 @@
 - `cooking-questions.ts:createCookingQuestionStore, cookingAskInput, CookingQuestions, CookingQuestionParams, AskedBefore` – `cooking.ask` (Въпрос в Готвене); входът се споделя с `ask:smoke`.
 - `contract-recipe.ts:photosByRef, contractRecipe, revisableContractRecipe` – рецептата, както я четат `recipe.refine` и `recipe.revise` (снимките като препратки `e1`, `e2`, …).
 - `imported-step-photos.ts:prepareStepPhotos, stepsWithPhotos, withDroppedPhotos, PreparedStepPhotos` – изтегля избраните от агента снимки на стъпки и ги записва.
-- `recipes.ts:findRecipes, getRecipe, createRecipe, addRecipe, replaceRecipe, setRecipeArchived, rateRecipe` – Регистър рецепти, Архивиране, Оценка. Без `kind` новата рецепта е `dish`, а замяната пази записания вид; замяна без `yieldText`, `tips` (Добив, Съвети) ги пази, а `null` ги маха; слот таговете остават само при `dish`, по вида след записа.
+- `recipes.ts:findRecipes, getRecipe, createRecipe, addRecipe, replaceRecipe, setRecipeArchived, rateRecipe` – Регистър рецепти, Архивиране, Оценка. Без `kind` новата рецепта е `dish`, а замяната пази записания вид; замяна без `yieldText`, `tips` (Добив, Съвети) ги пази, а `null` ги маха; слот таговете остават само при `dish`, по вида след записа. Свързаните рецепти: неподадени се пазят, `[]` ги маха, непозната или самата рецепта е `InvalidReferenceError`.
 - `ingredients.ts:findIngredients, createIngredient, changeIngredient` – Продукти.
 - `appliances.ts:getAppliances, addAppliance, switchAppliance, removeAppliance` – Уреди.
 - `step-photos.ts:storeStepPhoto, stepPhotoJpeg, stepPhotoImage, stepPhotoIds, removeOrphanStepPhotos` – Снимка на стъпка (ADR-0008).

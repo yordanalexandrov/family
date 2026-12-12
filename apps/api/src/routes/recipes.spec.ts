@@ -127,6 +127,7 @@ describe('POST /api/recipes', () => {
             ingredient: salt,
           },
         ],
+        linkedRecipes: [],
         yieldText: null,
         tips: null,
         sourceText: null,
@@ -603,6 +604,200 @@ describe('yield and tips (GLOSSARY: Добив, Съвети)', () => {
     });
     expect(longer.statusCode).toBe(400);
     expect(longer.json().error).toBe('validation_error');
+  });
+});
+
+describe('linked recipes (GLOSSARY: Свързана рецепта, ADR-0019)', () => {
+  const UNKNOWN = '99999999-9999-4999-8999-999999999999';
+
+  /** The links of a recipe as they read back: title, kind and whether it is archived, in order. */
+  async function readLinks(id: string) {
+    const { recipe } = recipeResponseSchema.parse((await getRecipe(id)).json());
+    return recipe.linkedRecipes;
+  }
+
+  function replace(id: string, payload: object) {
+    return app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${id}`,
+      headers,
+      payload,
+    });
+  }
+
+  it('a recipe carries its linked recipes of any kind, in the order they were sent', async () => {
+    const rice = await createdRecipe(
+      recipeInput({ title: 'Ориз', kind: 'side' }),
+    );
+    const sauce = await createdRecipe(
+      recipeInput({ title: 'Чимичури', kind: 'sauce' }),
+    );
+    const soup = await createdRecipe(recipeInput({ title: 'Супа' }));
+
+    const created = await createdRecipe(
+      recipeInput({
+        title: 'Пиле',
+        linkedRecipes: [{ id: sauce.id }, { id: soup.id }, { id: rice.id }],
+      }),
+    );
+
+    const links = [
+      { id: sauce.id, title: 'Чимичури', kind: 'sauce', archivedAt: null },
+      { id: soup.id, title: 'Супа', kind: 'dish', archivedAt: null },
+      { id: rice.id, title: 'Ориз', kind: 'side', archivedAt: null },
+    ];
+    expect(created.linkedRecipes).toEqual(links);
+    expect(await readLinks(created.id)).toEqual(links);
+    expect(await readLinks(sauce.id)).toEqual([]);
+  });
+
+  it('a PUT reorders, replaces and with [] removes them', async () => {
+    const rice = await createdRecipe(recipeInput({ title: 'Ориз' }));
+    const sauce = await createdRecipe(recipeInput({ title: 'Чимичури' }));
+    const main = await createdRecipe(
+      recipeInput({ linkedRecipes: [{ id: rice.id }, { id: sauce.id }] }),
+    );
+
+    // The links of a fetched recipe go back as they are.
+    const reordered = await replace(
+      main.id,
+      recipeInput({ linkedRecipes: main.linkedRecipes.toReversed() }),
+    );
+
+    expect(reordered.statusCode).toBe(200);
+    expect((await readLinks(main.id)).map((link) => link.title)).toEqual([
+      'Чимичури',
+      'Ориз',
+    ]);
+
+    await replace(main.id, recipeInput({ linkedRecipes: [] }));
+
+    expect(await readLinks(main.id)).toEqual([]);
+  });
+
+  it('a PUT without them (an older client) keeps the stored ones', async () => {
+    const rice = await createdRecipe(recipeInput({ title: 'Ориз' }));
+    const main = await createdRecipe(
+      recipeInput({ linkedRecipes: [{ id: rice.id }] }),
+    );
+
+    // The whole body of a client from before the linked recipes.
+    const response = await replace(main.id, {
+      title: 'Ново заглавие',
+      kind: 'dish',
+      servings: 2,
+      yieldText: null,
+      tips: null,
+      steps: [{ text: 'Печи.' }],
+      tags: ['dinner'],
+      preparation: [],
+      components: [],
+      ingredients: [],
+    });
+
+    expect(response.statusCode).toBe(200);
+    const { recipe } = recipeResponseSchema.parse(response.json());
+    expect(recipe.title).toBe('Ново заглавие');
+    expect(recipe.linkedRecipes.map((link) => link.id)).toEqual([rice.id]);
+  });
+
+  it('two recipes may link each other, also when both are saved at once', async () => {
+    const a = await createdRecipe(recipeInput({ title: 'А' }));
+    const b = await createdRecipe(recipeInput({ title: 'Б' }));
+
+    const responses = await Promise.all([
+      replace(a.id, recipeInput({ title: 'А', linkedRecipes: [{ id: b.id }] })),
+      replace(b.id, recipeInput({ title: 'Б', linkedRecipes: [{ id: a.id }] })),
+    ]);
+
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      200, 200,
+    ]);
+    expect((await readLinks(a.id)).map((link) => link.title)).toEqual(['Б']);
+    expect((await readLinks(b.id)).map((link) => link.title)).toEqual(['А']);
+  });
+
+  it('an archived linked recipe stays linked, marked archived', async () => {
+    const rice = await createdRecipe(recipeInput({ title: 'Ориз' }));
+    const main = await createdRecipe(
+      recipeInput({ linkedRecipes: [{ id: rice.id }] }),
+    );
+
+    await archive(rice.id);
+
+    const links = await readLinks(main.id);
+    expect(links).toEqual([
+      {
+        id: rice.id,
+        title: 'Ориз',
+        kind: 'dish',
+        archivedAt: expect.any(String),
+      },
+    ]);
+    const saved = await replace(main.id, recipeInput({ linkedRecipes: links }));
+    expect(saved.statusCode).toBe(200);
+    expect(await readLinks(main.id)).toEqual(links);
+  });
+
+  it('answers 400 invalid_reference for an unknown recipe and changes nothing', async () => {
+    const rice = await createdRecipe(recipeInput({ title: 'Ориз' }));
+    const main = await createdRecipe(
+      recipeInput({ linkedRecipes: [{ id: rice.id }] }),
+    );
+    const unknown = recipeInput({
+      title: 'Друга',
+      linkedRecipes: [{ id: UNKNOWN }],
+    });
+
+    for (const response of [
+      await createRecipe(unknown),
+      await replace(main.id, unknown),
+    ]) {
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: 'invalid_reference' });
+    }
+    expect(await listTitles('')).toEqual(['Ориз', 'Печени картофи']);
+    expect((await readLinks(main.id)).map((link) => link.id)).toEqual([
+      rice.id,
+    ]);
+  });
+
+  it('answers 400 invalid_reference for a link to itself', async () => {
+    const main = await createdRecipe(recipeInput());
+
+    const response = await replace(
+      main.id,
+      recipeInput({ linkedRecipes: [{ id: main.id }] }),
+    );
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: 'invalid_reference' });
+    expect(await readLinks(main.id)).toEqual([]);
+  });
+
+  it('takes five, but answers 400 validation_error for a sixth or a repeated one', async () => {
+    const ids: { id: string }[] = [];
+    for (const title of ['1', '2', '3', '4', '5', '6']) {
+      const { id } = await createdRecipe(recipeInput({ title }));
+      ids.push({ id });
+    }
+    const [first] = ids;
+
+    const five = await createdRecipe(
+      recipeInput({ linkedRecipes: ids.slice(0, 5) }),
+    );
+    expect(five.linkedRecipes).toHaveLength(5);
+
+    for (const linkedRecipes of [ids, [first, first]]) {
+      for (const response of [
+        await createRecipe({ ...recipeInput(), linkedRecipes }),
+        await replace(five.id, { ...recipeInput(), linkedRecipes }),
+      ]) {
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({ error: 'validation_error' });
+      }
+    }
+    expect(await readLinks(five.id)).toHaveLength(5);
   });
 });
 

@@ -2,6 +2,7 @@ import {
   canonicalTitle,
   type DuplicateOf,
   isSlotTag,
+  type LinkedRecipe,
   type MenuProposeRecipe,
   type OpenRevision,
   PREP_TIME_RANGES,
@@ -41,6 +42,7 @@ import {
   recipe,
   recipeComponent,
   recipeIngredient,
+  recipeLink,
 } from '../schema/food.js';
 import { meal } from '../schema/menu.js';
 import { ingredientColumns } from './ingredients.js';
@@ -53,6 +55,7 @@ function toRecipe(
   row: RecipeRow,
   components: RecipeComponent[],
   ingredients: RecipeLine[],
+  linkedRecipes: LinkedRecipe[],
   openRevision: OpenRevision | null,
 ): Recipe {
   return {
@@ -71,6 +74,7 @@ function toRecipe(
     preparation: row.preparation,
     components,
     ingredients,
+    linkedRecipes,
     sourceText: row.sourceText,
     sourcePhotos: row.sourcePhotos,
     archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -156,8 +160,31 @@ export async function findRecipe(
       component:
         componentId === null ? null : (componentIndex.get(componentId) ?? null),
     })),
+    await findLinkedRecipes(db, id),
     (await findOpenRevisions(db, [id])).get(id) ?? null,
   );
+}
+
+/** The recipe's linked recipes (GLOSSARY: Свързана рецепта), in order, the archived too; their own links are not read. */
+async function findLinkedRecipes(
+  db: DbExecutor,
+  recipeId: string,
+): Promise<LinkedRecipe[]> {
+  const rows = await db
+    .select({
+      id: recipe.id,
+      title: recipe.title,
+      kind: recipe.kind,
+      archivedAt: recipe.archivedAt,
+    })
+    .from(recipeLink)
+    .innerJoin(recipe, eq(recipe.id, recipeLink.linkedRecipeId))
+    .where(eq(recipeLink.recipeId, recipeId))
+    .orderBy(asc(recipeLink.position));
+  return rows.map((row) => ({
+    ...row,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+  }));
 }
 
 /** Slot tags match any of them (обяд или вечеря), the other tags all of them. */
@@ -268,7 +295,11 @@ export async function insertRecipe(
   return row.id;
 }
 
-/** The recipe's kind, its row locked until the transaction ends; `undefined` when there is no such recipe. */
+/**
+ * The recipe's kind, its row locked until the transaction ends; `undefined` when there is no such recipe. `no key
+ * update`, as the UPDATE itself takes: the links of another recipe being saved may point here, and a full lock would
+ * deadlock two recipes that link each other.
+ */
 export async function lockRecipeKind(
   db: DbExecutor,
   id: string,
@@ -277,7 +308,7 @@ export async function lockRecipeKind(
     .select({ kind: recipe.kind })
     .from(recipe)
     .where(eq(recipe.id, id))
-    .for('update');
+    .for('no key update');
   return row?.kind;
 }
 
@@ -384,6 +415,46 @@ export async function replaceRecipeLines(
         line.component === null ? null : (componentIds[line.component] ?? null),
     })),
   );
+}
+
+/**
+ * Replaces the linked recipes of a recipe (GLOSSARY: Свързана рецепта), numbered in the given order; left out, it keeps
+ * the ones it has. Run it in a transaction.
+ */
+export async function replaceLinkedRecipes(
+  db: DbExecutor,
+  recipeId: string,
+  linkedRecipes: RecipeInput['linkedRecipes'],
+): Promise<void> {
+  if (linkedRecipes === undefined) {
+    return;
+  }
+  await db.delete(recipeLink).where(eq(recipeLink.recipeId, recipeId));
+  if (linkedRecipes.length === 0) {
+    return;
+  }
+  await db.insert(recipeLink).values(
+    linkedRecipes.map(({ id }, position) => ({
+      recipeId,
+      linkedRecipeId: id,
+      position,
+    })),
+  );
+}
+
+/** The ids among `ids` that are recipes of the registry, the archived too. */
+export async function existingRecipeIds(
+  db: DbExecutor,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) {
+    return new Set();
+  }
+  const rows = await db
+    .select({ id: recipe.id })
+    .from(recipe)
+    .where(inArray(recipe.id, [...ids]));
+  return new Set(rows.map((row) => row.id));
 }
 
 /** Titles of the recipes that are not archived: the registry context of `recipe.suggest`. */

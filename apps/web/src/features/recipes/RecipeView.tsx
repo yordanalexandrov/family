@@ -18,6 +18,7 @@ import { ApplianceBadge } from './ApplianceBadge';
 import { CookingFeedbackSheet } from './CookingFeedbackSheet';
 import { componentHeading, formatMinutes } from './format';
 import { KindBadge } from './KindBadge';
+import { LinkedRecipeBadges } from './LinkedRecipeBadges';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
 import { useArchiveRecipe, useRateRecipe, useRecipe } from './queries';
 import { RecipeSource } from './RecipeSource';
@@ -38,7 +39,8 @@ export function RecipeView() {
       ) : recipe.isError ? (
         <ErrorBox error={recipe.error} onRetry={() => void recipe.refetch()} />
       ) : (
-        <RecipeDetails recipe={recipe.data} />
+        // Линк от „Върви с“ сменя рецептата на същия екран: състоянието (листът, грешките) не минава към нея.
+        <RecipeDetails key={recipe.data.id} recipe={recipe.data} />
       )}
     </main>
   );
@@ -179,6 +181,29 @@ function RecipeDetails({ recipe }: { recipe: Recipe }) {
         )}
         {archive.isError && <ErrorBox error={archive.error} />}
       </header>
+
+      {recipe.linkedRecipes.length > 0 && (
+        <section
+          className="recipe-view__section recipe-view__wide"
+          aria-labelledby="linked"
+        >
+          <h2 id="linked">Върви с</h2>
+          <ul className="linked-lines" aria-labelledby="linked">
+            {recipe.linkedRecipes.map((linked) => (
+              <li key={linked.id}>
+                <Link
+                  to="/recipes/$id"
+                  params={{ id: linked.id }}
+                  className="linked-line linked-line--link"
+                >
+                  <span className="linked-line__title">{linked.title}</span>
+                  <LinkedRecipeBadges recipe={linked} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {recipe.preparation.length > 0 && (
         <section

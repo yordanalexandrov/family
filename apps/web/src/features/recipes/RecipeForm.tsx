@@ -23,6 +23,7 @@ import {
 import { type Action, ActionBar } from '../../components/ActionBar';
 import { ErrorBox } from '../../components/ErrorBox';
 import { Field } from '../../components/Field';
+import { move } from '../../lib/move';
 import { applianceShortName, useAppliances } from '../appliances/queries';
 import { PreparationField } from '../preparation/PreparationField';
 import { preparationToValues } from '../preparation/preparation-values';
@@ -30,6 +31,7 @@ import { StepPhotoImage } from '../step-photos/StepPhotoThumbnail';
 import { ComponentSheet } from './ComponentSheet';
 import { componentHeading, componentName } from './format';
 import { IngredientLineSheet } from './IngredientLineSheet';
+import { LinkedRecipesField } from './LinkedRecipesField';
 import { SourcePhotoThumbnails } from './RecipeSource';
 import {
   type ComponentValues,
@@ -141,6 +143,8 @@ function SourcePhotosField({
 export interface RecipeFormProps {
   /** Начални стойности: празна рецепта по подразбиране, `recipeToFormValues(recipe)` за редакция. */
   initialValues?: RecipeFormValues;
+  /** Рецептата, която се редактира: „Върви с“ не я предлага към самата нея. */
+  recipeId?: string;
   /** Вика се само с валиден `RecipeInput` (по `recipeInputSchema`). */
   onSubmit: (input: RecipeInput) => void;
   submitLabel?: string;
@@ -222,15 +226,6 @@ function withPhoto(step: RecipeStep, photoId: string | undefined): RecipeStep {
   return photoId === undefined ? rest : { ...rest, photoId };
 }
 
-function move<T>(items: readonly T[], from: number, to: number): T[] {
-  const next = [...items];
-  const [item] = next.splice(from, 1);
-  if (item !== undefined) {
-    next.splice(to, 0, item);
-  }
-  return next;
-}
-
 /**
  * Грешките по редове на списък (`steps.<n>`, `ingredients.<n>.<поле>`) са по индекс: след местене или махане минават
  * под новия индекс на реда си (`undefined` = редът го няма). Другите грешки остават.
@@ -304,6 +299,7 @@ function afterRemoving(removed: number) {
 /** Формата за нова рецепта и за редакция; без библиотека, валидация с `recipeInputSchema`. */
 export function RecipeForm({
   initialValues,
+  recipeId,
   onSubmit,
   submitLabel = 'Запази',
   isSubmitting = false,
@@ -913,6 +909,12 @@ export function RecipeForm({
             </button>
           )}
         </fieldset>
+
+        <LinkedRecipesField
+          linkedRecipes={values.linkedRecipes}
+          recipeId={recipeId}
+          onChange={(linkedRecipes) => set('linkedRecipes', linkedRecipes)}
+        />
 
         <fieldset className="recipe-form__section recipe-form__wide">
           <legend>Стъпки</legend>

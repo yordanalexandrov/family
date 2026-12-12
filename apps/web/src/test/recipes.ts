@@ -1,4 +1,9 @@
-import type { Ingredient, Recipe, RecipeSummary } from '@family/shared';
+import type {
+  Ingredient,
+  LinkedRecipe,
+  Recipe,
+  RecipeSummary,
+} from '@family/shared';
 import { HttpResponse, http } from 'msw';
 import { server } from './msw';
 
@@ -38,6 +43,7 @@ export const chickenWithRice: Recipe = {
   nutritionPer100g: { kcal: 150, proteinG: 12, fatG: 5, carbsG: 14 },
   preparation: [],
   components: [],
+  linkedRecipes: [],
   ingredients: [
     {
       ingredientId: chicken.id,
@@ -82,6 +88,7 @@ export const omelette: Recipe = {
   steps: [{ text: 'Разбий яйцата.' }, { text: 'Изпържи.' }],
   preparation: [],
   components: [],
+  linkedRecipes: [],
   ingredients: [],
   yieldText: null,
   tips: null,
@@ -93,6 +100,29 @@ export const omelette: Recipe = {
   updatedAt: '2026-10-21T10:00:00.000Z',
   openRevision: null,
 };
+
+/** Гарнитура и сос за „Върви с“ (GLOSSARY: Свързана рецепта). */
+export const riceSide: Recipe = {
+  ...omelette,
+  id: 'bbbbbbbb-0000-4000-8000-000000000003',
+  title: 'Бял ориз',
+  kind: 'side',
+  tags: [],
+};
+
+export const chimichurri: Recipe = {
+  ...omelette,
+  id: 'bbbbbbbb-0000-4000-8000-000000000004',
+  title: 'Чимичури',
+  kind: 'sauce',
+  tags: [],
+};
+
+/** Рецептата, както я носи друга, с която е свързана. */
+export function linkTo(recipe: Recipe): LinkedRecipe {
+  const { id, title, kind, archivedAt } = recipe;
+  return { id, title, kind, archivedAt };
+}
 
 export function toSummary(recipe: Recipe): RecipeSummary {
   const {
