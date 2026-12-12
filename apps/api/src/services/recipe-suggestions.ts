@@ -198,7 +198,7 @@ function applianceOf(suggestion: AnyRecipeSuggestion): string | null {
  * The kind, the yield and the tips the agent gave the suggestion of an import (GLOSSARY: Вид на рецептата, Добив,
  * Съвети); nothing for one of `recipe.suggest`, which is always a dish.
  */
-function kindFieldsOf(
+function importFieldsOf(
   suggestion: AnyRecipeSuggestion,
 ): Pick<ApproveSuggestionInput, 'kind' | 'yieldText' | 'tips'> {
   if (suggestion.origin !== 'import') {
@@ -260,7 +260,7 @@ export function createRecipeSuggestionsService({
     approveSuggestion(id, input, actingUserId) {
       return db.transaction(async (tx) => {
         const proposed = await lockWith(tx, id, 'proposed', ALREADY_DECIDED);
-        const fromAgent = kindFieldsOf(proposed);
+        const fromAgent = importFieldsOf(proposed);
         const {
           appliance = applianceOf(proposed),
           kind = fromAgent.kind,

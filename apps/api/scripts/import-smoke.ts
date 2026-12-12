@@ -281,8 +281,8 @@ interface SmokeCase {
   /** GLOSSARY: Вид на рецептата — the kind the recipe must have; unchecked when absent. */
   kind?: RecipeKind;
   /** GLOSSARY: Добив, Съвети — whether the source has them, so the recipe must (`true`) or must not; unchecked when absent. */
-  yieldText?: boolean;
-  tips?: boolean;
+  hasYield?: boolean;
+  hasTips?: boolean;
   source?: RecipeNormalizeSource;
   page?: string;
   fetchFailure?: string;
@@ -296,7 +296,7 @@ const BUILT_IN: SmokeCase[] = [
     // The moussaka's topping („За заливката“) is for the same servings: never a component.
     component: false,
     kind: 'dish',
-    yieldText: false,
+    hasYield: false,
     source: {
       kind: 'text',
       text: BULGARIAN_BLOG,
@@ -309,29 +309,29 @@ const BUILT_IN: SmokeCase[] = [
   {
     name: 'beans',
     kind: 'dish',
-    yieldText: false,
-    tips: false,
+    hasYield: false,
+    hasTips: false,
     source: { kind: 'text', text: BEANS },
   },
   // Its marinade is part of the dish: one kind for the whole recipe.
   {
     name: 'steak',
     kind: 'dish',
-    yieldText: false,
+    hasYield: false,
     source: { kind: 'text', text: STEAK },
   },
   {
     name: 'fan',
     kind: 'dish',
-    yieldText: false,
-    tips: false,
+    hasYield: false,
+    hasTips: false,
     source: { kind: 'text', text: FAN_CHICKEN },
   },
   {
     name: 'salad',
     kind: 'side',
-    yieldText: false,
-    tips: false,
+    hasYield: false,
+    hasTips: false,
     source: { kind: 'text', text: SALAD },
   },
   // Components (#325): a pesto for 5 next to a risotto for 1, a dough for two pizzas next to a topping for one.
@@ -352,40 +352,40 @@ const BUILT_IN: SmokeCase[] = [
     name: 'sauce',
     component: false,
     kind: 'sauce',
-    yieldText: true,
-    tips: true,
+    hasYield: true,
+    hasTips: true,
     source: { kind: 'text', text: SAUCE },
   },
   {
     name: 'dressing',
     component: false,
     kind: 'sauce',
-    yieldText: false,
-    tips: true,
+    hasYield: false,
+    hasTips: true,
     source: { kind: 'text', text: DRESSING },
   },
   {
     name: 'marinade',
     component: false,
     kind: 'marinade',
-    yieldText: false,
-    tips: false,
+    hasYield: false,
+    hasTips: false,
     source: { kind: 'text', text: MARINADE },
   },
   {
     name: 'spice',
     component: false,
     kind: 'spice_mix',
-    yieldText: true,
-    tips: true,
+    hasYield: true,
+    hasTips: true,
     source: { kind: 'text', text: SPICE },
   },
   {
     name: 'side',
     component: false,
     kind: 'side',
-    yieldText: false,
-    tips: false,
+    hasYield: false,
+    hasTips: false,
     source: { kind: 'text', text: SIDE },
   },
 ];
@@ -788,7 +788,7 @@ function componentCheck(
  * has a slot tag (GLOSSARY: Вид на рецептата).
  */
 function kindCheck(
-  { kind, yieldText, tips }: Pick<SmokeCase, 'kind' | 'yieldText' | 'tips'>,
+  { kind, hasYield, hasTips }: Pick<SmokeCase, 'kind' | 'hasYield' | 'hasTips'>,
   { recipe }: RecipeNormalizeOutput,
 ): { line: string; ok: boolean } {
   if (!recipe) {
@@ -803,8 +803,8 @@ function kindCheck(
     });
   }
   for (const [label, expected, value] of [
-    ['добив', yieldText, recipe.yieldText],
-    ['съвети', tips, recipe.tips],
+    ['добив', hasYield, recipe.yieldText],
+    ['съвети', hasTips, recipe.tips],
   ] as const) {
     if (expected !== undefined) {
       checks.push({
@@ -836,8 +836,8 @@ for (const {
   name,
   component,
   kind,
-  yieldText,
-  tips,
+  hasYield,
+  hasTips,
   source,
   page,
   fetchFailure,
@@ -885,12 +885,12 @@ for (const {
           )
         : { photos: new Map<string, string>(), dropped: 0 };
     const expected = componentCheck(component, output);
-    const ofKind = kindCheck({ kind, yieldText, tips }, output);
-    if (!expected.ok || !ofKind.ok) {
+    const kindCheckResult = kindCheck({ kind, hasYield, hasTips }, output);
+    if (!expected.ok || !kindCheckResult.ok) {
       failed = true;
     }
     process.stdout.write(
-      `[${name}] ${summary(output, seconds, stepImages, checked.photos, checked.dropped)}${expected.line}${ofKind.line}\n`,
+      `[${name}] ${summary(output, seconds, stepImages, checked.photos, checked.dropped)}${expected.line}${kindCheckResult.line}\n`,
     );
     saved[name] = output;
   } catch (error) {
