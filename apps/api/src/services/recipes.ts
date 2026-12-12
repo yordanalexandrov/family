@@ -1,10 +1,12 @@
-import type {
-  Rating,
-  Recipe,
-  RecipeInput,
-  RecipeSummary,
-  RecipesQuery,
-  ReplaceRecipeInput,
+import {
+  type Rating,
+  type Recipe,
+  type RecipeInput,
+  type RecipeKind,
+  type RecipeSummary,
+  type RecipesQuery,
+  type ReplaceRecipeInput,
+  tagsOfKind,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
 import { existingIngredientIds } from '../db/repositories/ingredients.js';
@@ -13,6 +15,8 @@ import {
   type ImportedSource,
   insertRecipe,
   listRecipes,
+  lockRecipeKind,
+  type RecipeOfKind,
   replaceRecipeLines,
   setRecipeArchivedAt,
   setRecipeRating,
@@ -42,7 +46,16 @@ export async function getRecipe(db: DbExecutor, id: string): Promise<Recipe> {
   return found;
 }
 
-/** Adds a recipe to the registry; an unknown `ingredientId` or step `photoId` is an `InvalidReferenceError`. */
+/** The input as it is stored: of `kind`, unless it names its own, and without the slot tags that kind does not have. */
+function ofKind(input: RecipeInput, kind: RecipeKind): RecipeOfKind {
+  const settled = input.kind ?? kind;
+  return { ...input, kind: settled, tags: tagsOfKind(settled, input.tags) };
+}
+
+/**
+ * Adds a recipe to the registry, a `dish` unless the input names its kind; an unknown `ingredientId` or step `photoId`
+ * is an `InvalidReferenceError`.
+ */
 export function createRecipe(db: Db, input: RecipeInput): Promise<Recipe> {
   return db.transaction((tx) => addRecipe(tx, input));
 }
@@ -57,14 +70,15 @@ export async function addRecipe(
   source?: ImportedSource,
 ): Promise<Recipe> {
   await checkReferencesExist(tx, input);
-  const id = await insertRecipe(tx, input, source);
+  const id = await insertRecipe(tx, ofKind(input, 'dish'), source);
   await replaceRecipeLines(tx, id, input);
   return getRecipe(tx, id);
 }
 
 /**
- * Replaces the whole recipe, its components and ingredient list included. With `revisionId` the form held that revision (GLOSSARY:
- * Поправка на рецепта), which the save marks `accepted` by `actingUserId`.
+ * Replaces the whole recipe, its components and ingredient list included. With `revisionId` the form held that
+ * revision (GLOSSARY: Поправка на рецепта), which the save marks `accepted` by `actingUserId`. Without `kind` the recipe
+ * keeps the one it has.
  */
 export function replaceRecipe(
   db: Db,
@@ -77,9 +91,11 @@ export function replaceRecipe(
       await acceptRevision(tx, revisionId, id, actingUserId);
     }
     await checkReferencesExist(tx, input);
-    if (!(await updateRecipe(tx, id, input))) {
+    const kind = await lockRecipeKind(tx, id);
+    if (kind === undefined) {
       throw new NotFoundError(NO_SUCH_RECIPE);
     }
+    await updateRecipe(tx, id, ofKind(input, kind));
     await replaceRecipeLines(tx, id, input);
     return getRecipe(tx, id);
   });

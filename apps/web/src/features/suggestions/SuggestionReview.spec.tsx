@@ -256,6 +256,7 @@ describe('SuggestionReview', () => {
     expect(approved).toEqual([
       {
         title: 'Пилешки шишчета',
+        kind: 'dish',
         servings: 4,
         prepMinutes: 25,
         tags: ['dinner', 'quick'],

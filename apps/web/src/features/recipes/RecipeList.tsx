@@ -7,6 +7,7 @@ import { BackLink } from '../../components/BackLink';
 import { ErrorBox } from '../../components/ErrorBox';
 import { Spinner } from '../../components/Spinner';
 import { formatMinutes } from './format';
+import { KindBadge } from './KindBadge';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
 import { useRecipes } from './queries';
 import {
@@ -155,6 +156,7 @@ export function RecipeList() {
                       {recipe.title} <StarsBadge rating={recipe.rating} />
                     </span>
                     <span className="recipe-card__meta">
+                      <KindBadge kind={recipe.kind} />
                       {recipe.prepMinutes !== undefined && (
                         <span>{formatMinutes(recipe.prepMinutes)}</span>
                       )}

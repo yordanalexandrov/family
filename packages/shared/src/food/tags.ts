@@ -15,6 +15,11 @@ export const tagSchema = z.enum([
 
 export type Tag = z.infer<typeof tagSchema>;
 
+/** Whether the tag is a slot (закуска, обяд, вечеря). */
+export function isSlotTag(tag: Tag): tag is Slot {
+  return slotSchema.safeParse(tag).success;
+}
+
 export const TAG_LABELS_BG: Record<Tag, string> = {
   breakfast: 'закуска',
   lunch: 'обяд',

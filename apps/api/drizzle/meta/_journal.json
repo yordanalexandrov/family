@@ -351,6 +351,13 @@
       "when": 1794350990813,
       "tag": "0049_meal_change_restore",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797108543830,
+      "tag": "0050_recipe_kind",
+      "breakpoints": true
     }
   ]
 }

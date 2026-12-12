@@ -17,6 +17,7 @@ import { StepPhotoThumbnail } from '../step-photos/StepPhotoThumbnail';
 import { ApplianceBadge } from './ApplianceBadge';
 import { CookingFeedbackSheet } from './CookingFeedbackSheet';
 import { componentHeading, formatMinutes } from './format';
+import { KindBadge } from './KindBadge';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
 import { useArchiveRecipe, useRateRecipe, useRecipe } from './queries';
 import { RecipeSource } from './RecipeSource';
@@ -109,6 +110,7 @@ function RecipeDetails({ recipe }: { recipe: Recipe }) {
         )}
         {rate.isError && <ErrorBox error={rate.error} />}
         <p className="recipe-view__meta">
+          <KindBadge kind={recipe.kind} />
           <span>{recipe.servings} порции</span>
           {recipe.prepMinutes !== undefined && (
             <span>{formatMinutes(recipe.prepMinutes)}</span>

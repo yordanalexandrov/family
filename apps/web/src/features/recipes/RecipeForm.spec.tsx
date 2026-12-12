@@ -150,6 +150,7 @@ describe('RecipeForm', () => {
         method: 'POST',
         body: {
           title: 'Пилешка супа',
+          kind: 'dish',
           servings: 6,
           prepMinutes: 50,
           tags: ['lunch'],
@@ -349,6 +350,7 @@ describe('RecipeForm', () => {
     expect(put).toEqual([
       {
         title: 'Пиле с ориз на фурна',
+        kind: 'dish',
         servings: 4,
         prepMinutes: 45,
         tags: ['lunch', 'kid_friendly'],
@@ -416,6 +418,71 @@ describe('RecipeForm', () => {
     await screen.findByRole('heading', { name: 'Пиле с ориз' });
 
     expect(put.at(-1)).not.toHaveProperty('appliance');
+  });
+
+  it('видът се избира; слот таговете са само за ястие и сосът се записва без тях', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const put: RecipeInput[] = [];
+    let stored: Recipe = chickenWithRice;
+    server.use(
+      http.get(`/api/recipes/${chickenWithRice.id}`, () =>
+        HttpResponse.json({ recipe: stored }),
+      ),
+      http.put(`/api/recipes/${chickenWithRice.id}`, async ({ request }) => {
+        const body = (await request.json()) as RecipeInput;
+        put.push(body);
+        stored = { ...stored, kind: body.kind ?? 'dish', tags: body.tags };
+        return HttpResponse.json({ recipe: stored });
+      }),
+    );
+
+    renderApp(`/recipes/${chickenWithRice.id}/edit`);
+    const kind = await screen.findByRole('combobox', { name: 'Вид' });
+    expect(kind).toHaveDisplayValue('Ястие');
+    expect(
+      within(kind)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([
+      'Ястие',
+      'Гарнитура',
+      'Сос',
+      'Марината',
+      'Подправка',
+      'Друга заготовка',
+    ]);
+    const tags = () =>
+      within(screen.getByRole('group', { name: 'Тагове' }))
+        .getAllByRole('button')
+        .map((tag) => tag.textContent);
+    expect(tags()).toContain('обяд');
+
+    await user.selectOptions(kind, 'Сос');
+    expect(tags()).toEqual([
+      'бързо',
+      'за готвене в количество',
+      'подходящо за дете',
+    ]);
+    // Обратно към „Ястие“, преди да е записано: изборът на слот не се губи.
+    await user.selectOptions(kind, 'Ястие');
+    expect(screen.getByRole('button', { name: 'обяд' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.selectOptions(kind, 'Сос');
+    await user.click(screen.getByRole('button', { name: 'Запази' }));
+    await screen.findByRole('link', { name: 'Редактирай' });
+    expect(put).toEqual([
+      expect.objectContaining({ kind: 'sauce', tags: ['kid_friendly'] }),
+    ]);
+
+    // Записаният вид стои във формата при следващата редакция.
+    await user.click(screen.getByRole('link', { name: 'Редактирай' }));
+    expect(
+      await screen.findByRole('combobox', { name: 'Вид' }),
+    ).toHaveDisplayValue('Сос');
   });
 
   describe('текстът на източника (GLOSSARY: Източник на рецепта)', () => {

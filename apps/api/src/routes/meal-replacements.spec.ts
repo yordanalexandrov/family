@@ -22,6 +22,7 @@ import {
 import { ingredient, recipe, recipeIngredient } from '../db/schema/food.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
+import { seedDinnerTaggedSauce } from '../test/menu.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -261,7 +262,8 @@ describe('POST /api/menu/meals/:id/replacements', () => {
 
   it('sends family-meal the meal, its thread, the rest of the week, the registry without the meal’s recipe and the use-up products', async () => {
     const bodies = answerInTurn(JSON.stringify(replaceFixture));
-    // Lunch only and archived: not to choose from.
+    // A sauce, lunch only and archived: not to choose from.
+    await seedDinnerTaggedSauce();
     await testDb()
       .insert(recipe)
       .values([
@@ -358,7 +360,8 @@ describe('POST /api/menu/meals/:id/replacements', () => {
     });
   });
 
-  it('answers 409 not_enough_recipes with fewer than 3 other dinner recipes that are not archived', async () => {
+  it('answers 409 not_enough_recipes with fewer than 3 other dinner dishes that are not archived', async () => {
+    await seedDinnerTaggedSauce();
     const meals = await createPlan(WEEK);
     await patchMeal(meals[2]?.id ?? '', { recipeId: recipeId(1) });
     for (const n of [2, 3, 4, 5, 6, 7, 8]) {

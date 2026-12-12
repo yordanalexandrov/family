@@ -215,6 +215,7 @@ describe('ImportScreen', () => {
     expect(api.approved).toEqual([
       {
         title: 'Пилешко филе със сумак',
+        kind: 'dish',
         servings: 4,
         prepMinutes: 40,
         tags: ['dinner'],

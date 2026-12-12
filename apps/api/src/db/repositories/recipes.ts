@@ -1,6 +1,7 @@
 import {
   canonicalTitle,
   type DuplicateOf,
+  isSlotTag,
   type MenuProposeRecipe,
   type OpenRevision,
   PREP_TIME_RANGES,
@@ -9,11 +10,11 @@ import {
   type Recipe,
   type RecipeComponent,
   type RecipeInput,
+  type RecipeKind,
   type RecipeLine,
   type RecipeSummary,
   type RecipesSort,
   type Slot,
-  slotSchema,
   type Tag,
 } from '@family/shared';
 import {
@@ -56,6 +57,7 @@ function toRecipe(
   return {
     id: row.id,
     title: row.title,
+    kind: row.kind,
     servings: row.servings,
     steps: row.steps,
     sourceUrl: row.sourceUrl ?? undefined,
@@ -76,15 +78,19 @@ function toRecipe(
   };
 }
 
+/** A recipe to store, with its kind (GLOSSARY: Вид на рецептата) settled. */
+export type RecipeOfKind = RecipeInput & { kind: RecipeKind };
+
 /**
  * The recipe columns that come from `RecipeInput`; the ingredient lines live in `recipe_ingredient`. The source (GLOSSARY:
  * Източник на рецепта) only when the input removes it: left out, the columns keep what they have.
  */
-function recipeValues(input: RecipeInput) {
+function recipeValues(input: RecipeOfKind) {
   return {
     ...(input.sourceText === undefined ? {} : { sourceText: null }),
     ...(input.sourcePhotos === undefined ? {} : { sourcePhotos: [] }),
     title: input.title,
+    kind: input.kind,
     servings: input.servings,
     steps: input.steps,
     sourceUrl: input.sourceUrl ?? null,
@@ -150,10 +156,8 @@ export async function findRecipe(
 
 /** Slot tags match any of them (обяд или вечеря), the other tags all of them. */
 function tagsFilter(tags: readonly Tag[]): SQL | undefined {
-  const isSlot = (tag: Tag) =>
-    (slotSchema.options as readonly string[]).includes(tag);
-  const slots = tags.filter(isSlot);
-  const others = tags.filter((tag) => !isSlot(tag));
+  const slots = tags.filter(isSlotTag);
+  const others = tags.filter((tag) => !isSlotTag(tag));
   return and(
     slots.length > 0 ? arrayOverlaps(recipe.tags, slots) : undefined,
     others.length > 0 ? arrayContains(recipe.tags, others) : undefined,
@@ -193,6 +197,7 @@ export async function listRecipes(
     .select({
       id: recipe.id,
       title: recipe.title,
+      kind: recipe.kind,
       servings: recipe.servings,
       prepMinutes: recipe.prepMinutes,
       tags: recipe.tags,
@@ -237,7 +242,7 @@ export interface ImportedSource {
 /** Inserts the recipe row only, with the source of the import it came from, if any; returns its id. */
 export async function insertRecipe(
   db: DbExecutor,
-  input: RecipeInput,
+  input: RecipeOfKind,
   source: ImportedSource = { text: null, photos: [] },
 ): Promise<string> {
   const [row] = await db
@@ -254,18 +259,29 @@ export async function insertRecipe(
   return row.id;
 }
 
-/** Overwrites the recipe row (not its lines) and bumps `updated_at`; `false` when there is no such recipe. */
+/** The recipe's kind, its row locked until the transaction ends; `undefined` when there is no such recipe. */
+export async function lockRecipeKind(
+  db: DbExecutor,
+  id: string,
+): Promise<RecipeKind | undefined> {
+  const [row] = await db
+    .select({ kind: recipe.kind })
+    .from(recipe)
+    .where(eq(recipe.id, id))
+    .for('update');
+  return row?.kind;
+}
+
+/** Overwrites the recipe row (not its lines) and bumps `updated_at`; a no-op for an unknown id. */
 export async function updateRecipe(
   db: DbExecutor,
   id: string,
-  input: RecipeInput,
-): Promise<boolean> {
-  const rows = await db
+  input: RecipeOfKind,
+): Promise<void> {
+  await db
     .update(recipe)
     .set({ ...recipeValues(input), updatedAt: new Date() })
-    .where(eq(recipe.id, id))
-    .returning({ id: recipe.id });
-  return rows.length > 0;
+    .where(eq(recipe.id, id));
 }
 
 /**
@@ -395,7 +411,16 @@ export async function listActiveRecipesByTitle(
   return byTitle;
 }
 
-/** Whether the recipe exists, is not archived and is tagged with `slot`, i.e. may be picked for a meal of that slot. */
+/** The recipes the menu takes for `slot`: a dish (GLOSSARY: Вид на рецептата), not archived, tagged with the slot. */
+function menuFilter(slot: Slot): SQL | undefined {
+  return and(
+    eq(recipe.kind, 'dish'),
+    isNull(recipe.archivedAt),
+    arrayContains(recipe.tags, [slot]),
+  );
+}
+
+/** Whether the recipe exists and may be picked for a meal of `slot` (see {@link menuFilter}). */
 export async function isMenuRecipe(
   db: DbExecutor,
   id: string,
@@ -404,19 +429,13 @@ export async function isMenuRecipe(
   const [row] = await db
     .select({ id: recipe.id })
     .from(recipe)
-    .where(
-      and(
-        eq(recipe.id, id),
-        isNull(recipe.archivedAt),
-        arrayContains(recipe.tags, [slot]),
-      ),
-    )
+    .where(and(eq(recipe.id, id), menuFilter(slot)))
     .limit(1);
   return row !== undefined;
 }
 
 /**
- * The recipes `menu.propose` and `meal.replace` choose from: not archived, tagged with `slot`, by title, each with the
+ * The recipes `menu.propose` and `meal.replace` choose from: the dishes of `slot`, not archived, by title, each with the
  * names of its products in line order, its rating and the date of its latest meal strictly before `before`: the
  * proposed week's Monday, or the date of the meal being replaced. A meal planned before that date counts as served,
  * also when its day is still to come.
@@ -446,7 +465,7 @@ export async function listMenuRecipes(
     .from(recipe)
     .leftJoin(recipeIngredient, eq(recipeIngredient.recipeId, recipe.id))
     .leftJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
-    .where(and(isNull(recipe.archivedAt), arrayContains(recipe.tags, [slot])))
+    .where(menuFilter(slot))
     .groupBy(recipe.id)
     .orderBy(asc(recipe.title), asc(recipe.id));
   return rows.map((row) => ({
@@ -465,6 +484,6 @@ export async function countMenuRecipes(
   const [row] = await db
     .select({ count: count() })
     .from(recipe)
-    .where(and(isNull(recipe.archivedAt), arrayContains(recipe.tags, [slot])));
+    .where(menuFilter(slot));
   return row?.count ?? 0;
 }

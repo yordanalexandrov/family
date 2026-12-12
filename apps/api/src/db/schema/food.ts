@@ -12,6 +12,7 @@ import {
   type PrepTimeRange,
   prepTimeRangeSchema,
   type RecipeImportSource,
+  type RecipeKind,
   type RecipeRefinement,
   type RecipeRevision,
   type RecipeStep,
@@ -19,6 +20,7 @@ import {
   type RevisableRecipe,
   type RevisionDecision,
   recipeImportSourceSchema,
+  recipeKindSchema,
   recipeSuggestionStatusSchema,
   revisionDecisionSchema,
   type Slot,
@@ -72,6 +74,8 @@ export const recipe = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     title: text('title').notNull(),
+    /** GLOSSARY: Вид на рецептата. Only a `dish` has slot tags and is picked for a meal. */
+    kind: text('kind').$type<RecipeKind>().notNull().default('dish'),
     servings: integer('servings').notNull(),
     steps: jsonb('steps').$type<RecipeStep[]>().notNull(),
     sourceUrl: text('source_url'),
@@ -102,6 +106,7 @@ export const recipe = pgTable(
   },
   (t) => [
     index('recipe_archived_at_idx').on(t.archivedAt),
+    check('recipe_kind_check', oneOf(t.kind, recipeKindSchema.options)),
     check('recipe_servings_check', sql`${t.servings} >= 1`),
     check('recipe_rating_check', sql`${t.rating} between 1 and 5`),
     check(

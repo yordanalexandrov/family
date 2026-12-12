@@ -44,6 +44,23 @@ describe('RecipeList', () => {
     expect(screen.getByRole('link', { name: /Омлет/ })).toBeInTheDocument();
   });
 
+  it('без филтър показва всички видове, а значката с вида е само при това, което не е ястие', async () => {
+    setUpDevice('phone', dani.id);
+    const sauce = { ...omelette, title: 'Доматен сос', kind: 'sauce' as const };
+    const queries = serveRecipes([chickenWithRice, sauce]);
+
+    renderApp('/recipes');
+
+    const card = await screen.findByRole('link', { name: /Доматен сос/ });
+    expect(within(card).getByText('Сос')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('link', { name: /Пиле с ориз/ })).queryByText(
+        'Ястие',
+      ),
+    ).toBeNull();
+    expect(queries.some((query) => query.has('kind'))).toBe(false);
+  });
+
   it('„Филтри“ отваря лист с групите; изборът брои в „Филтри (N)“ и филтрира веднага', async () => {
     const user = userEvent.setup();
     setUpDevice('phone', dani.id);

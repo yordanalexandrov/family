@@ -25,7 +25,7 @@
 
 - `checks.ts` – изброимите стойности са `text` с `CHECK` по стойностите от `packages/shared`, а не Postgres enum. Изключения: `user.ts:userRole` (Postgres enum); `dashboard.ts:calendarSource` (`kind`) и `dashboard.ts:syncRun` (`source`, `status`) с `CHECK` по вписани на ръка литерали; `calendar_source.color_token` е без `CHECK`.
 - `appliance.ts:appliance` – уникален `appliance_name_unique` по `lower(name)`. `food.ts:ingredient` – уникален `ingredient_name_key` по `lower(trim(name))` и `CHECK` за единица и щанд.
-- `food.ts:recipe` – `servings >= 1`, `rating` между 1 и 5, таговете са подмножество на позволените. При `recipe_component` името е с дължина от 1 до `COMPONENT_NAME_MAX`, а `servings >= 1`. Двойката `(recipe_id, position)` е уникална в `recipe_component` и в `recipe_ingredient`.
+- `food.ts:recipe` – `kind` е от `recipeKindSchema` (по подразбиране `dish`), `servings >= 1`, `rating` между 1 и 5, таговете са подмножество на позволените. При `recipe_component` името е с дължина от 1 до `COMPONENT_NAME_MAX`, а `servings >= 1`. Двойката `(recipe_id, position)` е уникална в `recipe_component` и в `recipe_ingredient`.
 - `food.ts:recipeIngredient` – `unit <> 'pinch' or quantity is null`; `ingredient_id` е FK с `onDelete restrict`.
 - `food.ts:recipeSuggestion` – `num_nonnulls(request_id, import_request_id) = 1`; уникален `(request_id, position)`; уникален `import_request_id` (едно предложение на внасяне).
 - `food.ts:recipeRevisionRequest` – `num_nonnulls(recipe_id, suggestion_id) = 1`; `decision` е с `CHECK` по стойностите на решението.

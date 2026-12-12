@@ -72,6 +72,7 @@ function recipe(
   return {
     id: uuid('2'),
     title,
+    kind: 'dish',
     servings,
     steps: [{ text: 'готви' }],
     tags: [],

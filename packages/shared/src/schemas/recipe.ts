@@ -6,6 +6,7 @@ import {
 } from '../food/component.js';
 import { prepTimeRangeSchema } from '../food/prep-time.js';
 import { preparationSchema } from '../food/preparation.js';
+import { recipeKindSchema } from '../food/recipe-kind.js';
 import { tagSchema } from '../food/tags.js';
 import {
   checkPinchQuantity,
@@ -73,6 +74,11 @@ export function stepsOfText(steps: readonly string[]): RecipeStep[] {
  */
 export const recipeInputFieldsSchema = z.object({
   title: z.string().trim().min(1),
+  /**
+   * GLOSSARY: Вид на рецептата. Left out (an older client), a new recipe is a `dish` and a replaced one keeps its kind.
+   * The api drops the slot tags of any other kind.
+   */
+  kind: recipeKindSchema.optional(),
   servings: z.int().min(1),
   steps: z.array(recipeStepSchema).min(1),
   sourceUrl: z.url().optional(),
@@ -160,6 +166,7 @@ export type OpenRevision = z.infer<typeof openRevisionSchema>;
  * recipe is unrated; it is not part of `RecipeInput`, so replacing a recipe keeps it.
  */
 export const recipeSchema = recipeInputFieldsSchema.extend({
+  kind: recipeKindSchema,
   ingredients: z.array(recipeLineSchema),
   /** GLOSSARY: Източник на рецепта. The pasted text of the import the recipe came from; `null` without one. */
   sourceText: z.string().nullable(),
@@ -183,6 +190,7 @@ export type RecipeResponse = z.infer<typeof recipeResponseSchema>;
 export const recipeSummarySchema = recipeSchema.pick({
   id: true,
   title: true,
+  kind: true,
   servings: true,
   prepMinutes: true,
   tags: true,

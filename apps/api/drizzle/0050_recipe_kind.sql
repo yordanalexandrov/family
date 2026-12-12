@@ -1,0 +1,2 @@
+ALTER TABLE "recipe" ADD COLUMN "kind" text DEFAULT 'dish' NOT NULL;--> statement-breakpoint
+ALTER TABLE "recipe" ADD CONSTRAINT "recipe_kind_check" CHECK ("recipe"."kind" in ('dish', 'side', 'sauce', 'marinade', 'spice_mix', 'other'));

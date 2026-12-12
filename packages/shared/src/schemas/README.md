@@ -51,6 +51,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `refusal.ts:refusalSchemas` — всеки под-код на отказ има точно една схема; `refusalSchema` е discriminated union по `code`; `refusalErrorOf` дава HTTP вида на грешката (`not_found` или `conflict`); `parseRefusal` връща данните или `null`.
 - `ingredient.ts:normalizeIngredientName` — подрязва, свива празните места и прави малки букви; `recipe.ts:canonicalTitle` прави същото за заглавие и на него се крепи откриването на дубликати.
 - `recipe.ts:recipeInputSchema`, `replaceRecipeInputSchema`, `recipe-suggestion.ts:approveSuggestionInputSchema`, `recipe-revision.ts:revisableRecipeSchema` — минават през `checkComponents`; `recipe.ts:recipeIngredientSchema` минава през `checkPinchQuantity`.
+- `recipe.ts:recipeInputFieldsSchema.kind` — по избор: без него създаването дава `dish`, а замяната пази записания вид; `recipeSchema` и `recipeSummarySchema` го носят винаги.
 - `recipe.ts:ratingSchema` — цяло число от 1 до 5.
 - `recipe.ts:recipeFiltersSchema` — снизходителна по поле: непознати етикети и времена отпадат, другите полета падат към стойност по подразбиране.
 - `timer.ts:storedTimersSchema`, `cooking-memory.ts:rememberedQuestionsSchema` — запис, който не минава, се отказва изцяло.

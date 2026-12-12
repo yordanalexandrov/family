@@ -3,9 +3,13 @@ import {
   type Ingredient,
   linesByComponent,
   type Preparation,
+  RECIPE_KIND_LABELS_BG,
   type RecipeInput,
   type RecipeStep,
+  recipeKindSchema,
   type Tag,
+  tagSchema,
+  tagsOfKind,
 } from '@family/shared';
 import {
   type FormEvent,
@@ -699,6 +703,24 @@ export function RecipeForm({
               />
             )}
           </Field>
+          <Field label="Вид" error={errors.kind}>
+            {(props) => (
+              <select
+                {...props}
+                className="field__input"
+                value={values.kind}
+                onChange={(event) =>
+                  set('kind', recipeKindSchema.parse(event.target.value))
+                }
+              >
+                {recipeKindSchema.options.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {RECIPE_KIND_LABELS_BG[kind]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           <div className="recipe-form__row">
             <Field label="Порции" error={errors.servings}>
               {(props) => (
@@ -771,6 +793,7 @@ export function RecipeForm({
           <span className="field__label">Тагове</span>
           <TagChips
             label="Тагове"
+            options={tagsOfKind(values.kind, tagSchema.options)}
             selected={values.tags}
             onToggle={toggleTag}
           />

@@ -55,6 +55,7 @@ describe('recipeSchema', () => {
         },
       ],
       id: '66666666-6666-4666-8666-666666666666',
+      kind: 'sauce',
       archivedAt: null,
       rating: 4,
       sourceText: null,

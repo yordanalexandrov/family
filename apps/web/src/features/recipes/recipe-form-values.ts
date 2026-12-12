@@ -15,12 +15,14 @@ import {
   type Recipe,
   type RecipeComponent,
   type RecipeInput,
+  type RecipeKind,
   type RecipeStep,
   type RevisableRecipe,
   recipeComponentSchema,
   recipeInputSchema,
   revisableRecipeSchema,
   type Tag,
+  tagsOfKind,
   UNIT_LABELS_BG,
   type Unit,
 } from '@family/shared';
@@ -89,6 +91,8 @@ export function baseUnitFor(unit: Unit): BaseUnit {
 /** Стойностите на `RecipeForm` като текст, както са в полетата. */
 export interface RecipeFormValues {
   title: string;
+  /** GLOSSARY: Вид на рецептата. */
+  kind: RecipeKind;
   servings: string;
   prepMinutes: string;
   sourceUrl: string;
@@ -100,6 +104,7 @@ export interface RecipeFormValues {
   sourcePhotos: readonly string[];
   /** „Махни“ под снимките: записът праща `sourcePhotos: []`. */
   removeSourcePhotos: boolean;
+  /** Избраните тагове; слотовете остават тук и когато видът не е „Ястие“, но не се записват (`tagsOfKind`). */
   tags: Tag[];
   /** Името на уреда (GLOSSARY: Уред), както е в Настройки; празно = без уред. */
   appliance: string;
@@ -161,6 +166,7 @@ export function emptyIngredientRow(
 export function emptyRecipeFormValues(): RecipeFormValues {
   return {
     title: '',
+    kind: 'dish',
     servings: '4',
     prepMinutes: '',
     sourceUrl: '',
@@ -206,6 +212,7 @@ export function recipeToFormValues(recipe: Recipe): RecipeFormValues {
   const components = componentsToValues(recipe.components);
   return {
     title: recipe.title,
+    kind: recipe.kind,
     servings: String(recipe.servings),
     prepMinutes: numberText(recipe.prepMinutes),
     sourceUrl: displaySourceUrl(recipe.sourceUrl ?? ''),
@@ -382,6 +389,7 @@ export function toRecipeInput(
 
   const candidate = {
     title: values.title,
+    kind: values.kind,
     servings: parseNumber(values.servings) ?? Number.NaN,
     steps: values.steps,
     ...(sourceUrl ? { sourceUrl } : {}),
@@ -393,7 +401,7 @@ export function toRecipeInput(
       ? { sourcePhotos: [] as [] }
       : {}),
     ...(prepMinutes === undefined ? {} : { prepMinutes }),
-    tags: values.tags,
+    tags: tagsOfKind(values.kind, values.tags),
     ...(values.appliance === '' ? {} : { appliance: values.appliance }),
     ...(nutritionPer100g ? { nutritionPer100g } : {}),
     preparation: valuesToPreparation(values.preparation),

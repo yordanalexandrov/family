@@ -367,6 +367,36 @@ describe('RecipeView', () => {
     });
   });
 
+  it('рецепта, която не е ястие, показва вида си и пак се оценява и готви', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const marinade: Recipe = {
+      ...chickenWithRice,
+      title: 'Марината за пиле',
+      kind: 'marinade',
+      tags: ['quick'],
+    };
+    serveRecipe(marinade);
+    const calls = serveRating([marinade]);
+
+    renderApp(`/recipes/${marinade.id}`);
+
+    expect(await screen.findByText('Марината')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Готви' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '4 от 5' }));
+    await expect.poll(() => calls).toEqual([{ id: marinade.id, rating: 4 }]);
+  });
+
+  it('ястието е без значка за вида', async () => {
+    setUpDevice('phone', dani.id);
+    serveRecipe();
+
+    renderApp(`/recipes/${chickenWithRice.id}`);
+
+    await screen.findByRole('heading', { name: 'Пиле с ориз' });
+    expect(screen.queryByText('Ястие')).not.toBeInTheDocument();
+  });
+
   it('рецепта за наш уред показва значка с краткото му име', async () => {
     setUpDevice('phone', dani.id);
     serveRecipe({ ...chickenWithRice, appliance: 'sous vide' });
