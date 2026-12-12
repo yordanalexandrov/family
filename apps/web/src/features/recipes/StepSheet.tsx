@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Field } from '../../components/Field';
+import { LineActions } from '../../components/LineActions';
 import { Sheet } from '../../components/Sheet';
 import { StepPhotoField } from '../step-photos/StepPhotoField';
 
@@ -65,31 +66,14 @@ export function StepSheet({
         photoId={photoId}
         onChange={onPhotoChange}
       />
-      <div className="recipes__actions">
-        <button
-          type="button"
-          className="button button--quiet"
-          disabled={number === 1}
-          onClick={onMoveUp}
-        >
-          По-нагоре
-        </button>
-        <button
-          type="button"
-          className="button button--quiet"
-          disabled={number === count}
-          onClick={onMoveDown}
-        >
-          По-надолу
-        </button>
-        <button
-          type="button"
-          className="button button--quiet"
-          onClick={onRemove}
-        >
-          Премахни стъпка
-        </button>
-      </div>
+      <LineActions
+        number={number}
+        count={count}
+        removeLabel="Премахни стъпка"
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
+        onRemove={onRemove}
+      />
     </Sheet>
   );
 }

@@ -39,7 +39,11 @@ export function isWeekStart(key: DateKey): boolean {
 
 /** The Monday of the week that `date` falls in, by the calendar in Sofia. */
 export function weekStartOf(date: Date): DateKey {
-  const key = dateKeyInSofia(date);
+  return weekStartOfDay(dateKeyInSofia(date));
+}
+
+/** The Monday of the week of a date key. */
+export function weekStartOfDay(key: DateKey): DateKey {
   return addDays(key, -weekdayOf(key));
 }
 

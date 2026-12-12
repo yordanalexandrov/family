@@ -21,7 +21,7 @@ import {
 } from '../db/repositories/meal-extras.js';
 import { findMeal, lockWeek, swapMealDates } from '../db/repositories/menu.js';
 import { recipe } from '../db/schema/food.js';
-import { mealChange, mealExtra, meal as mealTable } from '../db/schema/menu.js';
+import { mealChange, meal as mealTable } from '../db/schema/menu.js';
 import { menuActivity } from '../db/schema/notifications.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
@@ -118,18 +118,12 @@ function titles(meal: { extras: { title: string }[] }): string[] {
   return meal.extras.map((extra) => extra.title);
 }
 
-/** What the family decided for one extra of a meal. */
-async function decide(
-  mealId: string,
-  recipeId: string,
-  values: { batches?: number; ready?: boolean },
-) {
-  await testDb()
-    .update(mealExtra)
-    .set(values)
-    .where(
-      sql`${mealExtra.mealId} = ${mealId} and ${mealExtra.recipeId} = ${recipeId}`,
-    );
+function putExtra(mealId: string, recipeId: string, payload: object) {
+  return inject('PUT', `/api/menu/meals/${mealId}/extras/${recipeId}`, payload);
+}
+
+function removeExtra(mealId: string, recipeId: string) {
+  return inject('DELETE', `/api/menu/meals/${mealId}/extras/${recipeId}`);
 }
 
 /** The chicken with rice and chimichurri for 6, linked in this order. */
@@ -436,7 +430,7 @@ describe('extras of a meal: a later change', () => {
     await linkRecipes(LENTILS, [bread, chimichurri]);
     const monday = await emptyMonday();
     await patchMeal(monday, { recipeId: CHICKEN });
-    await decide(monday, chimichurri, { batches: 3, ready: true });
+    await putExtra(monday, chimichurri, { batches: 3, ready: true });
 
     const changed = await patchMeal(monday, { recipeId: LENTILS });
 
@@ -455,8 +449,8 @@ describe('extras of a meal: a later change', () => {
     await linkRecipes(LENTILS, [bread, chimichurri]);
     const monday = await emptyMonday();
     await patchMeal(monday, { recipeId: CHICKEN });
-    await decide(monday, rice, { ready: true });
-    await decide(monday, chimichurri, { batches: 3 });
+    await putExtra(monday, rice, { ready: true });
+    await putExtra(monday, chimichurri, { batches: 3 });
     const before = (await readMeals())[0];
     // The links as they are now do not matter: the meal’s own extras come back.
     await linkRecipes(CHICKEN, []);
@@ -500,7 +494,7 @@ describe('extras of a meal: a later change', () => {
     const { chimichurri } = await chickenWithSides();
     const [monday = '', tuesday = ''] = await emptyWeek();
     await patchMeal(monday, { recipeId: CHICKEN });
-    await decide(monday, chimichurri, { batches: 2, ready: true });
+    await putExtra(monday, chimichurri, { batches: 2, ready: true });
     const before = (await readMeals())[0];
 
     const response = await inject('POST', `/api/menu/meals/${monday}/swap`, {
@@ -519,8 +513,8 @@ describe('extras of a meal: a later change', () => {
     await linkRecipes(CHICKEN, [rice, chimichurri, pesto]);
     const monday = await emptyMonday();
     await patchMeal(monday, { recipeId: CHICKEN });
-    await decide(monday, rice, { ready: true });
-    await decide(monday, pesto, { batches: 1 });
+    await putExtra(monday, rice, { ready: true });
+    await putExtra(monday, pesto, { batches: 1 });
 
     const meal = await patchMeal(monday, {
       servings: { [DANI.id]: 4, [POLI.id]: 3 },
@@ -535,14 +529,6 @@ describe('extras of a meal: a later change', () => {
     ]);
   });
 });
-
-function putExtra(mealId: string, recipeId: string, payload: object) {
-  return inject('PUT', `/api/menu/meals/${mealId}/extras/${recipeId}`, payload);
-}
-
-function removeExtra(mealId: string, recipeId: string) {
-  return inject('DELETE', `/api/menu/meals/${mealId}/extras/${recipeId}`);
-}
 
 describe('extras of a meal: changed and removed for the day', () => {
   let monday: string;
@@ -1071,7 +1057,7 @@ describe('extras of cooking.dinner in GET /api/dashboard', () => {
     const { chimichurri } = await chickenWithSides();
     const monday = await emptyMonday();
     await patchMeal(monday, { recipeId: CHICKEN });
-    await decide(monday, chimichurri, { batches: 3, ready: true });
+    await putExtra(monday, chimichurri, { batches: 3, ready: true });
 
     expect((await dinnerToday())?.extras?.[1]).toEqual({
       recipeId: chimichurri,
@@ -1088,7 +1074,7 @@ describe('extras of cooking.dinner in GET /api/dashboard', () => {
       recipeId: CHICKEN,
       servings: { [DANI.id]: 0, [POLI.id]: 0 },
     });
-    await decide(monday, chimichurri, { batches: 2 });
+    await putExtra(monday, chimichurri, { batches: 2 });
 
     expect(
       (await dinnerToday())?.extras?.map((extra) => extra.servings),

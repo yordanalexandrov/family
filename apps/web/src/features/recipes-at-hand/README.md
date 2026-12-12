@@ -11,7 +11,7 @@
 - `photos.ts:keepPhotos`, `stepPhotoResponse`, `RECIPE_PHOTOS_CACHE` — хранилището на снимките и отговорът на service worker-а
 
 ## Invariants
-- `use-recipes-at-hand.ts:recipeIdsOf` — ястията и `extras` им, и готовите; всяка рецепта веднъж, колкото и ястия да я искат; връзките на рецептите не се обхождат (ADR-0019)
+- `use-recipes-at-hand.ts:useRecipesAtHand` (с `recipeIdsOf` от shared, общо със списъка за пазаруване) — ястията за днес и утре и `extras` им, и готовите; всяка рецепта веднъж, колкото и ястия да я искат; връзките на рецептите не се обхождат (ADR-0019)
 - `use-recipes-at-hand.ts:useRecipesAtHand` — обновява при всяко ново четене на плана (`dataUpdatedAt`) и при нов ден; не прави нищо на TV, без режим и без мрежа; новото обновяване прекъсва предишното
 - `use-recipes-at-hand.ts:keepRecipesAtHand` — ненужните рецепти се махат само когато всички нужни са дошли
 - `kept-recipes.ts:keepRecipe` — по-старо взета рецепта не замества по-новата

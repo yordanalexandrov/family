@@ -1,14 +1,13 @@
-import {
-  extraBatches,
-  type Ingredient,
-  type LinkedRecipe,
-  type MealExtra,
-  type Recipe,
-  type RecipeKind,
-  type RecipeSummary,
+import type {
+  Ingredient,
+  LinkedRecipe,
+  MealExtra,
+  Recipe,
+  RecipeKind,
+  RecipeSummary,
 } from '@family/shared';
 import { HttpResponse, http } from 'msw';
-import { server } from './msw';
+import { apiError, server } from './msw';
 
 // Фикстури за регистъра рецепти (#24): продукти от seed-а и две рецепти.
 export const chicken: Ingredient = {
@@ -121,7 +120,7 @@ export const chimichurri: Recipe = {
   tags: [],
 };
 
-/** Рецептата като допълнение към ястие (GLOSSARY: Допълнение към ястие), без избрани дози и неготова. */
+/** Рецептата като допълнение към ястие (GLOSSARY: Допълнение към ястие), неготова; заготовката е за една доза, колкото стига за двама. */
 export function extraOf(recipe: Recipe): MealExtra {
   const { id, title, kind, archivedAt, servings } = recipe;
   return {
@@ -130,7 +129,8 @@ export function extraOf(recipe: Recipe): MealExtra {
     kind,
     archivedAt,
     servings,
-    batches: extraBatches(recipe, null, 2),
+    batches:
+      kind === 'side' || kind === 'dish' ? null : { count: 1, chosen: false },
     ready: false,
   };
 }
@@ -164,6 +164,23 @@ export function toSummary(recipe: Recipe): RecipeSummary {
     rating,
     openRevision,
   };
+}
+
+/**
+ * `GET /api/recipes/:id` от `recipes` (промяна в масива се вижда при следващата заявка); връща поисканите id-та по ред.
+ */
+export function serveRecipes(recipes: readonly Recipe[]) {
+  const asked: string[] = [];
+  server.use(
+    http.get('/api/recipes/:id', ({ params }) => {
+      asked.push(String(params.id));
+      const recipe = recipes.find(({ id }) => id === params.id);
+      return recipe
+        ? HttpResponse.json({ recipe })
+        : apiError(404, 'not_found', 'Няма такава рецепта');
+    }),
+  );
+  return asked;
 }
 
 /** `GET /api/recipes` върху `recipes` като api: по заглавие (`q`) и по вид (`kind`). */

@@ -1,6 +1,7 @@
 import { LINKED_RECIPES_MAX, type LinkedRecipe } from '@family/shared';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { LineActions } from '../../components/LineActions';
 import { Sheet } from '../../components/Sheet';
 import { move } from '../../lib/move';
 import { LinkedRecipeBadges } from './LinkedRecipeBadges';
@@ -82,36 +83,19 @@ export function LinkedRecipesField({
               <span className="linked-line__title">{editing.title}</span>
               <LinkedRecipeBadges recipe={editing} />
             </p>
-            <div className="recipes__actions">
-              <button
-                type="button"
-                className="button button--quiet"
-                disabled={index === 0}
-                onClick={() => onChange(move(linkedRecipes, index, index - 1))}
-              >
-                По-нагоре
-              </button>
-              <button
-                type="button"
-                className="button button--quiet"
-                disabled={index === linkedRecipes.length - 1}
-                onClick={() => onChange(move(linkedRecipes, index, index + 1))}
-              >
-                По-надолу
-              </button>
-              <button
-                type="button"
-                className="button button--quiet"
-                onClick={() => {
-                  onChange(
-                    linkedRecipes.filter((recipe) => recipe.id !== editing.id),
-                  );
-                  setEditingId(null);
-                }}
-              >
-                Премахни от „Върви с“
-              </button>
-            </div>
+            <LineActions
+              number={index + 1}
+              count={linkedRecipes.length}
+              removeLabel="Премахни от „Върви с“"
+              onMoveUp={() => onChange(move(linkedRecipes, index, index - 1))}
+              onMoveDown={() => onChange(move(linkedRecipes, index, index + 1))}
+              onRemove={() => {
+                onChange(
+                  linkedRecipes.filter((recipe) => recipe.id !== editing.id),
+                );
+                setEditingId(null);
+              }}
+            />
           </Sheet>,
           document.body,
         )}

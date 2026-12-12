@@ -40,13 +40,15 @@ export function extraBatches(
 
 /**
  * The servings an extra is made for: its batches times the servings its recipe is written for (`servings`), or the
- * meal's servings for a side or a dish. Chosen batches count also for a meal for nobody: whoever needs nothing for such
- * a meal checks its servings first.
+ * meal's servings for a side or a dish. 0 for a meal for nobody, also with chosen batches.
  */
 export function extraServings(
   extra: { servings: number; batches: ExtraBatches | null },
   mealServings: number,
 ): number {
+  if (mealServings === 0) {
+    return 0;
+  }
   return extra.batches === null
     ? mealServings
     : extra.batches.count * extra.servings;

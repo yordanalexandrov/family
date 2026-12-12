@@ -1,10 +1,9 @@
 import {
   addDays,
-  type DateKey,
   dateKeyInSofia,
-  type MealPlan,
+  recipeIdsOf,
   stepPhotoUrl,
-  weekdayOf,
+  weekStartOfDay,
 } from '@family/shared';
 import { useEffect } from 'react';
 import { apiFetchImage } from '../../api/client';
@@ -16,21 +15,6 @@ import { fetchRecipe } from '../recipes/queries';
 import { THUMBNAIL_WIDTH } from '../step-photos/StepPhotoThumbnail';
 import { dropRecipesExcept, keepRecipe, keptPhotoIds } from './kept-recipes';
 import { keepPhotos } from './photos';
-
-/** Рецептите на ястията от `days` и на допълненията към тях (и готовите), всяка веднъж, колкото и ястия да я искат. */
-function recipeIdsOf(
-  plans: readonly (MealPlan | null)[],
-  days: readonly DateKey[],
-): string[] {
-  const ids = plans
-    .flatMap((plan) => plan?.meals ?? [])
-    .filter((meal) => days.includes(meal.date))
-    .flatMap((meal) => [
-      ...(meal.recipeId ? [meal.recipeId] : []),
-      ...meal.extras.map((extra) => extra.recipeId),
-    ]);
-  return [...new Set(ids)];
-}
 
 /** Снимките на рецептите под ръка, в пълен размер и като миниатюри. */
 export async function keepRecipePhotos(signal?: AbortSignal): Promise<void> {
@@ -75,8 +59,6 @@ async function keepRecipesAtHand(
   await keepRecipePhotos(signal);
 }
 
-const weekStartOfDay = (day: DateKey) => addDays(day, -weekdayOf(day));
-
 /**
  * Рецепти под ръка (GLOSSARY): държи на устройството рецептите на днешните и утрешните ястия и на допълненията към тях
  * със снимките на стъпките им. Обновява ги при всяко ново четене на менюто (промяна, сигнал `menu.changed`, върната
@@ -92,7 +74,11 @@ export function useRecipesAtHand() {
   const tomorrowPlan = usePlan(weekStartOfDay(tomorrow), enabled);
   const ids =
     enabled && todayPlan.data !== undefined && tomorrowPlan.data !== undefined
-      ? recipeIdsOf([todayPlan.data, tomorrowPlan.data], [today, tomorrow])
+      ? recipeIdsOf(
+          [todayPlan.data, tomorrowPlan.data]
+            .flatMap((plan) => plan?.meals ?? [])
+            .filter(({ date }) => date === today || date === tomorrow),
+        )
       : undefined;
   // Низ, за да тръгва ефектът при смяна на рецептите, а не при всеки нов масив.
   const wanted = ids?.join(' ');

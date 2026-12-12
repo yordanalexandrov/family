@@ -835,13 +835,13 @@ export async function readCooking(
   };
 }
 
-/** The extras of a meal with the servings they are made for; nothing is made for a meal for nobody, also with chosen batches. */
+/** The extras of a meal with the servings they are made for. */
 function cookingExtras(meal: Meal): CookingExtra[] {
   const servings = totalServings(meal.servings);
   return meal.extras.map((extra) => ({
     recipeId: extra.recipeId,
     title: extra.title,
-    servings: servings === 0 ? 0 : extraServings(extra, servings),
+    servings: extraServings(extra, servings),
     ready: extra.ready,
   }));
 }

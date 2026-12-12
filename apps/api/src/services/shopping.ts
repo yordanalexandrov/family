@@ -5,6 +5,7 @@ import {
   type MealPlan,
   normalizeItemKey,
   parseItemKey,
+  recipeIdsOf,
   type ShoppingItem,
   type ShoppingList,
 } from '@family/shared';
@@ -116,14 +117,8 @@ async function computeList(
   db: DbExecutor,
   { weekStart, plan, listId }: ReadWeek,
 ): Promise<ShoppingList> {
-  const recipeIds = new Set(
-    (plan?.meals ?? []).flatMap((meal) => [
-      ...(meal.recipeId ? [meal.recipeId] : []),
-      ...meal.extras.map(({ recipeId }) => recipeId),
-    ]),
-  );
   const recipes = await Promise.all(
-    [...recipeIds].map((id) => findRecipe(db, id)),
+    recipeIdsOf(plan?.meals ?? []).map((id) => findRecipe(db, id)),
   );
   return buildShoppingList({
     weekStart,

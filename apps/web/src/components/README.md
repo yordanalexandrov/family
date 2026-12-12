@@ -12,6 +12,7 @@
 - `Card.tsx:Card` — стъклена карта със слотове `title`, `aside`, `action`, `stale`; `interactive` дава фокус-рамка и натискане, `as="a"` с `href` я прави връзка
 - `ErrorBox.tsx:ErrorBox` — грешка с „Опитай пак“ или „Презареди“ при изтекла сесия
 - `Field.tsx:Field` — етикет, поле, подсказка (`hint`, не е грешка) и грешка с `aria-invalid`/`aria-describedby`
+- `LineActions.tsx:LineActions` — „По-нагоре“, „По-надолу“ и махане в листа на един ред от подреден списък
 - `NeedsConnection.tsx:useNeedsConnection` — `disabled`, `describedBy` и `hint` „Иска връзка“ за действия без мрежа
 - `OfflineNote.tsx:OfflineNote` — жълтият надпис „Няма връзка със сървъра · данни от …“ над запазени на устройството данни
 - `SessionExpired.tsx:SessionExpired` — цял екран „Презареди“ за kiosk/TV

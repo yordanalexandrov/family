@@ -54,4 +54,10 @@ describe('extraServings', () => {
     const batches = { count: 2, chosen: true };
     expect(extraServings({ ...chimichurri, batches }, 4)).toBe(12);
   });
+
+  it('nothing is made for a meal for nobody, also with chosen batches', () => {
+    const batches = { count: 2, chosen: true };
+    expect(extraServings({ ...chimichurri, batches }, 0)).toBe(0);
+    expect(extraServings({ ...rice, batches: null }, 0)).toBe(0);
+  });
 });

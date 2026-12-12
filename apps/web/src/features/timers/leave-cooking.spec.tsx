@@ -1,10 +1,9 @@
 import type { Recipe } from '@family/shared';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dani, server } from '../../test/msw';
-import { chickenWithRice, omelette } from '../../test/recipes';
+import { dani } from '../../test/msw';
+import { chickenWithRice, omelette, serveRecipes } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
 const MINUTE = 60_000;
@@ -19,16 +18,6 @@ const stew: Recipe = {
 };
 
 const cookPath = `/recipes/${stew.id}/cook`;
-
-function serveRecipes(...recipes: Recipe[]) {
-  server.use(
-    ...recipes.map((recipe) =>
-      http.get(`/api/recipes/${recipe.id}`, () =>
-        HttpResponse.json({ recipe }),
-      ),
-    ),
-  );
-}
 
 /**
  * Фалшив часовник, който не спира userEvent и findBy. Почва по обед: изтекъл таймер изчезва в полунощ (София), а
@@ -60,7 +49,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('без таймер „Готово“ излиза без потвърждение', async () => {
     const user = fakeClock();
     setUpDevice('phone', dani.id);
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router } = await cookFromRecipe(user);
     await user.click(screen.getByRole('button', { name: 'Готово' }));
@@ -76,7 +65,7 @@ describe('Излизане от Готвене с таймер', () => {
     async (button) => {
       const user = fakeClock();
       setUpDevice('phone', dani.id);
-      serveRecipes(stew);
+      serveRecipes([stew]);
 
       const { router } = await cookFromRecipe(user);
       await user.click(screen.getByRole('button', { name: 'Таймер 15 мин' }));
@@ -104,7 +93,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('„Излез“ излиза, без да отменя таймерите', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router } = await cookFromRecipe(user);
     await user.click(screen.getByRole('button', { name: 'Таймер 15 мин' }));
@@ -135,7 +124,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('навигация извън Готвене с работещ таймер пита', async () => {
     const user = fakeClock();
     setUpDevice('phone', dani.id);
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router } = await cookFromRecipe(user);
     await user.click(screen.getByRole('button', { name: 'Таймер 15 мин' }));
@@ -157,7 +146,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('изтеклият, още неспрян таймер също пита', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     await cookFromRecipe(user);
     await user.click(screen.getByRole('button', { name: 'Таймер 15 мин' }));
@@ -172,7 +161,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('преминаването към Готвене на друга рецепта не е излизане', async () => {
     const user = fakeClock();
     setUpDevice('phone', dani.id);
-    serveRecipes(stew, omelette);
+    serveRecipes([stew, omelette]);
 
     const { router } = await cookFromRecipe(user);
     await user.click(screen.getByRole('button', { name: 'Таймер 15 мин' }));
@@ -190,7 +179,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('kiosk: с работещ таймер Готвене не се връща само на дашборда', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router } = renderApp(cookPath);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -205,7 +194,7 @@ describe('Излизане от Готвене с таймер', () => {
     const user = fakeClock();
     vi.setSystemTime(new Date('2026-10-31T21:00:00+02:00'));
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router } = renderApp(cookPath);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -242,7 +231,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('kiosk: щом последният таймер е отменен, връщането на дашборда пак се случва', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router, menu } = await kioskTimerMenu(user);
     act(() => vi.advanceTimersByTime(3 * HOUR));
@@ -258,7 +247,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('след отмяна на последния таймер „Затвори“ излиза без потвърждение', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router, menu } = await kioskTimerMenu(user);
     await user.click(within(menu).getByRole('button', { name: 'Отмени' }));
@@ -271,7 +260,7 @@ describe('Излизане от Готвене с таймер', () => {
   it('таймер на пауза не е работещ: не пита при излизане и не спира връщането на kiosk', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     const { router, menu } = await kioskTimerMenu(user);
     await user.click(within(menu).getByRole('button', { name: 'Пауза' }));

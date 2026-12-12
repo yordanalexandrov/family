@@ -9,6 +9,7 @@ import {
   chimichurri,
   linkTo,
   riceSide,
+  serveRecipes,
 } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
@@ -30,21 +31,11 @@ const main: Recipe = {
   linkedRecipes: [linkTo(sauce), linkTo(oldRice)],
 };
 
-function serveRecipes(...recipes: Recipe[]) {
-  server.use(
-    ...recipes.map((recipe) =>
-      http.get(`/api/recipes/${recipe.id}`, () =>
-        HttpResponse.json({ recipe }),
-      ),
-    ),
-  );
-}
-
 describe('Готвене: свързани рецепти', () => {
   it('са линкове към тяхното Готвене, архивираната с обозначение', async () => {
     const user = userEvent.setup();
     setUpDevice('phone', dani.id);
-    serveRecipes(main, sauce, oldRice);
+    serveRecipes([main, sauce, oldRice]);
 
     const { router } = renderApp(`/recipes/${main.id}/cook`);
     const links = within(
@@ -64,7 +55,7 @@ describe('Готвене: свързани рецепти', () => {
 
   it('без свързани няма нищо ново на екрана', async () => {
     setUpDevice('phone', dani.id);
-    serveRecipes(chickenWithRice);
+    serveRecipes([chickenWithRice]);
 
     renderApp(`/recipes/${chickenWithRice.id}/cook`);
     await screen.findByText(/^Стъпка 1 от/);
@@ -81,7 +72,7 @@ describe('Готвене: свързани рецепти', () => {
     async (mode, exit) => {
       const user = userEvent.setup();
       setUpDevice(mode, mode === 'phone' ? dani.id : undefined);
-      serveRecipes(main, sauce);
+      serveRecipes([main, sauce]);
 
       // 3 порции идват от ястието, а четвъртата и петата са сменени на екрана.
       const { router } = renderApp(`/recipes/${main.id}/cook?servings=3`);
@@ -143,7 +134,7 @@ describe('Готвене: свързани рецепти', () => {
   it('взаимна връзка: линкът към основната също връща в започнатото ѝ Готвене', async () => {
     const user = userEvent.setup();
     setUpDevice('kiosk');
-    serveRecipes(main, { ...sauce, linkedRecipes: [linkTo(main)] });
+    serveRecipes([main, { ...sauce, linkedRecipes: [linkTo(main)] }]);
 
     const { router } = renderApp(`/recipes/${main.id}`);
     await user.click(await screen.findByRole('link', { name: 'Готви' }));
@@ -168,7 +159,7 @@ describe('Готвене: свързани рецепти', () => {
   it('свързана рецепта, която не се зарежда, също има път обратно', async () => {
     const user = userEvent.setup();
     setUpDevice('kiosk');
-    serveRecipes(main);
+    serveRecipes([main]);
     server.use(
       http.get(`/api/recipes/${sauce.id}`, () => HttpResponse.error()),
     );

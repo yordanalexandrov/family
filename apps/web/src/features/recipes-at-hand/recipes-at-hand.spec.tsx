@@ -15,6 +15,7 @@ import {
   linkTo,
   omelette,
   riceSide,
+  serveRecipes,
 } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 import { stepPhotoIds } from '../../test/step-photos';
@@ -47,24 +48,6 @@ function dinner(recipe: Recipe, ...extras: MealExtra[]): Partial<Meal> {
     recipe: { title: recipe.title, archivedAt: null, rating: null },
     extras,
   };
-}
-
-/** `GET /api/recipes/:id` от `recipes` (промяна в масива се вижда при следващата заявка); връща поисканите id-та. */
-function serveRecipes(recipes: Recipe[]) {
-  const asked: string[] = [];
-  server.use(
-    http.get('/api/recipes/:id', ({ params }) => {
-      asked.push(String(params.id));
-      const recipe = recipes.find(({ id }) => id === params.id);
-      return recipe
-        ? HttpResponse.json({ recipe })
-        : HttpResponse.json(
-            { error: 'not_found', message: 'Няма такава рецепта' },
-            { status: 404 },
-          );
-    }),
-  );
-  return asked;
 }
 
 /** `GET /api/step-photos/:id`: снимка, чието тяло е адресът ѝ. */

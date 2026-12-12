@@ -1,11 +1,10 @@
 import type { Recipe } from '@family/shared';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '../../logger';
-import { dani, server } from '../../test/msw';
-import { chickenWithRice } from '../../test/recipes';
+import { dani } from '../../test/msw';
+import { chickenWithRice, serveRecipes } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 import { fakeRecognition } from '../../test/speech';
 
@@ -73,16 +72,6 @@ function tones(): number {
   );
 }
 
-function serveRecipes(...recipes: Recipe[]) {
-  server.use(
-    ...recipes.map((recipe) =>
-      http.get(`/api/recipes/${recipe.id}`, () =>
-        HttpResponse.json({ recipe }),
-      ),
-    ),
-  );
-}
-
 /**
  * Фалшив часовник, който не спира userEvent и findBy. Почва по обед: изтекъл таймер изчезва в полунощ (София), а
  * тестовете превъртат до часове напред — пуснати късно вечер, не бива да минат през нея.
@@ -97,7 +86,7 @@ function fakeClock() {
 async function cookStew(mode: 'kiosk' | 'phone' = 'kiosk') {
   const user = fakeClock();
   setUpDevice(mode, mode === 'kiosk' ? undefined : dani.id);
-  serveRecipes(stew);
+  serveRecipes([stew]);
   renderApp(`/recipes/${stew.id}/cook`);
   await user.click(await screen.findByRole('button', { name: 'Напред' }));
   return user;
