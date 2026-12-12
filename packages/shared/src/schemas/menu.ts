@@ -3,7 +3,7 @@ import { contractFailureSchema } from '../contracts/failure.js';
 import { hintSchema } from '../contracts/hint.js';
 import { contractRequestStatusSchema } from '../contracts/request.js';
 import { slotSchema } from '../food/tags.js';
-import { extraBatchesSchema } from '../menu/extras.js';
+import { EXTRA_BATCHES_MAX, extraBatchesSchema } from '../menu/extras.js';
 import { voteSchema, voteValueSchema } from '../menu/votes.js';
 import { isWeekStart } from '../menu/week.js';
 import { dateKeySchema, instantSchema } from './dates.js';
@@ -195,6 +195,25 @@ export const updateMealSchema = z
   );
 
 export type UpdateMeal = z.infer<typeof updateMealSchema>;
+
+/** `PUT|DELETE /api/menu/meals/:id/extras/:recipeId`: one extra of the meal (GLOSSARY: Допълнение към ястие). */
+export const mealExtraParamsSchema = z.object({
+  id: z.uuid(),
+  recipeId: z.uuid(),
+});
+
+/**
+ * `PUT /api/menu/meals/:id/extras/:recipeId`: what the day says about the extra; a field left out stays as it is.
+ * `batches` (GLOSSARY: Доза) is only for a preparation, `null` goes back to the computed ones. Answers the meal.
+ */
+export const putMealExtraSchema = z
+  .object({
+    batches: z.int().min(1).max(EXTRA_BATCHES_MAX).nullable(),
+    ready: z.boolean(),
+  })
+  .partial();
+
+export type PutMealExtra = z.infer<typeof putMealExtraSchema>;
 
 /**
  * `POST /api/menu/meals/:id/swap`: the meal and `withMealId` swap days (GLOSSARY: Ястие); both of one plan and slot,

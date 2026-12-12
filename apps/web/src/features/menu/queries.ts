@@ -4,8 +4,10 @@ import {
   createMealPlanSchema,
   createMenuProposalSchema,
   type DateKey,
+  extraBatches,
   type Meal,
   type MealComment,
+  type MealExtra,
   type MealPlan,
   type MenuProposalRequest,
   mealCommentResponseSchema,
@@ -13,8 +15,11 @@ import {
   mealPlanResponseSchema,
   mealResponseSchema,
   menuProposalResponseSchema,
+  type PutMealExtra,
+  putMealExtraSchema,
   putVoteSchema,
   swapMealsSchema,
+  totalServings,
   type UpdateMeal,
   updateMealSchema,
   type VoteValue,
@@ -210,6 +215,86 @@ export function useVote(weekStart: DateKey) {
       setMeal(queryClient, weekStart, meal);
     },
   });
+}
+
+export interface MealExtraChange {
+  meal: Meal;
+  /** Рецептата на допълнението. */
+  recipeId: string;
+  /** `null` маха допълнението от ястието. */
+  values: PutMealExtra | null;
+}
+
+/**
+ * Дозите, „Вече е направено“ или махането на едно допълнение (GLOSSARY: Допълнение към ястие): `PUT` и `DELETE`. Не е
+ * смяна на ястието: разговорът и гласовете остават. Оптимистично, за да се броят бързите натискания на − / +; заявките
+ * чакат една друга, а в кеша влиза само отговорът на последната, за да не върне брояча назад. При грешка планът се
+ * връща както е бил и се презарежда.
+ */
+export function useChangeMealExtra(weekStart: DateKey) {
+  const queryClient = useQueryClient();
+  const mutationKey = ['menu', 'extras', weekStart];
+  const isLast = () => queryClient.isMutating({ mutationKey }) === 1;
+  return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(':') },
+    mutationFn: ({ meal, recipeId, values }: MealExtraChange) =>
+      apiFetch(
+        `/menu/meals/${meal.id}/extras/${recipeId}`,
+        mealResponseSchema,
+        values === null
+          ? { method: 'DELETE' }
+          : {
+              method: 'PUT',
+              headers: JSON_HEADERS,
+              body: JSON.stringify(putMealExtraSchema.parse(values)),
+            },
+      ).then((body) => body.meal),
+    async onMutate({ meal, recipeId, values }) {
+      await queryClient.cancelQueries({ queryKey: menuKeys.plan(weekStart) });
+      setMeal(queryClient, weekStart, {
+        ...meal,
+        extras: meal.extras.flatMap((extra) =>
+          extra.recipeId !== recipeId
+            ? extra
+            : values === null
+              ? []
+              : changedExtra(extra, values, meal),
+        ),
+      });
+      return { previous: meal };
+    },
+    onError(_error, _change, context) {
+      if (context) {
+        setMeal(queryClient, weekStart, context.previous);
+      }
+      void queryClient.invalidateQueries({
+        queryKey: menuKeys.plan(weekStart),
+      });
+    },
+    onSuccess(meal) {
+      if (isLast()) {
+        setMeal(queryClient, weekStart, meal);
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+    },
+  });
+}
+
+/** Допълнението, както api-то ще го върне след `values`. */
+function changedExtra(
+  extra: MealExtra,
+  values: PutMealExtra,
+  meal: Meal,
+): MealExtra {
+  return {
+    ...extra,
+    ready: values.ready ?? extra.ready,
+    batches:
+      values.batches === undefined
+        ? extra.batches
+        : extraBatches(extra, values.batches, totalServings(meal.servings)),
+  };
 }
 
 /** `meal` и `withMeal` разменят дните си (без да се местят гласовете и разговорът им); планът остава подреден по ден. */

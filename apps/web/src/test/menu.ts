@@ -1,10 +1,13 @@
 import {
   daysOfWeek,
+  extraBatches,
   type Meal,
   type MealComment,
   type MealPlan,
   type MenuProposalRequest,
   type MenuReworkRequest,
+  type PutMealExtra,
+  totalServings,
 } from '@family/shared';
 import { screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
@@ -282,6 +285,69 @@ export function serveMealRestores(plan: MealPlan) {
     }),
   );
   return restores;
+}
+
+/**
+ * `PUT`/`DELETE /api/menu/meals/:id/extras/:recipeId` върху ястията на `plan` като api: дозите и „Вече е направено“ на
+ * едно допълнение или махането му; връща ястието. Връща заявките по ред.
+ */
+export function serveMealExtras(plan: MealPlan) {
+  const requests: { method: string; path: string; body?: unknown }[] = [];
+  const handle = async (
+    request: Request,
+    id: string,
+    change: (extras: Meal['extras'], current: Meal) => Meal['extras'],
+    body?: unknown,
+  ) => {
+    requests.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      ...(body === undefined ? {} : { body }),
+    });
+    const current = plan.meals.find((m) => m.id === id);
+    if (!current) {
+      return apiError(404, 'not_found', 'Няма такова ястие');
+    }
+    const next: Meal = { ...current, extras: change(current.extras, current) };
+    plan.meals = plan.meals.map((m) => (m.id === id ? next : m));
+    return HttpResponse.json({ meal: next });
+  };
+  server.use(
+    http.put(
+      '/api/menu/meals/:id/extras/:recipeId',
+      async ({ params, request }) => {
+        const body = (await request.json()) as PutMealExtra;
+        return handle(
+          request,
+          String(params.id),
+          (extras, { servings }) =>
+            extras.map((extra) =>
+              extra.recipeId !== params.recipeId
+                ? extra
+                : {
+                    ...extra,
+                    ready: body.ready ?? extra.ready,
+                    batches:
+                      body.batches === undefined
+                        ? extra.batches
+                        : extraBatches(
+                            extra,
+                            body.batches,
+                            totalServings(servings),
+                          ),
+                  },
+            ),
+          body,
+        );
+      },
+    ),
+    http.delete('/api/menu/meals/:id/extras/:recipeId', ({ params, request }) =>
+      handle(request, String(params.id), (extras) =>
+        extras.filter((extra) => extra.recipeId !== params.recipeId),
+      ),
+    ),
+  );
+  return requests;
 }
 
 /** Гласовете на `dani` и `poli` за ястие; `undefined` е липсващ глас. */

@@ -4,12 +4,14 @@ import {
   createMenuProposalSchema,
   mealCommentResponseSchema,
   mealCommentsResponseSchema,
+  mealExtraParamsSchema,
   mealPlanResponseSchema,
   mealPlansQuerySchema,
   mealPlansResponseSchema,
   mealResponseSchema,
   menuProposalResponseSchema,
   menuProposalsQuerySchema,
+  putMealExtraSchema,
   putVoteSchema,
   swapMealsSchema,
   updateMealSchema,
@@ -117,6 +119,41 @@ export const menuRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => ({
       meal: await service.vote(request.params.id, request.actor.id, null),
+    }),
+  );
+
+  // GLOSSARY: Допълнение към ястие (ADR-0019): its batches and „Вече е направено“ for the day, and „Махни“.
+  app.put(
+    '/api/menu/meals/:id/extras/:recipeId',
+    {
+      schema: {
+        params: mealExtraParamsSchema,
+        body: putMealExtraSchema,
+        response: { 200: mealResponseSchema },
+      },
+    },
+    async (request) => ({
+      meal: await service.updateExtra(
+        request.params.id,
+        request.params.recipeId,
+        request.body,
+      ),
+    }),
+  );
+
+  app.delete(
+    '/api/menu/meals/:id/extras/:recipeId',
+    {
+      schema: {
+        params: mealExtraParamsSchema,
+        response: { 200: mealResponseSchema },
+      },
+    },
+    async (request) => ({
+      meal: await service.removeExtra(
+        request.params.id,
+        request.params.recipeId,
+      ),
     }),
   );
 

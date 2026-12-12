@@ -1,10 +1,11 @@
 import {
   extraBatches,
   type MealExtra,
+  type PutMealExtra,
   type Servings,
   totalServings,
 } from '@family/shared';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { recipe } from '../schema/food.js';
 import { type KeptMealExtra, mealExtra } from '../schema/menu.js';
@@ -96,4 +97,29 @@ export async function replaceMealExtras(
       })),
     );
   }
+}
+
+/** Writes what `values` carries of one extra of a meal; a meal without it stays as it is. */
+export async function updateMealExtra(
+  db: DbExecutor,
+  mealId: string,
+  recipeId: string,
+  values: PutMealExtra,
+): Promise<void> {
+  if (Object.keys(values).length > 0) {
+    await db.update(mealExtra).set(values).where(oneExtra(mealId, recipeId));
+  }
+}
+
+/** Takes one extra off a meal; the others keep their positions, so their order stays. */
+export async function deleteMealExtra(
+  db: DbExecutor,
+  mealId: string,
+  recipeId: string,
+): Promise<void> {
+  await db.delete(mealExtra).where(oneExtra(mealId, recipeId));
+}
+
+function oneExtra(mealId: string, recipeId: string) {
+  return and(eq(mealExtra.mealId, mealId), eq(mealExtra.recipeId, recipeId));
 }

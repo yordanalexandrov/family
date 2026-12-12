@@ -14,6 +14,7 @@ import {
   it,
 } from 'vitest';
 import { mealChange, mealExtra } from '../db/schema/menu.js';
+import { menuActivity } from '../db/schema/notifications.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
 import { linkRecipes, seedFixtureRecipes, seedRecipe } from '../test/menu.js';
@@ -28,18 +29,22 @@ import { DANI, POLI } from '../test/users.js';
 
 /** Wednesday 28 October 2026, 10:00 in Sofia: the week of 2 November has not begun. */
 const NOW = new Date('2026-10-28T08:00:00Z');
+/** Tuesday 3 November 2026, 10:00 in Sofia: Monday of the week is past. */
+const TUESDAY = new Date('2026-11-03T08:00:00Z');
 /** The week of the recorded `menu.propose` fixture. */
 const WEEK = proposeFixture.days[0]?.date ?? '';
 
+let clock = NOW;
 let app: FastifyInstance;
 
 beforeAll(async () => {
   openclaw.listen({ onUnhandledFrame: 'error' });
-  app = buildTestApp({ now: () => NOW });
+  app = buildTestApp({ now: () => clock });
   await app.ready();
 });
 
 beforeEach(async () => {
+  clock = NOW;
   await seedFixtureRecipes();
 });
 
@@ -407,5 +412,212 @@ describe('extras of a meal: a later change', () => {
       { title: 'Чимичури', batches: { count: 2, chosen: false } },
       { title: 'Песто', batches: { count: 1, chosen: true } },
     ]);
+  });
+});
+
+function putExtra(mealId: string, recipeId: string, payload: object) {
+  return inject('PUT', `/api/menu/meals/${mealId}/extras/${recipeId}`, payload);
+}
+
+function removeExtra(mealId: string, recipeId: string) {
+  return inject('DELETE', `/api/menu/meals/${mealId}/extras/${recipeId}`);
+}
+
+describe('extras of a meal: changed and removed for the day', () => {
+  let monday: string;
+  let rice: string;
+  let chimichurri: string;
+
+  /** Monday with the chicken, its rice and its chimichurri (for 6; the meal is for 2). */
+  beforeEach(async () => {
+    ({ rice, chimichurri } = await chickenWithSides());
+    monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+  });
+
+  it('PUT sets the batches of a preparation, again with the same answer; null goes back to the computed ones', async () => {
+    const response = await putExtra(monday, chimichurri, { batches: 3 });
+
+    expect(response.statusCode).toBe(200);
+    const { meal } = response.json();
+    expect(meal.extras).toMatchObject([
+      { title: 'Ориз', batches: null, ready: false },
+      { title: 'Чимичури', batches: { count: 3, chosen: true }, ready: false },
+    ]);
+    const again = await putExtra(monday, chimichurri, { batches: 3 });
+    expect(again.json()).toEqual(response.json());
+    expect((await readMeals())[0].extras).toEqual(meal.extras);
+
+    const computed = await putExtra(monday, chimichurri, { batches: null });
+    expect(computed.json().meal.extras[1]).toMatchObject({
+      batches: { count: 1, chosen: false },
+    });
+  });
+
+  it('PUT marks an extra of any kind ready and back, and leaves what the body does not carry', async () => {
+    await putExtra(monday, chimichurri, { batches: 2 });
+
+    await putExtra(monday, rice, { ready: true });
+    const response = await putExtra(monday, chimichurri, { ready: true });
+
+    expect(response.json().meal.extras).toMatchObject([
+      { title: 'Ориз', ready: true },
+      { title: 'Чимичури', batches: { count: 2, chosen: true }, ready: true },
+    ]);
+    const back = await putExtra(monday, chimichurri, { ready: false });
+    expect(back.json().meal.extras[1]).toMatchObject({
+      batches: { count: 2, chosen: true },
+      ready: false,
+    });
+  });
+
+  it('DELETE removes the extra from this meal only, and again changes nothing', async () => {
+    const response = await removeExtra(monday, rice);
+
+    expect(response.statusCode).toBe(200);
+    expect(titles(response.json().meal)).toEqual(['Чимичури']);
+    const again = await removeExtra(monday, rice);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual(response.json());
+    const recipe = (await inject('GET', `/api/recipes/${CHICKEN}`)).json()
+      .recipe;
+    expect(
+      recipe.linkedRecipes.map((linked: { title: string }) => linked.title),
+    ).toEqual(['Ориз', 'Чимичури']);
+  });
+
+  it.each([0, 10, 1.5, '2'])('answers 400 for %j batches', async (batches) => {
+    const response = await putExtra(monday, chimichurri, { batches });
+
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('answers 400 for batches of a side, with nothing stored', async () => {
+    const response = await putExtra(monday, rice, { batches: 2, ready: true });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: 'invalid_action' });
+    expect((await readMeals())[0].extras[0]).toMatchObject({
+      batches: null,
+      ready: false,
+    });
+  });
+
+  it('answers 404 for an unknown meal and for a recipe that is not an extra of it', async () => {
+    const unknown = 'd0000000-0000-4000-8000-000000000001';
+
+    expect((await putExtra(unknown, rice, { ready: true })).statusCode).toBe(
+      404,
+    );
+    expect((await removeExtra(unknown, rice)).statusCode).toBe(404);
+    expect((await putExtra(monday, LENTILS, { ready: true })).statusCode).toBe(
+      404,
+    );
+  });
+
+  it('answers 409 for a meal without a recipe', async () => {
+    await patchMeal(monday, { recipeId: null });
+
+    for (const response of [
+      await putExtra(monday, rice, { ready: true }),
+      await removeExtra(monday, rice),
+    ]) {
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'meal_without_recipe' });
+    }
+  });
+
+  it('needs an acting user', async () => {
+    const url = `/api/menu/meals/${monday}/extras/${rice}`;
+
+    const put = await app.inject({
+      method: 'PUT',
+      url,
+      payload: { ready: true },
+    });
+    const remove = await app.inject({ method: 'DELETE', url });
+
+    expect([put.statusCode, remove.statusCode]).toEqual([400, 400]);
+    expect((await readMeals())[0].extras[0]).toMatchObject({ ready: false });
+  });
+
+  it('answers 409 past_meal for a past day', async () => {
+    clock = TUESDAY;
+
+    for (const response of [
+      await putExtra(monday, rice, { ready: true }),
+      await removeExtra(monday, rice),
+    ]) {
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'past_meal' });
+    }
+    expect((await readMeals())[0].extras).toHaveLength(2);
+  });
+
+  it('answers 409 menu_reworking while the week is being reworked', async () => {
+    await testDb().execute(
+      sql`insert into menu_rework_request (week_start, plan_id, requested_by)
+          select week_start, id, ${DANI.id} from meal_plan`,
+    );
+
+    for (const response of [
+      await putExtra(monday, rice, { ready: true }),
+      await removeExtra(monday, rice),
+    ]) {
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'menu_reworking' });
+    }
+    expect((await readMeals())[0].extras).toHaveLength(2);
+  });
+
+  it('is not a change of the meal: the votes, the thread and the other’s news stay, and „Върни“ still works', async () => {
+    const vote = await app.inject({
+      method: 'PUT',
+      url: `/api/menu/meals/${monday}/vote`,
+      headers: { 'x-acting-user': POLI.id },
+      payload: { value: 'down' },
+    });
+    const before = vote.json().meal;
+    const news = await testDb().select().from(menuActivity);
+
+    await putExtra(monday, chimichurri, { batches: 3 });
+    await putExtra(monday, rice, { ready: true });
+    const after = (await removeExtra(monday, rice)).json().meal;
+
+    const { extras: _before, ...mealBefore } = before;
+    const { extras: _after, ...mealAfter } = after;
+    expect(mealAfter).toEqual(mealBefore);
+    expect(await testDb().select().from(menuActivity)).toEqual(news);
+    expect(await restore(monday)).toMatchObject({ recipeId: null, extras: [] });
+  });
+
+  it('„Върни“ after a later change brings back what was chosen and not what was removed', async () => {
+    await putExtra(monday, chimichurri, { batches: 3, ready: true });
+    await removeExtra(monday, rice);
+
+    await patchMeal(monday, { recipeId: LENTILS });
+
+    expect((await restore(monday)).extras).toMatchObject([
+      { title: 'Чимичури', batches: { count: 3, chosen: true }, ready: true },
+    ]);
+  });
+
+  it('every change signals menu.changed and shopping.changed for the week, a refused one nothing', async () => {
+    const signals: unknown[] = [];
+    const unsubscribe = app.events.subscribe((event) => signals.push(event));
+    const both = [
+      { type: 'menu.changed', weekStart: WEEK },
+      { type: 'shopping.changed', weekStart: WEEK },
+    ];
+
+    await putExtra(monday, chimichurri, { batches: 3 });
+    expect(signals.splice(0)).toEqual(both);
+    await putExtra(monday, rice, { ready: true });
+    expect(signals.splice(0)).toEqual(both);
+    await removeExtra(monday, rice);
+    expect(signals.splice(0)).toEqual(both);
+    await putExtra(monday, rice, { ready: true });
+    expect(signals).toEqual([]);
+    unsubscribe();
   });
 });

@@ -117,6 +117,11 @@ export function formatServings(count: number): string {
   return count === 1 ? '1 порция' : `${count} порции`;
 }
 
+/** Дозите на заготовка към ястие (GLOSSARY: Доза): „1 доза“, „3 дози“, „0 дози“. */
+export function formatBatches(count: number): string {
+  return count === 1 ? '1 доза' : `${count} дози`;
+}
+
 /**
  * Допълненията към ястие (GLOSSARY) накратко, в реда им: „ориз, чимичури“. Заглавието започва с малка буква, освен ако
  * е съкращение („BBQ сос“).

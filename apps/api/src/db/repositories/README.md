@@ -15,7 +15,7 @@
 - `ingredients.ts:searchIngredients, findIngredientByName, findIngredient, findIngredientsByIds, existingIngredientIds, insertIngredient, updateIngredient, listIngredientNames, listRegistryIngredients, ingredientColumns` – Продукти (регистърът на продуктите).
 - `meal-replacements.ts:lockMeal, hasPendingReplacement, hasPendingReplacementInPlan, insertReplacement, findReplacement, findLatestReplacement, setReplacementCandidates, deleteReplacementsOf` – заявки `meal.replace`.
 - `recipe-links.ts:listRecipeLinks, followLinks` – връзките на целия регистър с една заявка (без архивираните) и обхождането им в ширина (ADR-0019).
-- `meal-extras.ts:listMealExtras, copyLinkedRecipes, replaceMealExtras` – Допълнения към ястие: четене за няколко ястия, копиране от свързаните рецепти, замяна с даден списък („Върни“).
+- `meal-extras.ts:listMealExtras, copyLinkedRecipes, replaceMealExtras, updateMealExtra, deleteMealExtra` – Допълнения към ястие: четене за няколко ястия, копиране от свързаните рецепти, замяна с даден списък („Върни“), промяна и махане на едно.
 - `menu-reworks.ts:insertRework, findRework, findLatestRework, hasPendingRework, setReworkChanged` – заявки `menu.rework`.
 - `menu-activity.ts:addMenuActivity, takeQuietMenuActivity, MenuActivityKind` – отделните действия (кой, вид, ястие и ден, текст) за Известие от Съгласуването.
 - `menu.ts:lockWeek, findPlanByWeek, findPlanSummary, listPlans, insertPlan, deletePlan, findMeal, findMealOn, updateMeal, swapMealDates` – Седмично меню и ястия.

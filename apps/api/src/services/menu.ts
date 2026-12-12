@@ -21,6 +21,7 @@ import {
   type MenuSlot,
   mealTitle,
   oneServingEach,
+  type PutMealExtra,
   type Servings,
   systemLine,
   type ThreadEvent,
@@ -30,7 +31,9 @@ import {
 import type { Db, DbExecutor } from '../db/client.js';
 import {
   copyLinkedRecipes,
+  deleteMealExtra,
   replaceMealExtras,
+  updateMealExtra,
 } from '../db/repositories/meal-extras.js';
 import {
   claimMealCook,
@@ -103,6 +106,12 @@ const NO_PROPOSAL_OF_WEEK = 'Няма предложение за меню за 
 const WEEK_HAS_PLAN = 'Седмицата вече има меню';
 const WEEK_HAS_PENDING = 'За седмицата вече се подготвя предложение';
 const PAST_MEAL = 'Денят е минал: ястието вече не се гласува и не се сменя';
+const NO_SUCH_EXTRA = 'Няма такова допълнение към ястието';
+/** The 409 of an extra for a day without a recipe, as `setMealListed` answers for the list. */
+const NO_RECIPE_FOR_EXTRAS =
+  'Ястието е без рецепта: допълнения има само към рецепта';
+/** A side or a dish is made for the servings of the meal: it has no batches (GLOSSARY: Доза). */
+const NO_BATCHES = 'Дози има само заготовката';
 const NO_SUCH_COMMENT = 'Няма такъв коментар';
 const EMPTY_MEAL = 'Денят е празен: първо избери ястие, после се гласува';
 
@@ -161,6 +170,22 @@ export interface MenuService {
    * menu one any more.
    */
   restoreMeal(id: string, actingUserId: string): Promise<Meal>;
+  /**
+   * What the day says about an extra of the meal (GLOSSARY: Допълнение към ястие): its batches and „Вече е направено“;
+   * what `values` leaves out stays. Not a change of the meal: the votes, the thread, the notifications and „Върни“ for
+   * the last change are left alone. 404 for a recipe that is not an extra of it, 400 for batches of one that is not a
+   * preparation, 409 `meal_without_recipe`, `past_meal` and `menu_reworking`.
+   */
+  updateExtra(
+    id: string,
+    recipeId: string,
+    values: PutMealExtra,
+  ): Promise<Meal>;
+  /**
+   * „Махни“ for an extra, for this meal only; one it does not have is already removed. Refused as
+   * {@link MenuService.updateExtra}, and no more a change of the meal.
+   */
+  removeExtra(id: string, recipeId: string): Promise<Meal>;
   /** Puts (`value`) or takes back (`null`) the vote of `actingUserId`; refused for a past meal. Signals only `menu.changed`. */
   vote(
     id: string,
@@ -347,6 +372,31 @@ export function createMenuService({
   /** Told after a change that may answer or undo the buttons of a meal's reminders (cook, „Извадих“, recipe). */
   inbox: Pick<InboxService, 'answered'>;
 }): MenuService {
+  /** One change of the extras of a meal: what every such change refuses, `write`, and the signals once committed. */
+  async function changeExtras(
+    id: string,
+    write: (tx: DbExecutor, meal: Meal) => Promise<void>,
+  ): Promise<Meal> {
+    const { meal, weekStart } = await db.transaction(async (tx) => {
+      const found = await findMeal(tx, id);
+      if (!found) {
+        throw new NotFoundError(NO_SUCH_MEAL);
+      }
+      await refuseReworkingWeek(tx, found.planId);
+      // Read again under the week's lock: a new recipe or another change of the extras may have just committed.
+      const { meal: current } = await reread(tx, id, found.planId);
+      refusePastMeal(current, now());
+      if (current.recipeId === null) {
+        throw refuse('meal_without_recipe', NO_RECIPE_FOR_EXTRAS);
+      }
+      await write(tx, current);
+      await updateMeal(tx, id, current.planId, {}, now());
+      return reread(tx, id, current.planId);
+    });
+    signalWeek(events, weekStart);
+    return meal;
+  }
+
   return {
     async getPlan(weekStart) {
       const plan = await findPlanByWeek(db, weekStart);
@@ -522,6 +572,23 @@ export function createMenuService({
       signalWeek(events, weekStart);
       await inbox.answered([meal.id]);
       return meal;
+    },
+
+    updateExtra(id, recipeId, values) {
+      return changeExtras(id, async (tx, meal) => {
+        const extra = meal.extras.find((one) => one.recipeId === recipeId);
+        if (!extra) {
+          throw new NotFoundError(NO_SUCH_EXTRA);
+        }
+        if (typeof values.batches === 'number' && extra.batches === null) {
+          throw new InvalidActionError(NO_BATCHES);
+        }
+        await updateMealExtra(tx, id, recipeId, values);
+      });
+    },
+
+    removeExtra(id, recipeId) {
+      return changeExtras(id, (tx) => deleteMealExtra(tx, id, recipeId));
     },
 
     async vote(id, actingUserId, value) {
