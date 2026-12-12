@@ -1,12 +1,12 @@
 # Recipes
 
-The family recipe register: create a recipe with tags, ingredients from the shared product list and steps; find it by search, tag or time and sort by rating; view, rate, edit and archive it. From here the user can also ask the AI for recipe suggestions or import a recipe (recipe-import.md).
+The family recipe register: create a recipe with tags, ingredients from the shared product list and steps; find it by search, kind, tag or time and sort by rating; view, rate, edit and archive it. From here the user can also ask the AI for recipe suggestions or import a recipe (recipe-import.md).
 
 ## Sub-features
 
 - `recipe-create` new recipe through the form, with an existing ingredient picked from „Съвпадения“.
 - `recipe-view` the saved recipe shows title, servings, ingredients grouped by aisle and steps.
-- `recipe-search` searchbox „Търси“ and button „Филтри“ (sheet „Филтри“: groups „Етикет“, „Време“, „Подреди“, checkbox „Покажи архивираните“) filter the list; the count above it reads „N рецепти“ or „N от M“, „Изчисти“ drops the filters.
+- `recipe-search` searchbox „Търси“ and button „Филтри“ (sheet „Филтри“: groups „Вид“, „Етикет“, „Време“, „Подреди“, checkbox „Покажи архивираните“) filter the list; the count above it reads „N рецепти“ or „N от M“, „Изчисти“ drops the filters.
 - `recipe-rate` group „Оценка“ on the view: buttons „1 от 5“ … „5 от 5“ (`pressed`).
 - `recipe-edit` „Редактирай“ changes and saves an existing recipe.
 - `recipe-archive` „Архивирай“ marks it „Архивирана“, turns the button into „Върни“ and hides it from the list unless „Покажи архивираните“ is checked.
@@ -30,6 +30,8 @@ Preconditions:
 - **Second view.** `psql` on `recipe` join `recipe_ingredient` join `ingredient` by title → 1 row, `лук`, unit `pcs`.
 - **Rate.** On the view `tap(getByRole('group', { name: 'Оценка' }).getByRole('button', { name: '4 от 5' }))` → that button is `pressed`; `psql` → `recipe.rating = 4`.
 - **Edit.** On the recipe view `tap(getByRole('link', { name: 'Редактирай' }))` → heading „Редакция“; fill textbox „Порции“ `6`; `tap` „Запази“ → back on the view with text `6 порции`.
+- **Kind.** On the form `selectOption('Сос')` on combobox „Вид“ → group „Тагове“ has no `закуска`/`обяд`/`вечеря`; after „Запази“ the view and the list card show the badge „Сос“; `psql` → `recipe.kind = sauce`, no slot tags. A dish has no badge.
+- **Yield and tips.** On the form fill textboxes „Добив“ and „Съвети“; after „Запази“ the view shows `Добив: …` next to the servings and region „Съвети“; `psql` → `recipe.yield_text`, `recipe.tips`. Cleared fields → both `null` and neither on the view. The reminder under „Добив“ needs an accepted revision with other servings: insert a `done` row in `recipe_revision_request` through `psql` (OpenClaw is off) and open `/recipes/<id>/edit?revise=true`.
 - **Archive.** `tap(getByRole('button', { name: 'Архивирай' }))` → button „Върни“ and text „Архивирана“; searching the list no longer shows it until „Филтри“ → `tap(getByRole('checkbox', { name: 'Покажи архивираните' }))` in dialog „Филтри“; „Върни“ on the view restores it. No toast.
 - **New ingredient.** On a new recipe `tap` „Добави продукт“; in dialog „Продукт“ fill „Продукт“ with an unseeded name → paragraph „Непознат продукт: избери от списъка или създай нов“; `tap` „Нов продукт“; in group „Нов продукт“ choose combobox „Щанд“, `tap` „Създай“; `tap` „Готово“ → list „Продукти“ shows img „Свързан“; `psql` on `ingredient` by name → one row.
 - **Suggestions.** `go('/recipes/suggest')` → heading „Поискай предложения“; `tap` slot `Вечеря` in group „Слот“; `tap` „Поискай предложения“ → alert „AI не е на разположение в момента“ (the api answers `503`). Not verifiable further in a run.
@@ -40,4 +42,4 @@ Preconditions:
 - Steps work the same way: there is no step field in the form, „Добави стъпка“ opens sheet „Стъпка“ (`getByRole('dialog', { name: 'Стъпка' })`) with textbox „Стъпка N“ and buttons „По-нагоре“, „По-надолу“, „Премахни стъпка“, „Готово“. A saved step is a button with its text in list „Стъпки“; a step added and closed empty is dropped.
 - The ingredient textbox keeps the typed text even when no match is chosen; only a tapped match links the seed ingredient. `лук` also matches `луканка`, so use `exact: true`.
 - Ingredient lines render as one text node (`лук 2 бр.`) in the ARIA tree but separate elements in the DOM; filter the listitem by `hasText` twice instead of `getByText('лук 2 бр.')`.
-- Only recipes tagged `вечеря` appear in the menu's meal sheet.
+- Only dishes tagged `вечеря` appear in the menu's meal sheet.

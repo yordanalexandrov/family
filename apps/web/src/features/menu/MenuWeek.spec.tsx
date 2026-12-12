@@ -355,6 +355,10 @@ describe('MenuWeek', () => {
       'леща',
     );
     await expect.poll(() => queries.at(-1)?.get('q')).toBe('леща');
+    // Друг вид би бил отказан от api-то, затова не се предлага и при търсене.
+    for (const query of queries) {
+      expect(query.getAll('kind')).toEqual(['dish']);
+    }
     await user.click(
       await within(sheet).findByRole('button', { name: lentils.title }),
     );

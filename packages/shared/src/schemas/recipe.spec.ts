@@ -55,8 +55,11 @@ describe('recipeSchema', () => {
         },
       ],
       id: '66666666-6666-4666-8666-666666666666',
+      kind: 'sauce',
       archivedAt: null,
       rating: 4,
+      yieldText: 'около 300 мл',
+      tips: null,
       sourceText: null,
       sourcePhotos: [],
       createdAt: '2026-10-25T10:00:00.000Z',
@@ -92,6 +95,7 @@ describe('recipesQuerySchema', () => {
 describe('recipeFiltersSchema', () => {
   it('keeps the known filters of a stored value', () => {
     const filters = {
+      kinds: ['sauce', 'marinade'],
       tags: ['dinner', 'quick'],
       times: ['15-30'],
       includeArchived: true,
@@ -103,18 +107,21 @@ describe('recipeFiltersSchema', () => {
   it('drops what an older or edited value no longer knows, field by field', () => {
     expect(
       recipeFiltersSchema.parse({
+        kinds: ['soup', 'sauce', null],
         tags: ['dinner', 'spicy', 3],
         times: 'all',
         includeArchived: 'yes',
         sort: 'stars',
       }),
     ).toEqual({
+      kinds: ['sauce'],
       tags: ['dinner'],
       times: [],
       includeArchived: false,
       sort: 'title',
     });
     expect(recipeFiltersSchema.parse({})).toEqual({
+      kinds: [],
       tags: [],
       times: [],
       includeArchived: false,
@@ -162,6 +169,14 @@ describe('recipeInputSchema', () => {
         sourcePhotos: ['77777777-7777-4777-8777-777777777777'],
       }).success,
     ).toBe(false);
+  });
+
+  it('tells a removed yield or tips (GLOSSARY: Добив, Съвети) from ones left out', () => {
+    expect(
+      recipeInputSchema.parse({ ...potatoes, yieldText: ' ', tips: null }),
+    ).toMatchObject({ yieldText: null, tips: null });
+    expect(recipeInputSchema.parse(potatoes)).not.toHaveProperty('yieldText');
+    expect(recipeInputSchema.parse(potatoes)).not.toHaveProperty('tips');
   });
 
   it('accepts a full recipe; lines without a component are main lines', () => {

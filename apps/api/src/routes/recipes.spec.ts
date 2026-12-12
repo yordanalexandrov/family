@@ -98,6 +98,7 @@ describe('POST /api/recipes', () => {
       recipe: {
         id: created.id,
         title: 'Печени картофи',
+        kind: 'dish',
         servings: 4,
         steps: [
           { text: 'Нарежи картофите.' },
@@ -126,6 +127,8 @@ describe('POST /api/recipes', () => {
             ingredient: salt,
           },
         ],
+        yieldText: null,
+        tips: null,
         sourceText: null,
         sourcePhotos: [],
         archivedAt: null,
@@ -455,6 +458,154 @@ describe('components (GLOSSARY: Компонент)', () => {
   );
 });
 
+describe('kind (GLOSSARY: Вид на рецептата)', () => {
+  const sauce = (overrides: Partial<RecipeInputBody> = {}) =>
+    recipeInput({ title: 'Доматен сос', kind: 'sauce', ...overrides });
+
+  function replace(id: string, payload: RecipeInputBody) {
+    return app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${id}`,
+      headers,
+      payload,
+    });
+  }
+
+  it('a sauce keeps its kind, on its own and in the list, next to the dishes', async () => {
+    const created = await createdRecipe(sauce());
+    await createdRecipe(recipeInput());
+
+    expect((await getRecipe(created.id)).json().recipe.kind).toBe('sauce');
+    const list = await app.inject({ url: '/api/recipes', headers });
+    const { recipes } = recipesResponseSchema.parse(list.json());
+    expect(recipes.map(({ title, kind }) => [title, kind])).toEqual([
+      ['Доматен сос', 'sauce'],
+      ['Печени картофи', 'dish'],
+    ]);
+  });
+
+  it('answers 400 validation_error for a kind outside the list', async () => {
+    const response = await createRecipe({ ...recipeInput(), kind: 'dessert' });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toBe('validation_error');
+  });
+
+  it('a PUT without kind (an older client) keeps the stored one', async () => {
+    const created = await createdRecipe(sauce());
+
+    const response = await replace(
+      created.id,
+      recipeInput({ title: 'Сос болонезе' }),
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().recipe).toMatchObject({
+      title: 'Сос болонезе',
+      kind: 'sauce',
+    });
+  });
+
+  it('only a dish keeps slot tags, by the kind after the save; the other tags stay', async () => {
+    const tags: RecipeInputBody['tags'] = ['dinner', 'quick', 'lunch', 'batch'];
+    const created = await createdRecipe(sauce({ tags }));
+    expect(created.tags).toEqual(['quick', 'batch']);
+
+    const withoutKind = await replace(created.id, recipeInput({ tags }));
+    expect(withoutKind.json().recipe.tags).toEqual(['quick', 'batch']);
+
+    const dish = await replace(created.id, recipeInput({ kind: 'dish', tags }));
+    expect(dish.json().recipe).toMatchObject({ kind: 'dish', tags });
+
+    const side = await replace(created.id, recipeInput({ kind: 'side', tags }));
+    expect(side.json().recipe).toMatchObject({
+      kind: 'side',
+      tags: ['quick', 'batch'],
+    });
+  });
+});
+
+describe('yield and tips (GLOSSARY: Добив, Съвети)', () => {
+  const YIELD = 'около 300 мл';
+  const TIPS = 'До 4 дни в хладилник.\nСтава и за риба.';
+  const written = { yieldText: YIELD, tips: TIPS };
+
+  function replace(id: string, change: Partial<RecipeInputBody>) {
+    return app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${id}`,
+      headers,
+      payload: recipeInput(change),
+    });
+  }
+
+  it('a recipe of any kind keeps them, trimmed, and the list does not carry them', async () => {
+    const sauce = await createdRecipe(
+      recipeInput({ kind: 'sauce', yieldText: ` ${YIELD} `, tips: TIPS }),
+    );
+    const dish = await createdRecipe(recipeInput(written));
+
+    expect((await getRecipe(sauce.id)).json().recipe).toMatchObject(written);
+    expect((await getRecipe(dish.id)).json().recipe).toMatchObject(written);
+    const list = await app.inject({ url: '/api/recipes', headers });
+    expect(list.json().recipes).toHaveLength(2);
+    for (const row of list.json().recipes) {
+      expect(row).not.toHaveProperty('yieldText');
+      expect(row).not.toHaveProperty('tips');
+    }
+  });
+
+  it('a PUT without them keeps the stored ones', async () => {
+    const { id } = await createdRecipe(recipeInput(written));
+
+    const response = await replace(id, { title: 'Картофи', servings: 8 });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().recipe).toMatchObject({
+      title: 'Картофи',
+      servings: 8,
+      ...written,
+    });
+  });
+
+  it.each([
+    ['null', null],
+    ['an empty text', ''],
+    ['a blank text', '  \n '],
+  ])('%s removes each on its own', async (_, empty) => {
+    const { id } = await createdRecipe(recipeInput(written));
+
+    const withoutYield = await replace(id, { yieldText: empty });
+    expect(withoutYield.json().recipe).toMatchObject({
+      yieldText: null,
+      tips: TIPS,
+    });
+
+    const withoutTips = await replace(id, { tips: empty });
+    expect(withoutTips.json().recipe).toMatchObject({
+      yieldText: null,
+      tips: null,
+    });
+  });
+
+  it.each([
+    ['yieldText', 60],
+    ['tips', 500],
+  ])('%s is at most %i characters', async (field, max) => {
+    const text = 'а'.repeat(max);
+    const longest = await createRecipe({ ...recipeInput(), [field]: text });
+    expect(longest.statusCode).toBe(201);
+    expect(longest.json().recipe[field]).toBe(text);
+
+    const longer = await createRecipe({
+      ...recipeInput(),
+      [field]: `${text}а`,
+    });
+    expect(longer.statusCode).toBe(400);
+    expect(longer.json().error).toBe('validation_error');
+  });
+});
+
 describe('GET /api/recipes', () => {
   it('lists summaries ordered by title', async () => {
     const created = await createdRecipe(
@@ -473,6 +624,7 @@ describe('GET /api/recipes', () => {
       {
         id: created.id,
         title: 'Таратор',
+        kind: 'dish',
         servings: 4,
         prepMinutes: 10,
         tags: ['lunch'],
@@ -588,6 +740,63 @@ describe('GET /api/recipes', () => {
       headers,
     });
     expect(invalid.statusCode).toBe(400);
+  });
+
+  it('keeps recipes of any of the given kinds', async () => {
+    await createdRecipe(recipeInput({ title: 'Мусака' }));
+    await createdRecipe(recipeInput({ title: 'Песто', kind: 'sauce' }));
+    await createdRecipe(recipeInput({ title: 'Чимичури', kind: 'marinade' }));
+
+    expect(await listTitles('?kind=sauce')).toEqual(['Песто']);
+    expect(await listTitles('?kind=sauce&kind=marinade')).toEqual([
+      'Песто',
+      'Чимичури',
+    ]);
+    expect(await listTitles('?kind=side')).toEqual([]);
+    expect(await listTitles('')).toEqual(['Мусака', 'Песто', 'Чимичури']);
+  });
+
+  it('combines the kind with the search, the tags, the time, the archived ones and the order', async () => {
+    const sauce = (overrides: Partial<RecipeInputBody>) =>
+      createdRecipe(
+        recipeInput({
+          kind: 'sauce',
+          tags: ['quick'],
+          prepMinutes: 10,
+          ...overrides,
+        }),
+      );
+    await sauce({ title: 'Сос айоли' });
+    await sauce({ title: 'Сос бешамел' });
+    const archived = await sauce({ title: 'Сос винегрет' });
+    await sauce({ title: 'Песто' });
+    await sauce({ title: 'Сос без таг', tags: [] });
+    await sauce({ title: 'Сос рагу', prepMinutes: 90 });
+    await sauce({ title: 'Сос за спагети', kind: 'dish' });
+    expect((await archive(archived.id)).statusCode).toBe(200);
+    const rated = await app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${archived.id}/rating`,
+      headers,
+      payload: { rating: 5 },
+    });
+    expect(rated.statusCode).toBe(200);
+
+    const filters = `?kind=sauce&kind=marinade&tag=quick&time=0-15&q=${encodeURIComponent('сос')}`;
+    expect(await listTitles(filters)).toEqual(['Сос айоли', 'Сос бешамел']);
+    expect(
+      await listTitles(`${filters}&includeArchived=true&sort=rating`),
+    ).toEqual(['Сос винегрет', 'Сос айоли', 'Сос бешамел']);
+  });
+
+  it('answers 400 validation_error for an unknown kind', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/recipes?kind=sauce&kind=soup',
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: 'validation_error' });
   });
 
   it('hides archived recipes unless includeArchived=true', async () => {

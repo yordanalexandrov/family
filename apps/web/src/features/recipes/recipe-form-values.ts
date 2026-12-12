@@ -15,14 +15,18 @@ import {
   type Recipe,
   type RecipeComponent,
   type RecipeInput,
+  type RecipeKind,
   type RecipeStep,
   type RevisableRecipe,
   recipeComponentSchema,
   recipeInputSchema,
   revisableRecipeSchema,
   type Tag,
+  TIPS_MAX,
+  tagsOfKind,
   UNIT_LABELS_BG,
   type Unit,
+  YIELD_TEXT_MAX,
 } from '@family/shared';
 import { formatQuantity } from '../../lib/format';
 import {
@@ -89,7 +93,11 @@ export function baseUnitFor(unit: Unit): BaseUnit {
 /** Стойностите на `RecipeForm` като текст, както са в полетата. */
 export interface RecipeFormValues {
   title: string;
+  /** GLOSSARY: Вид на рецептата. */
+  kind: RecipeKind;
   servings: string;
+  /** GLOSSARY: Добив. Празно = без добив. */
+  yieldText: string;
   prepMinutes: string;
   sourceUrl: string;
   /** GLOSSARY: Източник на рецепта. Поставеният текст на рецептата, само за четене; `null` без текст. */
@@ -100,9 +108,12 @@ export interface RecipeFormValues {
   sourcePhotos: readonly string[];
   /** „Махни“ под снимките: записът праща `sourcePhotos: []`. */
   removeSourcePhotos: boolean;
+  /** Избраните тагове; слотовете остават тук и когато видът не е „Ястие“, но не се записват (`tagsOfKind`). */
   tags: Tag[];
   /** Името на уреда (GLOSSARY: Уред), както е в Настройки; празно = без уред. */
   appliance: string;
+  /** GLOSSARY: Съвети. Празно = без съвети. */
+  tips: string;
   /** Стъпките с текста им и снимката им, ако има: при местене и махане снимката върви със стъпката. */
   steps: RecipeStep[];
   /** GLOSSARY: Подготовка. Елементите в реда им, като в полетата. */
@@ -161,7 +172,9 @@ export function emptyIngredientRow(
 export function emptyRecipeFormValues(): RecipeFormValues {
   return {
     title: '',
+    kind: 'dish',
     servings: '4',
+    yieldText: '',
     prepMinutes: '',
     sourceUrl: '',
     sourceText: null,
@@ -170,6 +183,7 @@ export function emptyRecipeFormValues(): RecipeFormValues {
     removeSourcePhotos: false,
     tags: [],
     appliance: '',
+    tips: '',
     steps: [],
     preparation: [],
     components: [],
@@ -206,7 +220,9 @@ export function recipeToFormValues(recipe: Recipe): RecipeFormValues {
   const components = componentsToValues(recipe.components);
   return {
     title: recipe.title,
+    kind: recipe.kind,
     servings: String(recipe.servings),
+    yieldText: recipe.yieldText ?? '',
     prepMinutes: numberText(recipe.prepMinutes),
     sourceUrl: displaySourceUrl(recipe.sourceUrl ?? ''),
     sourceText: recipe.sourceText,
@@ -215,6 +231,7 @@ export function recipeToFormValues(recipe: Recipe): RecipeFormValues {
     removeSourcePhotos: false,
     tags: [...recipe.tags],
     appliance: recipe.appliance ?? '',
+    tips: recipe.tips ?? '',
     steps: recipe.steps.map((step) => ({ ...step })),
     preparation: preparationToValues(recipe.preparation),
     components,
@@ -252,6 +269,8 @@ const MINUTES_PER_DAY = 24 * 60;
 const FIELD_MESSAGES: [RegExp, string][] = [
   [/^title$/, 'Въведи заглавие'],
   [/^servings$/, 'Порциите са цяло число, поне 1'],
+  [/^yieldText$/, `Добивът е до ${YIELD_TEXT_MAX} знака`],
+  [/^tips$/, `Съветите са до ${TIPS_MAX} знака`],
   [/^prepMinutes$/, 'Времето е цяло число минути'],
   [/^sourceUrl$/, 'Невалиден линк'],
   [/^steps$/, 'Добави поне една стъпка'],
@@ -382,7 +401,11 @@ export function toRecipeInput(
 
   const candidate = {
     title: values.title,
+    kind: values.kind,
     servings: parseNumber(values.servings) ?? Number.NaN,
+    // Винаги, и празни: празното маха стойността, а без полето api-то пази записаната.
+    yieldText: values.yieldText,
+    tips: values.tips,
     steps: values.steps,
     ...(sourceUrl ? { sourceUrl } : {}),
     // Само махането: без него api-то пази текста (GLOSSARY: Източник на рецепта).
@@ -393,7 +416,7 @@ export function toRecipeInput(
       ? { sourcePhotos: [] as [] }
       : {}),
     ...(prepMinutes === undefined ? {} : { prepMinutes }),
-    tags: values.tags,
+    tags: tagsOfKind(values.kind, values.tags),
     ...(values.appliance === '' ? {} : { appliance: values.appliance }),
     ...(nutritionPer100g ? { nutritionPer100g } : {}),
     preparation: valuesToPreparation(values.preparation),

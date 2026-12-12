@@ -2,6 +2,9 @@ import {
   PREP_TIME_LABELS_BG,
   type PrepTimeRange,
   prepTimeRangeSchema,
+  RECIPE_KIND_LABELS_BG,
+  type RecipeKind,
+  recipeKindSchema,
   TAG_LABELS_BG,
   type Tag,
   tagSchema,
@@ -61,6 +64,23 @@ export function TagChips({
   ...props
 }: TagChipsProps) {
   return <ChoiceChips options={options} labels={TAG_LABELS_BG} {...props} />;
+}
+
+interface KindChipsProps {
+  selected: readonly RecipeKind[];
+  onToggle: (kind: RecipeKind) => void;
+  label: string;
+}
+
+/** Видовете рецепти („Ястие“ … „Друга заготовка“) като toggle бутони. */
+export function KindChips(props: KindChipsProps) {
+  return (
+    <ChoiceChips
+      options={recipeKindSchema.options}
+      labels={RECIPE_KIND_LABELS_BG}
+      {...props}
+    />
+  );
 }
 
 interface TimeChipsProps {

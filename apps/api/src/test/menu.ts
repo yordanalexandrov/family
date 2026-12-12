@@ -40,3 +40,21 @@ export async function seedFixtureRecipes(): Promise<void> {
     }
   }
 }
+
+/**
+ * A sauce that carries the dinner tag, written straight into the database: the api drops slot tags of anything but a
+ * dish (GLOSSARY: Вид на рецептата), and the menu must not take such a recipe whatever its tags.
+ */
+export async function seedDinnerTaggedSauce(): Promise<string> {
+  const [row] = await testDb()
+    .insert(recipe)
+    .values({
+      title: 'Доматен сос',
+      kind: 'sauce',
+      servings: 4,
+      steps: [{ text: 'Свари.' }],
+      tags: ['dinner'],
+    })
+    .returning({ id: recipe.id });
+  return row?.id ?? '';
+}

@@ -116,7 +116,7 @@ const NOTHING_TO_RESTORE = 'Няма смяна на ястието за връ�
 const NOT_YOUR_CHANGE = 'Последната смяна на ястието е на друг';
 /** A recipe for a slot of the menu must be in the registry, not archived and tagged with the slot. */
 const NOT_MENU_RECIPE =
-  'Рецептата не е в регистъра, архивирана е или не е за това хранене';
+  'Рецептата не е в регистъра, архивирана е, не е ястие или не е за това хранене';
 /** The 409 of „Аз“ when someone else answered first or the cook was picked in the menu. */
 const COOK_TAKEN = 'Някой вече готви';
 /** „Аз“ from a service user (ADR-0014): Рецептурко does not cook. */

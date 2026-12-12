@@ -29,6 +29,7 @@ export const ingredients = [chicken, onion, salt];
 export const chickenWithRice: Recipe = {
   id: 'bbbbbbbb-0000-4000-8000-000000000001',
   title: 'Пиле с ориз',
+  kind: 'dish',
   servings: 4,
   prepMinutes: 45,
   tags: ['lunch', 'kid_friendly'],
@@ -60,6 +61,8 @@ export const chickenWithRice: Recipe = {
       ingredient: salt,
     },
   ],
+  yieldText: null,
+  tips: null,
   sourceText: null,
   sourcePhotos: [],
   archivedAt: null,
@@ -72,6 +75,7 @@ export const chickenWithRice: Recipe = {
 export const omelette: Recipe = {
   id: 'bbbbbbbb-0000-4000-8000-000000000002',
   title: 'Омлет',
+  kind: 'dish',
   servings: 2,
   prepMinutes: 10,
   tags: ['breakfast', 'quick'],
@@ -79,6 +83,8 @@ export const omelette: Recipe = {
   preparation: [],
   components: [],
   ingredients: [],
+  yieldText: null,
+  tips: null,
   sourceText: null,
   sourcePhotos: [],
   archivedAt: null,
@@ -92,6 +98,7 @@ export function toSummary(recipe: Recipe): RecipeSummary {
   const {
     id,
     title,
+    kind,
     servings,
     prepMinutes,
     tags,
@@ -102,6 +109,7 @@ export function toSummary(recipe: Recipe): RecipeSummary {
   return {
     id,
     title,
+    kind,
     servings,
     prepMinutes,
     tags,

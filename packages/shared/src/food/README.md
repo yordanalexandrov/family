@@ -2,14 +2,15 @@
 
 ## Overview
 
-Домейнът на храната, общ за api, web и AI контрактите: единици и количества, мащабиране по порции, пътеки на магазина, етикети и слотове, компоненти на рецептата, подготовка (фурна и други видове), промени по време на Готвене, разкрояване на снимки за импорт и нормализиране на линк към източник.
+Домейнът на храната, общ за api, web и AI контрактите: единици и количества, мащабиране по порции, пътеки на магазина, видове рецепти, етикети и слотове, компоненти на рецептата, подготовка (фурна и други видове), промени по време на Готвене, разкрояване на снимки за импорт и нормализиране на линк към източник.
 
 ## Interface
 
 - `units.ts:unitSchema`, `Unit`, `baseUnitSchema`, `BaseUnit`, `UNIT_LABELS_BG`, `normalizeQuantity`, `roundMilli`, `quantitySchema`, `checkPinchQuantity` — единици, превръщане към малката единица, закръгляне и правилото за щипка.
 - `scale.ts:Amount`, `scaleToServings`, `scaleQuantity` — мащабиране на количество между порции (без закръгляне за сбор, или закръглено за показване).
 - `aisles.ts:AISLES`, `Aisle`, `aisleSchema` — 11-те пътеки на магазина в реда, в който се минават.
-- `tags.ts:slotSchema`, `Slot`, `tagSchema`, `Tag`, `TAG_LABELS_BG` — слотове на ястие и фиксиран списък етикети.
+- `recipe-kind.ts:recipeKindSchema`, `RecipeKind`, `RECIPE_KIND_LABELS_BG`, `tagsOfKind` — видът на рецептата (GLOSSARY: Вид на рецептата) и таговете, които носи.
+- `tags.ts:slotSchema`, `Slot`, `tagSchema`, `Tag`, `isSlotTag`, `TAG_LABELS_BG` — слотове на ястие и фиксиран списък етикети.
 - `prep-time.ts:prepTimeRangeSchema`, `PrepTimeRange`, `PREP_TIME_RANGES`, `PREP_TIME_LABELS_BG`, `inPrepTimeRanges` — интервали за време за приготвяне.
 - `component.ts:COMPONENTS_MAX`, `COMPONENT_NAME_MAX`, `recipeComponentSchema`, `RecipeComponent`, `recipeComponentsSchema`, `recipeComponentsWireSchema`, `componentIndexSchema`, `lineComponentWireSchema`, `lineComponentSchema`, `componentCountersSchema` — компонент на рецептата и връзката на ред с компонент.
 - `component.ts:checkComponents`, `checkRecipeComponents`, `batches`, `defaultComponentServings`, `componentCounter`, `linesByComponent` — проверки и сметки за партиди.
@@ -36,6 +37,7 @@
 - `cooking-change.ts:applyCookingChanges` — промените се прилагат по ред и по-късната печели; `remove` маркира реда `removed: true` на място, затова индексите никога не се местят; `add` добавя в края.
 - `cooking-change.ts:withoutCookingChange` — маха промяната и всяка по-късна, чиито индекси вече не пасват.
 - `cooking-change.ts:applyStepChanges` — броят на стъпките никога не се променя.
+- `recipe-kind.ts:tagsOfKind` — само `dish` носи слот тагове; при другите видове те отпадат, а останалите остават в реда си.
 - `prep-time.ts:inPrepTimeRanges` — долната граница е изключена, горната включена; празен списък приема всяко време.
 - `import-photo.ts:importPhotoLayout` — `IMPORT_PHOTO_MAX_SIDE` е 2000, `IMPORT_PHOTO_MAX_PARTS` е 8, качество JPEG 0.85; снимката никога не се уголемява; снимка, по-висока от 2.2 пъти ширината си (`TALL_RATIO`), е дълъг скрийншот: смалява се до най-много 1200 px ширина (`TALL_MAX_WIDTH`) и се реже на парчета с еднаква височина до 2000 px и застъпване 80 px (`PART_OVERLAP`); ако трябват повече от 8 парчета, се стеснява, докато 8 стигнат.
 - `source-url.ts:normalizeSourceUrl` — малки букви за схема и хост (пътят пази регистъра си), без фрагмент и крайни наклонени черти, без tracking параметри (`utm_*`, `fbclid`, `gclid` и др.); escape-ите се уеднаквяват (`canonicalEscapes`: escape на обикновен знак се декодира, другите са с главни букви, знак извън печатния ASCII се escape-ва като UTF-8), така че кирилски път и формата му `%D0%9A…` дават един линк; линк без схема се връща само подрязан.

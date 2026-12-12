@@ -17,6 +17,7 @@ import { StepPhotoThumbnail } from '../step-photos/StepPhotoThumbnail';
 import { ApplianceBadge } from './ApplianceBadge';
 import { CookingFeedbackSheet } from './CookingFeedbackSheet';
 import { componentHeading, formatMinutes } from './format';
+import { KindBadge } from './KindBadge';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
 import { useArchiveRecipe, useRateRecipe, useRecipe } from './queries';
 import { RecipeSource } from './RecipeSource';
@@ -109,7 +110,13 @@ function RecipeDetails({ recipe }: { recipe: Recipe }) {
         )}
         {rate.isError && <ErrorBox error={rate.error} />}
         <p className="recipe-view__meta">
+          <KindBadge kind={recipe.kind} />
           <span>{recipe.servings} порции</span>
+          {recipe.yieldText !== null && (
+            <span className="recipe-view__yield">
+              Добив: {recipe.yieldText}
+            </span>
+          )}
           {recipe.prepMinutes !== undefined && (
             <span>{formatMinutes(recipe.prepMinutes)}</span>
           )}
@@ -240,6 +247,16 @@ function RecipeDetails({ recipe }: { recipe: Recipe }) {
           ))}
         </ol>
       </section>
+
+      {recipe.tips !== null && (
+        <section
+          className="recipe-view__section recipe-view__wide"
+          aria-labelledby="tips"
+        >
+          <h2 id="tips">Съвети</h2>
+          <p className="recipe-view__tips">{recipe.tips}</p>
+        </section>
+      )}
 
       {(hasSource || nutrition) && (
         <footer className="recipe-view__wide recipe-view__meta">

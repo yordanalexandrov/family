@@ -21,6 +21,7 @@ export * from './food/cooking-change.js';
 export * from './food/import-photo.js';
 export * from './food/prep-time.js';
 export * from './food/preparation.js';
+export * from './food/recipe-kind.js';
 export * from './food/scale.js';
 export * from './food/source-url.js';
 export * from './food/tags.js';

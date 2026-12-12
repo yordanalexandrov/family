@@ -72,9 +72,12 @@ function recipe(
   return {
     id: uuid('2'),
     title,
+    kind: 'dish',
     servings,
     steps: [{ text: 'готви' }],
     tags: [],
+    yieldText: null,
+    tips: null,
     sourceText: null,
     sourcePhotos: [],
     preparation: [],

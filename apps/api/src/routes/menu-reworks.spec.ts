@@ -21,7 +21,7 @@ import {
   vi,
 } from 'vitest';
 import { buildTestApp } from '../test/app.js';
-import { seedFixtureRecipes } from '../test/menu.js';
+import { seedDinnerTaggedSauce, seedFixtureRecipes } from '../test/menu.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -313,6 +313,7 @@ describe('POST /api/menu/reworks', () => {
   it('sends family-menu-rework the week by days, the threads and notes of the days to fill, the free registry, the pantry and the hint', async () => {
     const bodies = answerInTurn(JSON.stringify(reworkFixture));
     await fixtureWeek();
+    await seedDinnerTaggedSauce();
     await stockPantry(app, [
       { name: 'ориз', kind: 'staple' },
       ...reworkInput.useUp.map((item) => ({
@@ -591,8 +592,9 @@ describe('POST /api/menu/reworks', () => {
     await waitForReplacement(asked.json().replacement.id);
   });
 
-  it('answers 409 not_enough_recipes when the free dinner recipes are fewer than the days to fill', async () => {
+  it('answers 409 not_enough_recipes when the free dinner dishes are fewer than the days to fill', async () => {
     await fixtureWeek();
+    await seedDinnerTaggedSauce();
     // Left to choose from: 3, 5 and 6; the kept 8 and the vetoed 1 are not. Three days to fill.
     for (const n of [2, 4, 7, 9, 10]) {
       await inject('POST', `/api/recipes/${recipeId(n)}/archive`);

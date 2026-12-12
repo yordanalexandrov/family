@@ -178,6 +178,27 @@ describe('„Подобри рецептата“ в редакцията', () =
     expect(saved[0]?.preparation).toEqual(refinement.preparation);
   });
 
+  it('прието подобрение пази добива и съветите на рецептата, без подсещане', async () => {
+    const user = userEvent.setup();
+    const { saved } = serveRefine({ status: 'done', refinement }, 0, [], {
+      ...recipe,
+      yieldText: 'около 300 мл',
+      tips: 'За риба.',
+    });
+    await user.click(await openEdit());
+    await user.click(await screen.findByRole('button', { name: 'Приеми' }));
+
+    expect(
+      screen.getByRole('textbox', { name: 'Добив' }),
+    ).not.toHaveAccessibleDescription();
+    await user.click(screen.getByRole('button', { name: 'Запази' }));
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({
+      yieldText: 'около 300 мл',
+      tips: 'За риба.',
+    });
+  });
+
   it('предложение без подготовка показва „Без подготовка“, а „Приеми“ маха сегашната', async () => {
     const user = userEvent.setup();
     const { saved } = serveRefine(

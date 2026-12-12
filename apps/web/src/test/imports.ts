@@ -47,6 +47,9 @@ export const importedSuggestion: ImportedSuggestion = {
     servings: 4,
     prepMinutes: 40,
     tags: ['dinner'],
+    kind: 'dish',
+    yieldText: null,
+    tips: null,
     assumptions: 'Порциите не са дадени: по количествата са 4.',
     ingredients: [
       {

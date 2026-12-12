@@ -3,9 +3,13 @@ import {
   type Ingredient,
   linesByComponent,
   type Preparation,
+  RECIPE_KIND_LABELS_BG,
   type RecipeInput,
   type RecipeStep,
+  recipeKindSchema,
   type Tag,
+  tagSchema,
+  tagsOfKind,
 } from '@family/shared';
 import {
   type FormEvent,
@@ -317,8 +321,18 @@ export function RecipeForm({
     () => initialValues ?? emptyRecipeFormValues(),
   );
   const [replacedKey, setReplacedKey] = useState(aiReplacement?.key);
+  /** GLOSSARY: Добив. Порциите, за които е написан добивът: заредените или тези при последната му редакция. */
+  const [yieldServings, setYieldServings] = useState(values.servings);
+  /** Последната приета поправка е за други порции от тези на добива; редакцията на добива го нулира. */
+  const [yieldOutdated, setYieldOutdated] = useState(false);
   if (aiReplacement && aiReplacement.key !== replacedKey) {
     setReplacedKey(aiReplacement.key);
+    if (aiReplacement.servings !== undefined) {
+      setYieldOutdated(
+        values.yieldText.trim() !== '' &&
+          aiReplacement.servings !== Number(yieldServings),
+      );
+    }
     setValues((current) => ({
       ...current,
       steps: aiReplacement.steps.map((step) => ({ ...step })),
@@ -417,6 +431,12 @@ export function RecipeForm({
   ) {
     setValues((current) => ({ ...current, [key]: value }));
   }
+
+  // Върне ли човекът порциите на добива, той пак е за тях.
+  const yieldHint =
+    yieldOutdated && Number(yieldServings) !== Number(values.servings)
+      ? `Добивът е за старото количество (${yieldServings.trim() || '?'} порции). Провери го.`
+      : undefined;
 
   function updateRowByKey(key: string, patch: Partial<IngredientRowValues>) {
     setValues((current) => ({
@@ -699,6 +719,24 @@ export function RecipeForm({
               />
             )}
           </Field>
+          <Field label="Вид" error={errors.kind}>
+            {(props) => (
+              <select
+                {...props}
+                className="field__input"
+                value={values.kind}
+                onChange={(event) =>
+                  set('kind', recipeKindSchema.parse(event.target.value))
+                }
+              >
+                {recipeKindSchema.options.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {RECIPE_KIND_LABELS_BG[kind]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           <div className="recipe-form__row">
             <Field label="Порции" error={errors.servings}>
               {(props) => (
@@ -723,6 +761,21 @@ export function RecipeForm({
               )}
             </Field>
           </div>
+          <Field label="Добив" error={errors.yieldText} hint={yieldHint}>
+            {(props) => (
+              <input
+                {...props}
+                className="field__input"
+                placeholder="напр. около 300 мл"
+                value={values.yieldText}
+                onChange={(event) => {
+                  set('yieldText', event.target.value);
+                  setYieldServings(values.servings);
+                  setYieldOutdated(false);
+                }}
+              />
+            )}
+          </Field>
           <Field label="Източник (линк)" error={errors.sourceUrl}>
             {(props) => (
               <input
@@ -771,9 +824,22 @@ export function RecipeForm({
           <span className="field__label">Тагове</span>
           <TagChips
             label="Тагове"
+            options={tagsOfKind(values.kind, tagSchema.options)}
             selected={values.tags}
             onToggle={toggleTag}
           />
+          <Field label="Съвети" error={errors.tips}>
+            {(props) => (
+              <textarea
+                {...props}
+                className="field__input"
+                rows={4}
+                placeholder="напр. до 4 дни в хладилник; става и за риба"
+                value={values.tips}
+                onChange={(event) => set('tips', event.target.value)}
+              />
+            )}
+          </Field>
         </fieldset>
 
         <PreparationField

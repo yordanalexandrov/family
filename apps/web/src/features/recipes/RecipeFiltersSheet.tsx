@@ -1,9 +1,15 @@
-import type { PrepTimeRange, RecipesSort, Tag } from '@family/shared';
+import type {
+  PrepTimeRange,
+  RecipeKind,
+  RecipesSort,
+  Tag,
+} from '@family/shared';
 import { Sheet } from '../../components/Sheet';
-import { TagChips, TimeChips, toggled } from './TagChips';
+import { KindChips, TagChips, TimeChips, toggled } from './TagChips';
 
 /** Избраните филтри и подреждането на регистъра. */
 export interface RecipeFilters {
+  kinds: RecipeKind[];
   tags: Tag[];
   times: PrepTimeRange[];
   includeArchived: boolean;
@@ -11,6 +17,7 @@ export interface RecipeFilters {
 }
 
 export const NO_FILTERS: RecipeFilters = {
+  kinds: [],
   tags: [],
   times: [],
   includeArchived: false,
@@ -22,9 +29,10 @@ export function clearedFilters(filters: RecipeFilters): RecipeFilters {
   return { ...NO_FILTERS, sort: filters.sort };
 }
 
-/** Колко филтъра са избрани (етикети, интервали, архивираните); подреждането не е филтър. */
+/** Колко филтъра са избрани (видове, етикети, интервали, архивираните); подреждането не е филтър. */
 export function countFilters(filters: RecipeFilters): number {
   return (
+    filters.kinds.length +
     filters.tags.length +
     filters.times.length +
     (filters.includeArchived ? 1 : 0)
@@ -57,6 +65,18 @@ export function RecipeFiltersSheet({
           Изчисти
         </button>
       )}
+      <div className="sheet__section">
+        <span className="field__label" aria-hidden="true">
+          Вид
+        </span>
+        <KindChips
+          label="Вид"
+          selected={filters.kinds}
+          onToggle={(kind) =>
+            onChange({ ...filters, kinds: toggled(filters.kinds, kind) })
+          }
+        />
+      </div>
       <div className="sheet__section">
         <span className="field__label" aria-hidden="true">
           Етикет

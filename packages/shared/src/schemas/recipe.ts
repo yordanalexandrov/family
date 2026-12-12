@@ -6,6 +6,7 @@ import {
 } from '../food/component.js';
 import { prepTimeRangeSchema } from '../food/prep-time.js';
 import { preparationSchema } from '../food/preparation.js';
+import { recipeKindSchema } from '../food/recipe-kind.js';
 import { tagSchema } from '../food/tags.js';
 import {
   checkPinchQuantity,
@@ -67,13 +68,42 @@ export function stepsOfText(steps: readonly string[]): RecipeStep[] {
   return steps.map((text) => ({ text }));
 }
 
+/** Longest yield of a recipe („около 300 мл“). */
+export const YIELD_TEXT_MAX = 60;
+
+/** Longest tips of a recipe. */
+export const TIPS_MAX = 500;
+
+/** An optional text a client may set or remove: trimmed, blank and `null` mean none (`null`), left out stays left out. */
+function removableTextSchema(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .transform((text) => text || null)
+    .optional();
+}
+
 /**
  * The fields of {@link recipeInputSchema} without its object-level rules, for schemas that extend it (a refined Zod
  * object cannot be extended); refine them again with `checkComponents`.
  */
 export const recipeInputFieldsSchema = z.object({
   title: z.string().trim().min(1),
+  /**
+   * GLOSSARY: Вид на рецептата. Left out (an older client), a new recipe is a `dish` and a replaced one keeps its kind.
+   * The api drops the slot tags of any other kind.
+   */
+  kind: recipeKindSchema.optional(),
   servings: z.int().min(1),
+  /**
+   * GLOSSARY: Добив. In words and only shown, never part of a calculation. `null` removes it; left out, a replaced
+   * recipe keeps its own.
+   */
+  yieldText: removableTextSchema(YIELD_TEXT_MAX),
+  /** GLOSSARY: Съвети. `null` removes them; left out, a replaced recipe keeps its own. */
+  tips: removableTextSchema(TIPS_MAX),
   steps: z.array(recipeStepSchema).min(1),
   sourceUrl: z.url().optional(),
   /**
@@ -160,7 +190,12 @@ export type OpenRevision = z.infer<typeof openRevisionSchema>;
  * recipe is unrated; it is not part of `RecipeInput`, so replacing a recipe keeps it.
  */
 export const recipeSchema = recipeInputFieldsSchema.extend({
+  kind: recipeKindSchema,
   ingredients: z.array(recipeLineSchema),
+  /** GLOSSARY: Добив. `null` without one. */
+  yieldText: z.string().nullable(),
+  /** GLOSSARY: Съвети. `null` without them. */
+  tips: z.string().nullable(),
   /** GLOSSARY: Източник на рецепта. The pasted text of the import the recipe came from; `null` without one. */
   sourceText: z.string().nullable(),
   /** GLOSSARY: Източник на рецепта. The ids of its photos, in order; `[]` without them. */
@@ -183,6 +218,7 @@ export type RecipeResponse = z.infer<typeof recipeResponseSchema>;
 export const recipeSummarySchema = recipeSchema.pick({
   id: true,
   title: true,
+  kind: true,
   servings: true,
   prepMinutes: true,
   tags: true,
@@ -223,6 +259,7 @@ function knownItems<T extends z.ZodType>(item: T) {
  * value an older version wrote or someone edited drops out, the rest stays.
  */
 export const recipeFiltersSchema = z.object({
+  kinds: knownItems(recipeKindSchema),
   tags: knownItems(tagSchema),
   times: knownItems(prepTimeRangeSchema),
   includeArchived: z.boolean().catch(false),
@@ -230,12 +267,14 @@ export const recipeFiltersSchema = z.object({
 });
 
 /**
- * `GET /api/recipes`: `q` matches anywhere in the title ignoring case. `tag` repeats: slot tags match any of them
+ * `GET /api/recipes`: `q` matches anywhere in the title ignoring case. `kind` repeats: recipes of any of the
+ * kinds, every kind without it. `tag` repeats: slot tags match any of them
  * (обяд или вечеря), the other tags all of them. `time` repeats: recipes whose prep time is in any of the intervals
  * (a recipe without a time does not match).
  */
 export const recipesQuerySchema = z.object({
   q: z.string().trim().optional(),
+  kind: repeated(recipeKindSchema),
   tag: repeated(tagSchema),
   time: repeated(prepTimeRangeSchema),
   includeArchived: z.stringbool().default(false),

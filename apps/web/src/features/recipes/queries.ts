@@ -9,6 +9,7 @@ import {
   putRatingSchema,
   type Rating,
   type Recipe,
+  type RecipeKind,
   type RecipeSummary,
   type RecipesSort,
   type ReplaceRecipeInput,
@@ -29,6 +30,7 @@ import { menuKeys } from '../menu/queries';
 /** Филтрите на регистъра; празните не влизат в query-то. */
 export interface RecipesParams {
   q?: string;
+  kinds?: readonly RecipeKind[];
   tags?: readonly Tag[];
   times?: readonly PrepTimeRange[];
   includeArchived?: boolean;
@@ -50,6 +52,9 @@ function recipesSearch(params: RecipesParams): string {
   const q = params.q?.trim();
   if (q) {
     search.set('q', q);
+  }
+  for (const kind of params.kinds ?? []) {
+    search.append('kind', kind);
   }
   for (const tag of params.tags ?? []) {
     search.append('tag', tag);

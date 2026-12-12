@@ -9,6 +9,7 @@ import {
 } from '../food/component.js';
 import { IMPORT_PHOTO_MAX_PARTS } from '../food/import-photo.js';
 import { preparationSchema } from '../food/preparation.js';
+import { recipeKindSchema } from '../food/recipe-kind.js';
 import { tagSchema } from '../food/tags.js';
 import {
   baseUnitSchema,
@@ -16,7 +17,11 @@ import {
   quantitySchema,
   unitSchema,
 } from '../food/units.js';
-import { nutritionSchema } from '../schemas/recipe.js';
+import {
+  nutritionSchema,
+  TIPS_MAX,
+  YIELD_TEXT_MAX,
+} from '../schemas/recipe.js';
 import type { AiContract } from './contract.js';
 import {
   preparationFromStrict,
@@ -210,7 +215,13 @@ export type NormalizedStep = z.infer<typeof normalizedStepSchema>;
 
 const normalizedRecipeFields = {
   title: z.string().trim().min(1),
+  /** GLOSSARY: Вид на рецептата. One for the whole recipe: a dish with a sauce in it is a `dish`. */
+  kind: recipeKindSchema,
   servings: z.int().min(1),
+  /** GLOSSARY: Добив. In the source's words; `null` when it does not say how much it makes. */
+  yieldText: z.string().trim().min(1).max(YIELD_TEXT_MAX).nullable(),
+  /** GLOSSARY: Съвети. Only what the source says (keeping, uses); `null` when it says nothing. */
+  tips: z.string().trim().min(1).max(TIPS_MAX).nullable(),
   prepMinutes: z.int().positive().nullable(),
   tags: z.array(tagSchema),
   /** What the agent assumed (servings of „4–6“, converted units); shown where a suggestion shows "why". May be empty. */

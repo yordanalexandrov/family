@@ -7,6 +7,7 @@ import { BackLink } from '../../components/BackLink';
 import { ErrorBox } from '../../components/ErrorBox';
 import { Spinner } from '../../components/Spinner';
 import { formatMinutes } from './format';
+import { KindBadge } from './KindBadge';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
 import { useRecipes } from './queries';
 import {
@@ -40,7 +41,7 @@ export function RecipeList() {
   const q = useDebouncedValue(search, SEARCH_DEBOUNCE_MS).trim();
   const recipes = useRecipes({ ...filters, q });
   // Целият регистър заедно с архивираните: „Няма рецепти“ и знаменателят на „12 от 141“.
-  // С „Покажи архивираните“ и без търсене и етикети е същото query като списъка.
+  // С „Покажи архивираните“ и без търсене и филтри е същото query като списъка.
   const registry = useRecipes({ includeArchived: true, sort: filters.sort });
   const registryEmpty = registry.data?.length === 0;
   // Архивираните разширяват списъка, не го стесняват.
@@ -155,6 +156,7 @@ export function RecipeList() {
                       {recipe.title} <StarsBadge rating={recipe.rating} />
                     </span>
                     <span className="recipe-card__meta">
+                      <KindBadge kind={recipe.kind} />
                       {recipe.prepMinutes !== undefined && (
                         <span>{formatMinutes(recipe.prepMinutes)}</span>
                       )}

@@ -22,7 +22,7 @@ import { recipe } from '../db/schema/food.js';
 import { meal, mealComment, mealVote } from '../db/schema/menu.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
-import { seedFixtureRecipes } from '../test/menu.js';
+import { seedDinnerTaggedSauce, seedFixtureRecipes } from '../test/menu.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -478,6 +478,49 @@ describe('PATCH /api/menu/meals/:id', () => {
     expect(kept.statusCode).toBe(200);
     expect(kept.json().meal).toMatchObject({
       recipeId: tuesday.recipeId,
+      cookUserId: POLI.id,
+    });
+  });
+
+  it('answers 400 for a recipe that is not a dish, whatever its tags, and leaves the meal as it was', async () => {
+    const plan = await createPlan(WEEK);
+    const [monday] = plan.meals;
+
+    const sauce = await patchMeal(monday.id, {
+      recipeId: await seedDinnerTaggedSauce(),
+    });
+
+    expect(sauce.statusCode).toBe(400);
+    expect(sauce.json()).toMatchObject({ error: 'invalid_reference' });
+    expect((await getPlan(WEEK)).json().plan.meals[0]).toEqual(monday);
+  });
+
+  it('a recipe whose kind changed stays in the meals it is in', async () => {
+    const plan = await createPlan(WEEK);
+    const [monday] = plan.meals;
+    await patchMeal(monday.id, { recipeId: recipeId(1) });
+    const { recipe: dish } = (
+      await inject('GET', `/api/recipes/${recipeId(1)}`)
+    ).json();
+    const changed = await inject('PUT', `/api/recipes/${recipeId(1)}`, {
+      title: dish.title,
+      kind: 'side',
+      servings: dish.servings,
+      steps: dish.steps,
+      tags: dish.tags,
+      ingredients: [],
+    });
+    expect(changed.json().recipe).toMatchObject({ kind: 'side' });
+
+    const kept = await patchMeal(monday.id, {
+      recipeId: recipeId(1),
+      cookUserId: POLI.id,
+    });
+
+    expect(kept.statusCode).toBe(200);
+    expect((await getPlan(WEEK)).json().plan.meals[0]).toMatchObject({
+      recipeId: recipeId(1),
+      recipe: { title: dish.title },
       cookUserId: POLI.id,
     });
   });
@@ -1380,6 +1423,24 @@ describe('POST /api/menu/meals/:id/restore', () => {
     );
   });
 
+  it('answers 400 when the recipe before the change is no dish any more, whatever its tags', async () => {
+    const plan = await createPlan(WEEK);
+    const [monday] = plan.meals;
+    await patchMeal(monday.id, { recipeId: recipeId(1) });
+    await patchMeal(monday.id, { recipeId: recipeId(2) });
+    await testDb()
+      .update(recipe)
+      .set({ kind: 'sauce' })
+      .where(eq(recipe.id, recipeId(1)));
+
+    const response = await restore(monday.id);
+
+    expect(response.statusCode).toBe(400);
+    expect((await getPlan(WEEK)).json().plan.meals[0].recipeId).toBe(
+      recipeId(2),
+    );
+  });
+
   it('brings back the votes the removal took, whatever the client sends', async () => {
     const plan = await createPlan(WEEK);
     const [monday] = plan.meals;
@@ -1635,7 +1696,8 @@ describe('POST /api/menu/proposals', () => {
 
   it('sends the agent the dinner registry with ratings and last served dates, and the use-up products', async () => {
     const bodies = answerInTurn(JSON.stringify(fixture()));
-    // Lunch only and archived: not to choose from.
+    // A sauce, lunch only and archived: not to choose from.
+    await seedDinnerTaggedSauce();
     await testDb()
       .insert(recipe)
       .values([
@@ -1719,7 +1781,8 @@ describe('POST /api/menu/proposals', () => {
     await createPlan(WEEK);
   });
 
-  it('answers 409 not_enough_recipes with fewer than 7 dinner recipes that are not archived', async () => {
+  it('answers 409 not_enough_recipes with fewer than 7 dinner dishes that are not archived', async () => {
+    await seedDinnerTaggedSauce();
     for (const n of [1, 2, 3, 4]) {
       await inject('POST', `/api/recipes/${recipeId(n)}/archive`);
     }

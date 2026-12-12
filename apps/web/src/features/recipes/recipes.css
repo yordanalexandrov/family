@@ -232,6 +232,18 @@
   color: var(--color-text-muted);
 }
 
+.recipe-view__yield {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Съветите (GLOSSARY: Съвети) са свободен текст: с редовете, както са написани. */
+.recipe-view__tips {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .recipe-view__section {
   display: flex;
   flex-direction: column;

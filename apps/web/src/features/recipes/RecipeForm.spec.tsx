@@ -150,7 +150,10 @@ describe('RecipeForm', () => {
         method: 'POST',
         body: {
           title: 'Пилешка супа',
+          kind: 'dish',
           servings: 6,
+          yieldText: null,
+          tips: null,
           prepMinutes: 50,
           tags: ['lunch'],
           steps: [{ text: 'Свари пилето.' }, { text: 'Добави фиде.' }],
@@ -349,7 +352,10 @@ describe('RecipeForm', () => {
     expect(put).toEqual([
       {
         title: 'Пиле с ориз на фурна',
+        kind: 'dish',
         servings: 4,
+        yieldText: null,
+        tips: null,
         prepMinutes: 45,
         tags: ['lunch', 'kid_friendly'],
         steps: [{ text: 'Задуши с лука.' }, { text: 'Нарежи пилето.' }],
@@ -416,6 +422,136 @@ describe('RecipeForm', () => {
     await screen.findByRole('heading', { name: 'Пиле с ориз' });
 
     expect(put.at(-1)).not.toHaveProperty('appliance');
+  });
+
+  it('„Добив“ и „Съвети“ се въвеждат за всеки вид, а изчистено поле маха стойността', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const put: RecipeInput[] = [];
+    let stored: Recipe = { ...chickenWithRice, kind: 'sauce' };
+    server.use(
+      http.get(`/api/recipes/${chickenWithRice.id}`, () =>
+        HttpResponse.json({ recipe: stored }),
+      ),
+      http.put(`/api/recipes/${chickenWithRice.id}`, async ({ request }) => {
+        const body = (await request.json()) as RecipeInput;
+        put.push(body);
+        stored = {
+          ...stored,
+          yieldText: body.yieldText ?? null,
+          tips: body.tips ?? null,
+        };
+        return HttpResponse.json({ recipe: stored });
+      }),
+    );
+    const yieldField = () => screen.findByRole('textbox', { name: 'Добив' });
+    const tipsField = () => screen.getByRole('textbox', { name: 'Съвети' });
+
+    renderApp(`/recipes/${chickenWithRice.id}/edit`);
+    await user.type(await yieldField(), ' 2 буркана ');
+    await user.type(tipsField(), 'До 4 дни в хладилник{Enter}за риба');
+    await user.click(screen.getByRole('button', { name: 'Запази' }));
+    expect(await screen.findByText('Добив: 2 буркана')).toBeInTheDocument();
+    expect(put.at(-1)).toMatchObject({
+      yieldText: '2 буркана',
+      tips: 'До 4 дни в хладилник\nза риба',
+    });
+
+    await user.click(screen.getByRole('link', { name: 'Редактирай' }));
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Вид' }),
+      'Ястие',
+    );
+    expect(await yieldField()).toHaveValue('2 буркана');
+    expect(tipsField()).toHaveValue('До 4 дни в хладилник\nза риба');
+    await user.clear(await yieldField());
+    await user.clear(tipsField());
+    await user.click(screen.getByRole('button', { name: 'Запази' }));
+    await screen.findByRole('link', { name: 'Редактирай' });
+    expect(put.at(-1)).toMatchObject({
+      kind: 'dish',
+      yieldText: null,
+      tips: null,
+    });
+  });
+
+  it('твърде дълъг добив не се записва и полето казва колко може', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const saved = serveForm();
+
+    renderApp('/recipes/new');
+    const field = await screen.findByRole('textbox', { name: 'Добив' });
+    await user.type(field, 'а'.repeat(61));
+    await user.click(screen.getByRole('button', { name: 'Запази' }));
+
+    expect(field).toHaveAccessibleDescription('Добивът е до 60 знака');
+    expect(saved).toEqual([]);
+  });
+
+  it('видът се избира; слот таговете са само за ястие и сосът се записва без тях', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const put: RecipeInput[] = [];
+    let stored: Recipe = chickenWithRice;
+    server.use(
+      http.get(`/api/recipes/${chickenWithRice.id}`, () =>
+        HttpResponse.json({ recipe: stored }),
+      ),
+      http.put(`/api/recipes/${chickenWithRice.id}`, async ({ request }) => {
+        const body = (await request.json()) as RecipeInput;
+        put.push(body);
+        stored = { ...stored, kind: body.kind ?? 'dish', tags: body.tags };
+        return HttpResponse.json({ recipe: stored });
+      }),
+    );
+
+    renderApp(`/recipes/${chickenWithRice.id}/edit`);
+    const kind = await screen.findByRole('combobox', { name: 'Вид' });
+    expect(kind).toHaveDisplayValue('Ястие');
+    expect(
+      within(kind)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([
+      'Ястие',
+      'Гарнитура',
+      'Сос',
+      'Марината',
+      'Подправка',
+      'Друга заготовка',
+    ]);
+    const tags = () =>
+      within(screen.getByRole('group', { name: 'Тагове' }))
+        .getAllByRole('button')
+        .map((tag) => tag.textContent);
+    expect(tags()).toContain('обяд');
+
+    await user.selectOptions(kind, 'Сос');
+    expect(tags()).toEqual([
+      'бързо',
+      'за готвене в количество',
+      'подходящо за дете',
+    ]);
+    // Обратно към „Ястие“, преди да е записано: изборът на слот не се губи.
+    await user.selectOptions(kind, 'Ястие');
+    expect(screen.getByRole('button', { name: 'обяд' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.selectOptions(kind, 'Сос');
+    await user.click(screen.getByRole('button', { name: 'Запази' }));
+    await screen.findByRole('link', { name: 'Редактирай' });
+    expect(put).toEqual([
+      expect.objectContaining({ kind: 'sauce', tags: ['kid_friendly'] }),
+    ]);
+
+    // Записаният вид стои във формата при следващата редакция.
+    await user.click(screen.getByRole('link', { name: 'Редактирай' }));
+    expect(
+      await screen.findByRole('combobox', { name: 'Вид' }),
+    ).toHaveDisplayValue('Сос');
   });
 
   describe('текстът на източника (GLOSSARY: Източник на рецепта)', () => {

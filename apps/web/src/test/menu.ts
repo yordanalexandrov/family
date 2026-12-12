@@ -204,6 +204,7 @@ export function serveDinnerRecipes() {
           .filter((recipe) => recipe.title.toLowerCase().includes(q))
           .map((recipe) => ({
             ...recipe,
+            kind: 'dish',
             servings: 4,
             tags: ['dinner'],
             archivedAt: null,
