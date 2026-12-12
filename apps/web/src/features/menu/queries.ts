@@ -25,7 +25,12 @@ import {
   updateMealSchema,
   type VoteValue,
 } from '@family/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ApiError, apiFetch, JSON_HEADERS, refusalOf } from '../../api/client';
 import { queryKeys } from '../../api/queries';
@@ -46,6 +51,8 @@ export const menuKeys = {
     ['menu', 'week-rework', weekStart] as const,
   /** Преработките на всички седмици. */
   weekReworks: ['menu', 'week-rework'] as const,
+  /** Промените на допълненията към ястията от седмицата (`useChangeMealExtra`). */
+  extras: (weekStart: DateKey) => ['menu', 'extras', weekStart] as const,
   /** Филтър за плановете на всички седмици, без разговорите под тях, които делят префикса на ключа. */
   plans: {
     queryKey: ['menu', 'plan'] as const,
@@ -54,8 +61,12 @@ export const menuKeys = {
   },
 };
 
-/** Планът на седмицата или `null`, ако няма (api връща 404 `no_plan`). */
+/**
+ * Планът на седмицата или `null`, ако няма (api връща 404 `no_plan`). Докато промени на допълнения още се записват, не се
+ * презарежда, каквото и да го поиска (сигнал, връщане към приложението): отговорът щеше да е без чакащите от тях.
+ */
 export function usePlan(weekStart: DateKey, enabled = true) {
+  const writing = useIsMutating({ mutationKey: menuKeys.extras(weekStart) });
   return useQuery({
     queryKey: menuKeys.plan(weekStart),
     queryFn: async (): Promise<MealPlan | null> => {
@@ -72,7 +83,7 @@ export function usePlan(weekStart: DateKey, enabled = true) {
         throw error;
       }
     },
-    enabled,
+    enabled: enabled && writing === 0,
   });
 }
 
@@ -218,71 +229,86 @@ export function useVote(weekStart: DateKey) {
   });
 }
 
-export interface MealExtraChange {
-  meal: Meal;
-  /** Рецептата на допълнението. */
-  recipeId: string;
-  /** `null` маха допълнението от ястието. */
-  values: PutMealExtra | null;
-  /** „Добави“ (с празни `values`): рецептата, която още не е допълнение, за да се види веднага. */
-  added?: RecipeSummary;
+/** Една промяна на допълненията към `meal` (GLOSSARY: Допълнение към ястие); `recipeId` е рецептата на допълнението. */
+export type MealExtraChange = { meal: Meal } & (
+  | { type: 'add'; recipe: RecipeSummary }
+  | { type: 'edit'; recipeId: string; values: PutMealExtra }
+  | { type: 'remove'; recipeId: string }
+);
+
+/** Заявката за промяната; добавянето е `PUT` без нищо за промяна. */
+function writeExtra(change: MealExtraChange) {
+  const recipeId = change.type === 'add' ? change.recipe.id : change.recipeId;
+  const values = change.type === 'edit' ? change.values : {};
+  return apiFetch(
+    `/menu/meals/${change.meal.id}/extras/${recipeId}`,
+    mealResponseSchema,
+    change.type === 'remove'
+      ? { method: 'DELETE' }
+      : {
+          method: 'PUT',
+          headers: JSON_HEADERS,
+          body: JSON.stringify(putMealExtraSchema.parse(values)),
+        },
+  ).then((body) => body.meal);
+}
+
+/** Допълненията, както се виждат веднага; свързаните на добавената идват с отговора. */
+function extrasAfter(change: MealExtraChange): MealExtra[] {
+  const { meal } = change;
+  switch (change.type) {
+    case 'add':
+      return [...meal.extras, newExtra(change.recipe, meal)];
+    case 'edit':
+      return meal.extras.map((extra) =>
+        extra.recipeId === change.recipeId
+          ? changedExtra(extra, change.values, meal)
+          : extra,
+      );
+    case 'remove':
+      return meal.extras.filter((extra) => extra.recipeId !== change.recipeId);
+  }
 }
 
 /**
- * Дозите, „Вече е направено“, добавянето или махането на едно допълнение (GLOSSARY: Допълнение към ястие): `PUT` и `DELETE`. Не е
- * смяна на ястието: разговорът и гласовете остават. Свързаните на добавената идват с отговора. Оптимистично, за да се броят бързите натискания на − / +; заявките
- * чакат една друга, а в кеша влиза само отговорът на последната, за да не върне брояча назад. При грешка планът се
- * връща както е бил и се презарежда.
+ * Добавянето, дозите, „Вече е направено“ или махането на едно допълнение. Не е смяна на ястието: разговорът и гласовете
+ * остават. Оптимистично, за да се броят бързите натискания на − / +; заявките чакат една друга, а дотогава планът не се
+ * презарежда (`usePlan`) и в кеша влиза само отговорът на последната, за да не се върне броячът назад. После планът се
+ * чете пак заради сигналите, дошли междувременно. При грешка ястието се връща както е било.
  */
 export function useChangeMealExtra(weekStart: DateKey) {
   const queryClient = useQueryClient();
-  const mutationKey = ['menu', 'extras', weekStart];
+  const mutationKey = menuKeys.extras(weekStart);
   const isLast = () => queryClient.isMutating({ mutationKey }) === 1;
   return useMutation({
     mutationKey,
     scope: { id: mutationKey.join(':') },
-    mutationFn: ({ meal, recipeId, values }: MealExtraChange) =>
-      apiFetch(
-        `/menu/meals/${meal.id}/extras/${recipeId}`,
-        mealResponseSchema,
-        values === null
-          ? { method: 'DELETE' }
-          : {
-              method: 'PUT',
-              headers: JSON_HEADERS,
-              body: JSON.stringify(putMealExtraSchema.parse(values)),
-            },
-      ).then((body) => body.meal),
-    async onMutate({ meal, recipeId, values, added }) {
+    mutationFn: writeExtra,
+    async onMutate(change) {
       await queryClient.cancelQueries({ queryKey: menuKeys.plan(weekStart) });
       setMeal(queryClient, weekStart, {
-        ...meal,
-        extras: [
-          ...meal.extras.flatMap((extra) =>
-            extra.recipeId !== recipeId
-              ? extra
-              : values === null
-                ? []
-                : changedExtra(extra, values, meal),
-          ),
-          ...(added ? [newExtra(added, meal)] : []),
-        ],
+        ...change.meal,
+        extras: extrasAfter(change),
       });
-      return { previous: meal };
+      return { previous: change.meal };
     },
     onError(_error, _change, context) {
       if (context) {
         setMeal(queryClient, weekStart, context.previous);
       }
-      void queryClient.invalidateQueries({
-        queryKey: menuKeys.plan(weekStart),
-      });
     },
     onSuccess(meal) {
       if (isLast()) {
         setMeal(queryClient, weekStart, meal);
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+    },
+    onSettled() {
+      if (isLast()) {
+        void queryClient.invalidateQueries({
+          queryKey: menuKeys.plan(weekStart),
+        });
+      }
     },
   });
 }

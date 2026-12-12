@@ -76,14 +76,15 @@ function ExtrasList({
               extra={extra}
               mealServings={totalServings(meal.servings)}
               onChange={(values) =>
-                onChange({ meal, recipeId: extra.recipeId, values })
-              }
-              onRemove={() =>
                 onChange({
+                  type: 'edit',
                   meal,
                   recipeId: extra.recipeId,
-                  values: null,
+                  values,
                 })
+              }
+              onRemove={() =>
+                onChange({ type: 'remove', meal, recipeId: extra.recipeId })
               }
             />
           )}

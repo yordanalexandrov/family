@@ -1,8 +1,9 @@
 import type { Meal, MealPlan, Recipe } from '@family/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MockEventSource, source } from '../../test/events';
 import {
   dinnerRecipes,
   lastWeek,
@@ -163,6 +164,82 @@ describe('MealSheet: „Към ястието“ (ADR-0019)', () => {
         [2, 3, 4, 5, 6, 7, 8, 9].map((batches) => ({ batches })),
       ),
     );
+  });
+
+  describe('докато натисканията още се записват', () => {
+    beforeEach(() => {
+      MockEventSource.instances = [];
+      vi.stubGlobal('EventSource', MockEventSource);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('сигналът от първото не връща брояча и следващото продължава от видяното', async () => {
+      const plan = planFor(thisWeek, { 3: withExtras() });
+      const requests = serveMealExtras(plan);
+      const written: (() => void)[] = [];
+      server.use(
+        // Без отговор минава към `serveMealExtras`, щом тестът я пусне.
+        http.put('/api/menu/meals/:id/extras/:recipeId', async () => {
+          await new Promise<void>((resolve) => written.push(resolve));
+        }),
+      );
+      const { user, extra } = await openExtras(plan);
+      source().open();
+      const count = () => extra('Чимичури').getByRole('status');
+      const more = extra('Чимичури').getByRole('button', { name: /^Повече/ });
+      await user.click(more);
+      await user.click(more);
+      await user.click(more);
+      await vi.waitFor(() => expect(written).toHaveLength(1));
+
+      written[0]?.();
+      await vi.waitFor(() => expect(written).toHaveLength(2));
+      act(() => source().send({ type: 'menu.changed', weekStart: thisWeek }));
+      // Колкото да дойде планът, ако се презареди: времето е истинско, спрян е само `Date`.
+      await act(() => delay(100));
+
+      expect(count()).toHaveTextContent('4 дози');
+      await user.click(more);
+      expect(count()).toHaveTextContent('5 дози');
+      for (const next of [1, 2, 3]) {
+        await vi.waitFor(() => expect(written).toHaveLength(next + 1));
+        written[next]?.();
+      }
+      await vi.waitFor(() =>
+        expect(requests.map(({ body }) => body)).toEqual(
+          [2, 3, 4, 5].map((batches) => ({ batches })),
+        ),
+      );
+    });
+
+    it('промяна от другия телефон междувременно се вижда, щом се запишат', async () => {
+      const plan = planFor(thisWeek, { 3: withExtras() });
+      serveMealExtras(plan);
+      let write = () => {};
+      server.use(
+        http.put('/api/menu/meals/:id/extras/:recipeId', async () => {
+          await new Promise<void>((resolve) => {
+            write = resolve;
+          });
+        }),
+      );
+      const { user, extra } = await openExtras(plan);
+      source().open();
+      await user.click(
+        extra('Чимичури').getByRole('button', { name: /^Повече/ }),
+      );
+      plan.meals = plan.meals.map((meal, day) =>
+        day === 4 ? { ...meal, note: 'На гости' } : meal,
+      );
+
+      act(() => source().send({ type: 'menu.changed', weekStart: thisWeek }));
+      await act(() => delay(100));
+      write();
+
+      expect(await screen.findByText('На гости')).toBeInTheDocument();
+      expect(extra('Чимичури').getByRole('status')).toHaveTextContent('2 дози');
+    });
   });
 
   it('сметнати над 9 дози слизат направо на 9', async () => {

@@ -227,12 +227,7 @@ export function MealSheet({
             <AddMealExtra
               meal={meal}
               onPick={(recipe) => {
-                changeExtra.mutate({
-                  meal,
-                  recipeId: recipe.id,
-                  values: {},
-                  added: recipe,
-                });
+                changeExtra.mutate({ type: 'add', meal, recipe });
                 showExtras();
               }}
               onBack={showExtras}
