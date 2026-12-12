@@ -389,13 +389,7 @@ export function createMenuService({
     write: (tx: DbExecutor, meal: Meal) => Promise<void>,
   ): Promise<Meal> {
     const { meal, weekStart } = await db.transaction(async (tx) => {
-      const found = await findMeal(tx, id);
-      if (!found) {
-        throw new NotFoundError(NO_SUCH_MEAL);
-      }
-      await refuseReworkingWeek(tx, found.planId);
-      // Read again under the week's lock: a new recipe or another change of the extras may have just committed.
-      const { meal: current } = await reread(tx, id, found.planId);
+      const current = await findMealToChange(tx, id);
       refusePastMeal(current, now());
       if (current.recipeId === null) {
         throw refuse('meal_without_recipe', NO_RECIPE_FOR_EXTRAS);
@@ -463,13 +457,13 @@ export function createMenuService({
 
     async updateMeal(id, patch, actingUserId) {
       const { meal, weekStart } = await db.transaction(async (tx) => {
-        const current = await findMeal(tx, id);
+        // A patch that carries content is refused whole, even with a cook or servings beside it.
+        const current =
+          patch.recipeId !== undefined || patch.note !== undefined
+            ? await findMealToChange(tx, id)
+            : await findMeal(tx, id);
         if (!current) {
           throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        // A patch that carries content is refused whole, even with a cook or servings beside it.
-        if (patch.recipeId !== undefined || patch.note !== undefined) {
-          await refuseReworkingWeek(tx, current.planId);
         }
         const recipeChanged =
           patch.recipeId !== undefined && patch.recipeId !== current.recipeId;
@@ -536,11 +530,7 @@ export function createMenuService({
 
     async restoreMeal(id, actingUserId) {
       const { meal, weekStart } = await db.transaction(async (tx) => {
-        const current = await findMeal(tx, id);
-        if (!current) {
-          throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        await refuseReworkingWeek(tx, current.planId);
+        const current = await findMealToChange(tx, id);
         refusePastMeal(current, now());
         const change = await findMealChange(tx, id);
         if (!change) {
@@ -609,11 +599,7 @@ export function createMenuService({
 
     async vote(id, actingUserId, value) {
       const { meal, weekStart } = await db.transaction(async (tx) => {
-        const current = await findMeal(tx, id);
-        if (!current) {
-          throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        await refuseReworkingWeek(tx, current.planId);
+        const current = await findMealToChange(tx, id);
         refusePastMeal(current, now());
         if (value !== null && isEmptyMeal(current)) {
           throw refuse('empty_meal', EMPTY_MEAL);
@@ -646,15 +632,15 @@ export function createMenuService({
 
     async swapMeals(id, withMealId, actingUserId) {
       const plan = await db.transaction(async (tx) => {
-        const a = await findMeal(tx, id);
+        const a = await findMealToChange(tx, id);
+        // Of the same week, or refused: read under its lock too.
         const b = await findMeal(tx, withMealId);
-        if (!a || !b) {
+        if (!b) {
           throw new NotFoundError(NO_SUCH_MEAL);
         }
         if (a.id === b.id || a.planId !== b.planId || a.slot !== b.slot) {
           throw new InvalidActionError(NOT_SWAPPABLE);
         }
-        await refuseReworkingWeek(tx, a.planId);
         refusePastMeal(a, now());
         refusePastMeal(b, now());
         const at = now();
@@ -755,11 +741,7 @@ export function createMenuService({
 
     async addComment(mealId, actingUserId, body) {
       const { comment, weekStart } = await db.transaction(async (tx) => {
-        const meal = await findMeal(tx, mealId);
-        if (!meal) {
-          throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        await refuseReworkingWeek(tx, meal.planId);
+        const meal = await findMealToChange(tx, mealId);
         refusePastThread(meal, now());
         const comment = await insertComment(
           tx,
@@ -797,11 +779,7 @@ export function createMenuService({
         if (comment.authorUserId !== actingUserId) {
           throw new ForbiddenError(NOT_YOUR_COMMENT);
         }
-        const meal = await findMeal(tx, comment.mealId);
-        if (!meal) {
-          throw new Error('meal of a comment vanished');
-        }
-        await refuseReworkingWeek(tx, meal.planId);
+        const meal = await findMealToChange(tx, comment.mealId);
         refusePastThread(meal, now());
         await deleteComment(tx, id);
         return weekOf(tx, meal.planId);
@@ -882,7 +860,7 @@ export function refusePastMeal(meal: Meal, at: Date): void {
  * 409 `menu_reworking` while a rework of the plan is pending (GLOSSARY: Преработка на менюто): the week is locked for
  * the content, the votes and the threads of its meals, so the agent's answer overwrites nothing done meanwhile. Run it
  * in the transaction of the change: it holds the week's lock (`lockWeek`), which the rework takes when it is asked for,
- * until the change commits. Shared with `menu.rework` and `meal.replace`.
+ * until the change commits. A change of one meal reads it through {@link findMealToChange}. Shared with `menu.rework`.
  */
 export async function refuseReworkingWeek(
   tx: DbExecutor,
@@ -892,6 +870,28 @@ export async function refuseReworkingWeek(
   if (await hasPendingRework(tx, planId)) {
     throw refuse('menu_reworking', MENU_REWORKING_MESSAGE);
   }
+}
+
+/**
+ * The meal a change of its content, votes, thread or extras starts from: refused as {@link refuseReworkingWeek} does,
+ * and read once the week's lock is held, so it has what the change that held the lock before left. 404 for an unknown
+ * one. Shared with `meal.replace`.
+ */
+export async function findMealToChange(
+  tx: DbExecutor,
+  id: string,
+): Promise<Meal> {
+  const found = await findMeal(tx, id);
+  if (!found) {
+    throw new NotFoundError(NO_SUCH_MEAL);
+  }
+  await refuseReworkingWeek(tx, found.planId);
+  const meal = await findMeal(tx, id);
+  if (!meal) {
+    // Its plan was deleted while this change waited.
+    throw new NotFoundError(NO_SUCH_MEAL);
+  }
+  return meal;
 }
 
 /** What cannot be added as an extra of `meal`: its own recipe, one that cannot be picked, or an 11th. */

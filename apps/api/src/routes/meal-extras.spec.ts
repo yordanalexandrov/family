@@ -14,8 +14,14 @@ import {
   expect,
   it,
 } from 'vitest';
+import type { DbExecutor } from '../db/client.js';
+import {
+  deleteMealExtra,
+  updateMealExtra,
+} from '../db/repositories/meal-extras.js';
+import { findMeal, lockWeek, swapMealDates } from '../db/repositories/menu.js';
 import { recipe } from '../db/schema/food.js';
-import { mealChange, mealExtra } from '../db/schema/menu.js';
+import { mealChange, mealExtra, meal as mealTable } from '../db/schema/menu.js';
 import { menuActivity } from '../db/schema/notifications.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
@@ -734,6 +740,107 @@ describe('extras of a meal: changed and removed for the day', () => {
     await putExtra(monday, rice, { ready: true });
     expect(signals).toEqual([]);
     unsubscribe();
+  });
+});
+
+/**
+ * Sends `request` while another change of the week is under way: `write` is done but not committed when the request
+ * comes, and commits once the request waits for the week.
+ */
+async function behind<T>(
+  write: (tx: DbExecutor) => Promise<unknown>,
+  request: () => Promise<T>,
+): Promise<T> {
+  const { waiting } = await testDb().transaction(async (tx) => {
+    await lockWeek(tx, WEEK);
+    await write(tx);
+    const sent = request();
+    await expect
+      .poll(async () => {
+        const { rows } = await testDb().execute(
+          sql`select 1 from pg_locks
+              where locktype = 'advisory' and not granted
+                and database = (select oid from pg_database where datname = current_database())`,
+        );
+        return rows.length;
+      })
+      .toBe(1);
+    return { waiting: sent };
+  });
+  return waiting;
+}
+
+describe('extras of a meal: a change that waits behind an uncommitted one of the same week', () => {
+  let monday: string;
+  let rice: string;
+  let chimichurri: string;
+
+  beforeEach(async () => {
+    ({ rice, chimichurri } = await chickenWithSides());
+    monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+  });
+
+  it('another recipe keeps for „Върни“ the extras as the first change left them', async () => {
+    await behind(
+      async (tx) => {
+        await updateMealExtra(tx, monday, chimichurri, { batches: 3 });
+        await deleteMealExtra(tx, monday, rice);
+      },
+      () => patchMeal(monday, { recipeId: LENTILS }),
+    );
+
+    expect((await restore(monday)).extras).toMatchObject([
+      { title: 'Чимичури', batches: { count: 3, chosen: true } },
+    ]);
+  });
+
+  it('„Върни“ is refused when the recipe was changed again meanwhile', async () => {
+    await patchMeal(monday, { recipeId: LENTILS });
+
+    const response = await behind(
+      (tx) =>
+        tx
+          .update(mealTable)
+          .set({ recipeId: null })
+          .where(eq(mealTable.id, monday)),
+      () => inject('POST', `/api/menu/meals/${monday}/restore`),
+    );
+
+    expect(response.statusCode).toBe(409);
+    expect((await readMeals())[0].recipeId).toBeNull();
+  });
+
+  it('a swap starts from the days as they are by then', async () => {
+    const meals = await readMeals();
+    const [tuesday, wednesday] = [meals[1].id, meals[2].id];
+
+    const response = await behind(
+      async (tx) => {
+        const [a, b] = [
+          await findMeal(tx, monday),
+          await findMeal(tx, wednesday),
+        ];
+        if (!a || !b) {
+          throw new Error('no such meals');
+        }
+        await swapMealDates(tx, a, b, NOW);
+      },
+      () =>
+        inject('POST', `/api/menu/meals/${monday}/swap`, {
+          withMealId: tuesday,
+        }),
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(
+      response.json().plan.meals.map((meal: { id: string }) => meal.id),
+    ).toEqual([
+      wednesday,
+      monday,
+      tuesday,
+      ...meals.slice(3).map((meal: { id: string }) => meal.id),
+    ]);
   });
 });
 
