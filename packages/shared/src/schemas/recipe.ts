@@ -231,6 +231,7 @@ function knownItems<T extends z.ZodType>(item: T) {
  * value an older version wrote or someone edited drops out, the rest stays.
  */
 export const recipeFiltersSchema = z.object({
+  kinds: knownItems(recipeKindSchema),
   tags: knownItems(tagSchema),
   times: knownItems(prepTimeRangeSchema),
   includeArchived: z.boolean().catch(false),
@@ -238,12 +239,14 @@ export const recipeFiltersSchema = z.object({
 });
 
 /**
- * `GET /api/recipes`: `q` matches anywhere in the title ignoring case. `tag` repeats: slot tags match any of them
+ * `GET /api/recipes`: `q` matches anywhere in the title ignoring case. `kind` repeats: recipes of any of the
+ * kinds, every kind without it. `tag` repeats: slot tags match any of them
  * (обяд или вечеря), the other tags all of them. `time` repeats: recipes whose prep time is in any of the intervals
  * (a recipe without a time does not match).
  */
 export const recipesQuerySchema = z.object({
   q: z.string().trim().optional(),
+  kind: repeated(recipeKindSchema),
   tag: repeated(tagSchema),
   time: repeated(prepTimeRangeSchema),
   includeArchived: z.stringbool().default(false),

@@ -49,7 +49,7 @@
 - `MenuWeek.tsx:MenuWeek` — navigate с replace за `?meal=` и `?proposal=`; `scrollIntoView` към ястието от адреса
 - `MealShopping.tsx:MealShopping` — `useShoppingWeek` и `useSetMealListed` от `features/shopping`; `MealDrag.tsx:MealDrag` — сензори на dnd-kit
 - `MenuWeek.tsx:PlanView` — `useRateRecipe` от `features/recipes` за „Как беше?“ и `useShoppingWeek` за маркера 🛒
-- `RecipePicker.tsx:RecipePicker` — `useRecipes` (вечерни, debounce `SEARCH_DEBOUNCE_MS` = 300 ms); `useRecentRecipeIds` чете плановете на двете предходни седмици
+- `RecipePicker.tsx:RecipePicker` — `useRecipes` (само `dish`, вечерни, debounce `SEARCH_DEBOUNCE_MS` = 300 ms); `useRecentRecipeIds` чете плановете на двете предходни седмици
 
 ## Verification
 - Run: `pnpm --filter web test src/features/menu`

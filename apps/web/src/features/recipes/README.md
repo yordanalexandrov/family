@@ -17,7 +17,7 @@
 - `RecipeSource.tsx:RecipeSource` — „Източник“ (GLOSSARY: Източник на рецепта): линк в нов таб, лист с текста (и с линка) или снимките в `PhotoViewer` с номер „1/3“; ползва се и от `features/suggestions`
 - `RecipeSource.tsx:SourcePhotoThumbnails` — миниатюрите на снимките на източника (`/api/source-photos/:id?w=240`), всяка отваря `PhotoViewer` на своята част; в прегледа на внасяне и във формата (там с „Махни“, което праща `sourcePhotos: []`)
 - `CookingFeedbackSheet.tsx:CookingFeedbackSheet`, `Stars.tsx:RatingStars`, `Stars.tsx:StarsBadge`, `Stars.tsx:ratingText` — „Как мина?“ и оценка
-- `format.ts:formatMinutes`, `formatDateTime`, `sourceDomain`, `productCount`, `componentHeading`, `shorten`, `componentName`, `MINUTES_PER_HOUR`; `stored-filters.ts:useStoredRecipeFilters`; `useDebouncedValue.ts:useDebouncedValue`; `TagChips.tsx:TagChips`, `TimeChips`, `toggled` (и в `features/suggestions`); `ApplianceBadge.tsx:ApplianceBadge`; `KindBadge.tsx:KindBadge` (видът при всичко без „Ястие“) — помощници
+- `format.ts:formatMinutes`, `formatDateTime`, `sourceDomain`, `productCount`, `componentHeading`, `shorten`, `componentName`, `MINUTES_PER_HOUR`; `stored-filters.ts:useStoredRecipeFilters`; `useDebouncedValue.ts:useDebouncedValue`; `TagChips.tsx:TagChips`, `TimeChips`, `KindChips`, `toggled` (и в `features/suggestions`); `ApplianceBadge.tsx:ApplianceBadge`; `KindBadge.tsx:KindBadge` (видът при всичко без „Ястие“) — помощници
 
 ## Invariants
 - `queries.ts:recipesSearch` — стойностите по подразбиране не влизат в адреса, така че еднакви филтри дават един ключ

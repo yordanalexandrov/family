@@ -41,7 +41,7 @@ export function RecipeList() {
   const q = useDebouncedValue(search, SEARCH_DEBOUNCE_MS).trim();
   const recipes = useRecipes({ ...filters, q });
   // Целият регистър заедно с архивираните: „Няма рецепти“ и знаменателят на „12 от 141“.
-  // С „Покажи архивираните“ и без търсене и етикети е същото query като списъка.
+  // С „Покажи архивираните“ и без търсене и филтри е същото query като списъка.
   const registry = useRecipes({ includeArchived: true, sort: filters.sort });
   const registryEmpty = registry.data?.length === 0;
   // Архивираните разширяват списъка, не го стесняват.
