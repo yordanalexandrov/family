@@ -30,7 +30,9 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
+  max,
   or,
   type SQL,
   sql,
@@ -46,6 +48,7 @@ import {
 } from '../schema/food.js';
 import { meal } from '../schema/menu.js';
 import { ingredientColumns } from './ingredients.js';
+import { followLinks, listRecipeLinks } from './recipe-links.js';
 import { findOpenRevisions } from './recipe-revisions.js';
 
 type RecipeRow = typeof recipe.$inferSelect;
@@ -516,9 +519,9 @@ export async function isMenuRecipe(
 
 /**
  * The recipes `menu.propose` and `meal.replace` choose from: the dishes of `slot`, not archived, by title, each with the
- * names of its products in line order, its rating and the date of its latest meal strictly before `before`: the
- * proposed week's Monday, or the date of the meal being replaced. A meal planned before that date counts as served,
- * also when its day is still to come.
+ * names of its products and of those that would come with it ({@link withLinkedProducts}), its rating and the date of
+ * its latest meal strictly before `before`: the proposed week's Monday, or the date of the meal being replaced. A meal
+ * planned before that date counts as served, also when its day is still to come.
  */
 export async function listMenuRecipes(
   db: DbExecutor,
@@ -532,28 +535,61 @@ export async function listMenuRecipes(
       prepMinutes: recipe.prepMinutes,
       tags: recipe.tags,
       rating: recipe.rating,
-      lastServedOn: sql<string | null>`(
-        select max(${meal.date})::text from ${meal}
-        where ${meal.recipeId} = ${recipe.id} and ${meal.date} < ${before}
-      )`,
-      ingredientNames: sql<string[]>`coalesce(
-        array_agg(${ingredient.name} order by ${recipeIngredient.position})
-          filter (where ${ingredient.id} is not null),
-        '{}'
-      )`,
+      lastServedOn: max(meal.date),
     })
     .from(recipe)
-    .leftJoin(recipeIngredient, eq(recipeIngredient.recipeId, recipe.id))
-    .leftJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
+    .leftJoin(meal, and(eq(meal.recipeId, recipe.id), lt(meal.date, before)))
     .where(menuFilter(slot))
     .groupBy(recipe.id)
     .orderBy(asc(recipe.title), asc(recipe.id));
+  const products = await withLinkedProducts(
+    db,
+    rows.map((row) => row.id),
+  );
   return rows.map((row) => ({
     ...row,
     prepMinutes: row.prepMinutes ?? undefined,
+    ingredientNames: products.get(row.id) ?? [],
     rating: row.rating ?? undefined,
     lastServedOn: row.lastServedOn ?? undefined,
   }));
+}
+
+/**
+ * The product names of each recipe, each name once: its own in line order, then those of the recipes that would be
+ * copied as extras if it were picked (GLOSSARY: Допълнение към ястие, ADR-0019), in the order of {@link followLinks}.
+ * Two queries, however many the recipes are.
+ */
+async function withLinkedProducts(
+  db: DbExecutor,
+  recipeIds: string[],
+): Promise<Map<string, string[]>> {
+  const links = await listRecipeLinks(db);
+  const sources = new Map(
+    recipeIds.map((id) => [id, [id, ...followLinks(links, id)]]),
+  );
+  const rows = await db
+    .select({
+      recipeId: recipeIngredient.recipeId,
+      names: sql<
+        string[]
+      >`array_agg(${ingredient.name} order by ${recipeIngredient.position})`,
+    })
+    .from(recipeIngredient)
+    .innerJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
+    .where(
+      inArray(recipeIngredient.recipeId, [
+        ...new Set([...sources.values()].flat()),
+      ]),
+    )
+    .groupBy(recipeIngredient.recipeId);
+  const names = new Map(rows.map((row) => [row.recipeId, row.names]));
+  return new Map(
+    [...sources].map(([id, from]) => [
+      id,
+      [...new Set(from.flatMap((source) => names.get(source) ?? []))],
+    ]),
+  );
 }
 
 /** How many recipes `menu.propose` could choose from for `slot` (see {@link listMenuRecipes}). */

@@ -17,7 +17,7 @@ import { THUMBNAIL_WIDTH } from '../step-photos/StepPhotoThumbnail';
 import { dropRecipesExcept, keepRecipe, keptPhotoIds } from './kept-recipes';
 import { keepPhotos } from './photos';
 
-/** Рецептите на ястията от `days`, всяка веднъж, колкото и ястия да я искат. */
+/** Рецептите на ястията от `days` и на допълненията към тях (и готовите), всяка веднъж, колкото и ястия да я искат. */
 function recipeIdsOf(
   plans: readonly (MealPlan | null)[],
   days: readonly DateKey[],
@@ -25,7 +25,10 @@ function recipeIdsOf(
   const ids = plans
     .flatMap((plan) => plan?.meals ?? [])
     .filter((meal) => days.includes(meal.date))
-    .flatMap((meal) => (meal.recipeId ? [meal.recipeId] : []));
+    .flatMap((meal) => [
+      ...(meal.recipeId ? [meal.recipeId] : []),
+      ...meal.extras.map((extra) => extra.recipeId),
+    ]);
   return [...new Set(ids)];
 }
 
@@ -75,9 +78,10 @@ async function keepRecipesAtHand(
 const weekStartOfDay = (day: DateKey) => addDays(day, -weekdayOf(day));
 
 /**
- * Рецепти под ръка (GLOSSARY): държи на устройството рецептите на днешните и утрешните ястия със снимките на стъпките
- * им. Обновява ги при всяко ново четене на менюто (промяна, сигнал `menu.changed`, върната връзка, връщане към
- * приложението) и при нов ден. Монтира се веднъж, в корена на приложението; на TV няма Готвене и не прави нищо.
+ * Рецепти под ръка (GLOSSARY): държи на устройството рецептите на днешните и утрешните ястия и на допълненията към тях
+ * със снимките на стъпките им. Обновява ги при всяко ново четене на менюто (промяна, сигнал `menu.changed`, върната
+ * връзка, връщане към приложението) и при нов ден. Монтира се веднъж, в корена на приложението; на TV няма Готвене и
+ * не прави нищо.
  */
 export function useRecipesAtHand() {
   const enabled = isInteractiveDevice(useDeviceMode().mode);

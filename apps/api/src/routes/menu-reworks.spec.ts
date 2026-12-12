@@ -22,6 +22,7 @@ import {
 } from 'vitest';
 import { buildTestApp } from '../test/app.js';
 import {
+  addProducts,
   linkRecipes,
   seedDinnerTaggedSauce,
   seedFixtureRecipes,
@@ -344,6 +345,24 @@ describe('POST /api/menu/reworks', () => {
       ...reworkInput,
       recipes: [...reworkInput.recipes].sort(byId),
     });
+  });
+
+  it('sends the products of a recipe’s linked recipes with its own', async () => {
+    const bodies = answerInTurn(JSON.stringify(reworkFixture));
+    const sauce = await seedRecipe('Чимичури', 'sauce');
+    await addProducts(sauce, ['магданоз']);
+    await linkRecipes(recipeId(2), [sauce]);
+    await fixtureWeek();
+
+    await finished((await rework()).id);
+
+    const input = JSON.parse(bodies[0]?.messages[0]?.content ?? '');
+    expect(input.recipes).toContainEqual(
+      expect.objectContaining({
+        id: recipeId(2),
+        ingredientNames: ['леща', 'лук', 'морков', 'домат', 'магданоз'],
+      }),
+    );
   });
 
   it('sends the days as they were when the rework was asked for, also when it starts after midnight', async () => {
