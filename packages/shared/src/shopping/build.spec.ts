@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Aisle } from '../food/aisles.js';
+import type { RecipeKind } from '../food/recipe-kind.js';
 import type { Unit } from '../food/units.js';
+import { extraBatches } from '../menu/extras.js';
 import type { Meal, MealPlan } from '../schemas/menu.js';
 import type { PantryItem } from '../schemas/pantry.js';
 import type { Recipe } from '../schemas/recipe.js';
@@ -252,12 +254,14 @@ describe('buildShoppingList', () => {
       {
         date: '2026-10-26',
         mealId: monday.id,
+        recipeId: soup.id,
         recipeTitle: 'Супа',
         amounts: [{ quantity: 50, unit: 'g' }],
       },
       {
         date: '2026-10-27',
         mealId: tuesday.id,
+        recipeId: stew.id,
         recipeTitle: 'Яхния',
         amounts: [
           { quantity: 3, unit: 'pcs' },
@@ -375,12 +379,14 @@ describe('buildShoppingList', () => {
       {
         date: '2026-10-26',
         mealId: monday.id,
+        recipeId: pilaf.id,
         recipeTitle: 'Пилаф',
         amounts: [{ quantity: 100, unit: 'g' }],
       },
       {
         date: '2026-10-27',
         mealId: tuesday.id,
+        recipeId: soup.id,
         recipeTitle: 'Супа',
         amounts: [{ quantity: 50, unit: 'g' }],
       },
@@ -400,6 +406,7 @@ describe('buildShoppingList', () => {
       {
         date: '2026-10-26',
         mealId: monday.id,
+        recipeId: pudding.id,
         recipeTitle: 'Мляко с ориз',
         amounts: [{ quantity: 1250, unit: 'ml' }],
       },
@@ -1006,6 +1013,144 @@ describe('buildShoppingList components', () => {
     );
 
     expect(lines(list)).toEqual(['босилек 70 g', 'ориз 400 g']);
+  });
+});
+
+describe('buildShoppingList extras (ADR-0019)', () => {
+  const PARSLEY = {
+    id: '10000000-0000-4000-8000-000000000009',
+    name: 'магданоз',
+    unit: 'g',
+    aisle: 'produce',
+  } as const;
+  const ofKind = (kind: RecipeKind, of: Recipe): Recipe => ({ ...of, kind });
+
+  const chicken = recipe('Пиле', 2, [[ONION, 100, 'g']]);
+  const rice = ofKind('side', recipe('Ориз', 4, [[RICE, 200, 'g']]));
+  const chimichurri = ofKind(
+    'sauce',
+    recipe('Чимичури', 6, [
+      [PARSLEY, 60, 'g'],
+      [ONION, 50, 'g'],
+    ]),
+  );
+
+  /** Monday's chicken for `servings` with `extras`; `chosen` batches of a preparation, computed when left out. */
+  function chickenWith(
+    servings: number,
+    ...extras: { of: Recipe; chosen?: number; ready?: boolean }[]
+  ): Meal {
+    return {
+      ...meal('2026-10-26', chicken, { [DANI]: servings }),
+      extras: extras.map(({ of, chosen = null, ready = false }) => ({
+        recipeId: of.id,
+        title: of.title,
+        kind: of.kind,
+        archivedAt: null,
+        servings: of.servings,
+        batches: extraBatches(of, chosen, servings),
+        ready,
+      })),
+    };
+  }
+
+  it('scales a side written for 4 to the servings of the meal, more and fewer', () => {
+    const recipes = [chicken, rice];
+
+    expect(lines(build([chickenWith(6, { of: rice })], recipes))).toEqual([
+      'лук 300 g',
+      'ориз 300 g',
+    ]);
+    expect(lines(build([chickenWith(2, { of: rice })], recipes))).toEqual([
+      'лук 100 g',
+      'ориз 100 g',
+    ]);
+  });
+
+  it('buys a preparation in whole batches: the computed number, or the chosen one', () => {
+    const recipes = [chicken, chimichurri];
+    const parsley = (item: Meal) =>
+      lines(build([item], recipes)).find((line) => line.startsWith('магданоз'));
+
+    expect(parsley(chickenWith(2, { of: chimichurri }))).toBe('магданоз 60 g');
+    expect(parsley(chickenWith(7, { of: chimichurri }))).toBe('магданоз 120 g');
+    expect(parsley(chickenWith(2, { of: chimichurri, chosen: 3 }))).toBe(
+      'магданоз 180 g',
+    );
+    expect(parsley(chickenWith(7, { of: chimichurri, chosen: 1 }))).toBe(
+      'магданоз 60 g',
+    );
+  });
+
+  it('buys nothing for an extra that is ready', () => {
+    const list = build(
+      [chickenWith(2, { of: rice }, { of: chimichurri, ready: true })],
+      [chicken, rice, chimichurri],
+    );
+
+    expect(lines(list)).toEqual(['лук 100 g', 'ориз 100 g']);
+  });
+
+  it('sums a shared ingredient in one row, with a source per recipe of the meal', () => {
+    const monday = chickenWith(2, { of: chimichurri });
+
+    const [onion] =
+      build([monday], [chicken, chimichurri]).aisles[0]?.items ?? [];
+
+    expect(onion).toMatchObject({ title: 'лук', quantity: 150, unit: 'g' });
+    expect(onion?.sources).toEqual([
+      {
+        date: '2026-10-26',
+        mealId: monday.id,
+        recipeId: chicken.id,
+        recipeTitle: 'Пиле',
+        amounts: [{ quantity: 100, unit: 'g' }],
+      },
+      {
+        date: '2026-10-26',
+        mealId: monday.id,
+        recipeId: chimichurri.id,
+        recipeTitle: 'Чимичури',
+        amounts: [{ quantity: 50, unit: 'g' }],
+      },
+    ]);
+  });
+
+  it('buys a component of an extra for the servings the extra is made for', () => {
+    const withToppings = (of: Recipe, servings: number): Recipe => ({
+      ...of,
+      components: [{ name: 'Поръска', servings }],
+      ingredients: of.ingredients.map((line) => ({ ...line, component: 0 })),
+    });
+    // A side for the 5 servings of the meal: 3 batches of a component for 2.
+    const side = withToppings(rice, 2);
+    // 2 chosen batches of a sauce for 6 make 12 servings: 3 batches of a component for 5.
+    const sauce = withToppings(
+      ofKind('sauce', recipe('Песто', 6, [[PARSLEY, 10, 'g']])),
+      5,
+    );
+
+    const list = build(
+      [chickenWith(5, { of: side }, { of: sauce, chosen: 2 })],
+      [chicken, side, sauce],
+    );
+
+    expect(lines(list)).toEqual(['лук 250 g', 'магданоз 30 g', 'ориз 600 g']);
+  });
+
+  it('buys nothing for the extras of a meal for nobody, also with chosen batches', () => {
+    const list = build(
+      [chickenWith(0, { of: rice }, { of: chimichurri, chosen: 2 })],
+      [chicken, rice, chimichurri],
+    );
+
+    expect(lines(list)).toEqual([]);
+  });
+
+  it('takes the extras only of a meal in the list', () => {
+    const monday = chickenWith(2, { of: rice });
+
+    expect(lines(build([monday], [chicken, rice], [], [], []))).toEqual([]);
   });
 });
 
