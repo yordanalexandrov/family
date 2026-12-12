@@ -1,5 +1,5 @@
 import { cookingServings, type Recipe } from '@family/shared';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { SHEET_WINDOW_QUERY } from '../../components/sheet-drag';
 import { afterSheetClosed } from '../../components/sheet-history';
@@ -32,6 +32,8 @@ interface CookingViewProps {
   recipe: Recipe;
   /** Порциите при влизане (напр. на ястието); без тях — порциите на рецептата. */
   servings?: number;
+  /** Надписът за офлайн (`OfflineNote`), над стъпката. */
+  notice?: ReactNode;
   /**
    * „Готово“ на последната стъпка и „Затвори“: връщане там, откъдето си влязъл. `onLeave` се вика точно преди
    * излизането (може и да не стане: потвърждението при работещ таймер).
@@ -49,7 +51,12 @@ interface CookingViewProps {
  * Въпрос в Готвене); зададените въпроси и заявките им живеят тук, над листа: отговорът на чакащия се вижда при следващото
  * отваряне, а при „Чети стъпките“ се чете сам и при затворен лист.
  */
-export function CookingView({ recipe, servings, onExit }: CookingViewProps) {
+export function CookingView({
+  recipe,
+  servings,
+  notice,
+  onExit,
+}: CookingViewProps) {
   const [shownServings, setShownServings] = useState(
     servings ?? recipe.servings,
   );
@@ -106,6 +113,7 @@ export function CookingView({ recipe, servings, onExit }: CookingViewProps) {
     <CookingSteps
       recipe={recipe}
       steps={changes.steps}
+      notice={notice}
       step={step}
       onStepChange={setStep}
       onClose={() => onExit()}

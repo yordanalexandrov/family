@@ -1,4 +1,4 @@
-import { dateKeyInSofia, formatDataAge } from '@family/shared';
+import { dateKeyInSofia } from '@family/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { ApiError } from '../../api/client';
@@ -6,6 +6,7 @@ import { queryKeys } from '../../api/queries';
 import { ActingUserAvatar } from '../../app/ActingUserAvatar';
 import { useDeviceMode } from '../../app/device-mode';
 import { ErrorBox } from '../../components/ErrorBox';
+import { OfflineNote } from '../../components/OfflineNote';
 import { SessionExpired } from '../../components/SessionExpired';
 import { Spinner } from '../../components/Spinner';
 import { TopBar } from '../../components/TopBar';
@@ -103,9 +104,7 @@ function PhoneLayout({ state, now }: { state: Loaded; now: Date }) {
         }
       />
       {state.status === 'offline' && (
-        <p className="dashboard__offline" role="status">
-          Няма връзка със сървъра · данни {formatDataAge(state.fetchedAt, now)}
-        </p>
+        <OfflineNote fetchedAt={state.fetchedAt} now={now} />
       )}
       <div className="dashboard__column">
         <Core

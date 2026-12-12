@@ -10,35 +10,45 @@ import { useWritingUserId } from '../../app/acting-user';
 import { isInteractiveDevice, useDeviceMode } from '../../app/device-mode';
 import { AisleGroup, AisleGroups } from '../../components/AisleGroup';
 import { ErrorBox } from '../../components/ErrorBox';
+import { OfflineNote } from '../../components/OfflineNote';
 import { Spinner } from '../../components/Spinner';
 import { formatNumber, formatQuantity } from '../../lib/format';
+import { useNow } from '../../lib/use-now';
 import { PreparationList } from '../preparation/PreparationList';
+import { useRecipeAtHand } from '../recipes-at-hand/use-recipe-at-hand';
 import { StepPhotoThumbnail } from '../step-photos/StepPhotoThumbnail';
 import { ApplianceBadge } from './ApplianceBadge';
 import { CookingFeedbackSheet } from './CookingFeedbackSheet';
 import { componentHeading, formatMinutes } from './format';
 import { KindBadge } from './KindBadge';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
-import { useArchiveRecipe, useRateRecipe, useRecipe } from './queries';
+import { useArchiveRecipe, useRateRecipe } from './queries';
 import { RecipeSource } from './RecipeSource';
 import { RatingStars, StarsBadge } from './Stars';
 import './recipes.css';
 
 export function RecipeView() {
   const { id } = useParams({ from: '/recipes/$id' });
-  const recipe = useRecipe(id);
+  const recipe = useRecipeAtHand(id);
+  const now = useNow(60_000);
 
   return (
     <main className="screen recipes">
       <Link to="/recipes" className="recipes__back">
         ← Рецепти
       </Link>
-      {recipe.isPending ? (
+      {recipe.status === 'offline' && (
+        <OfflineNote fetchedAt={recipe.fetchedAt} now={now} />
+      )}
+      {recipe.status === 'pending' ? (
         <Spinner />
-      ) : recipe.isError ? (
-        <ErrorBox error={recipe.error} onRetry={() => void recipe.refetch()} />
+      ) : recipe.status === 'error' ? (
+        <ErrorBox error={recipe.error} onRetry={recipe.retry} />
       ) : (
-        <RecipeDetails recipe={recipe.data} />
+        <RecipeDetails
+          recipe={recipe.data}
+          offline={recipe.status === 'offline'}
+        />
       )}
     </main>
   );
@@ -72,13 +82,20 @@ function IngredientLines({
   );
 }
 
-function RecipeDetails({ recipe }: { recipe: Recipe }) {
+function RecipeDetails({
+  recipe,
+  offline,
+}: {
+  recipe: Recipe;
+  /** Показана е запазената на устройството (GLOSSARY: Рецепти под ръка): само се чете и готви. */
+  offline: boolean;
+}) {
   const archive = useArchiveRecipe();
   const rate = useRateRecipe();
   const archived = recipe.archivedAt !== null;
   const nutrition = recipe.nutritionPer100g;
   // Оценката, редакцията и архивът пишат от името на потребител; kiosk и TV нямат такъв.
-  const canWrite = useWritingUserId() !== null;
+  const canWrite = useWritingUserId() !== null && !offline;
   // Готвене (GLOSSARY), „Как мина?“ и снимките на стъпките са на kiosk, телефона и браузъра, но не и на TV.
   const interactive = isInteractiveDevice(useDeviceMode().mode);
   const canCook = interactive;

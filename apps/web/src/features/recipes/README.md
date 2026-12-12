@@ -4,7 +4,7 @@
 Рецептите: регистърът с търсене и филтри, изгледът на една рецепта, формата за нова рецепта и редакция с листовете ѝ (продукт, стъпка, компонент, нов продукт) и AI потоците „Подобри рецептата“, „Поправи с AI“ (поправка на рецептата) и „Как мина?“. Слоят за данни е в `queries.ts`, `refinements.ts` и `revisions.ts`; преобразуването форма ↔ `RecipeInput` е в `recipe-form-values.ts`.
 
 ## Interface
-- `queries.ts:recipeKeys`, `useRecipes`, `useRecipe`, `useSaveRecipe`, `useArchiveRecipe`, `useRateRecipe`, `storeRecipe` — регистър, детайл, запис, архив, оценка
+- `queries.ts:recipeKeys`, `useRecipes`, `fetchRecipe`, `useRecipe`, `useSaveRecipe`, `useArchiveRecipe`, `useRateRecipe`, `storeRecipe` — регистър, детайл, запис, архив, оценка
 - `queries.ts:ingredientSearchQuery`, `useIngredientSearch`, `useCreateIngredient` — търсене и „Нов продукт“
 - `recipe-form-values.ts:toRecipeInput`, `recipeToFormValues`, `emptyRecipeFormValues`, `toRevisableRecipe`, `RecipeFormValues` — стойности на формата
 - `recipe-form-values.ts:componentErrors`, `ingredientRowErrors`, `componentsToValues`, `lineComponent`, `emptyIngredientRow`, `newRowKey`, `nutritionToValues`, `baseUnitFor`, `ingredientLineName`, `ingredientLineText` — редове, компоненти и грешки на листовете
@@ -31,6 +31,7 @@
 - `RecipeForm.tsx:RecipeForm` — поправка, сменила порциите, показва до „Добив“, че е за старото количество; подсещането не спира записа и го няма, щом добивът се редактира или порциите се върнат
 - `RecipeEditor.tsx:useSaveAndView` — 409 `revision_stale` не записва и опреснява поправката
 - `RecipeView.tsx:RecipeDetails` — оценка, редакция и архив искат действащ потребител; „Готви“, „Как мина?“ и „Източник“ само на интерактивно устройство
+- `RecipeView.tsx:RecipeView` — без връзка показва запазената рецепта (`../recipes-at-hand`) с `OfflineNote`, само за четене: без редакция, архив и смяна на оценката
 - `RecipeView.tsx:RecipeDetails` — добивът е до порциите, а съветите са отделна секция след стъпките; без стойност ги няма
 - `RecipeList.tsx:RecipeList` — „Поискай предложения“, „Внеси“ и „+ Нова“ само на лично устройство; търсенето е с 300 ms debounce
 - `IngredientPicker.tsx:SEARCH_DEBOUNCE_MS` — autocomplete-ът на продуктите е с 200 ms debounce

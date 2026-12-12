@@ -21,13 +21,15 @@
 - `main.tsx:registerAppUpdate` — вика се само при `import.meta.env.PROD`; без `#root` хвърля грешка
 - `sw.ts:fetch listener` — share target (`isShareTarget`) се поема преди маршрутите на Workbox
 - `sw.ts:NavigationRoute` — навигацията се обслужва от `/index.html` с изключение на `^/api/` и `^/healthz`
-- `sw.ts:registerRoute` — `/api/*` от същия origin е `NetworkOnly`; `/api/events` (SSE) изобщо не минава през service worker-а
+- `sw.ts:registerRoute` — `/api/step-photos/*` е `stepPhotoResponse` (запазената снимка на рецепта под ръка, иначе мрежата)
+- `sw.ts:registerRoute` — останалото `/api/*` от същия origin е `NetworkOnly`; `/api/events` (SSE) изобщо не минава през service worker-а
 - `sw.ts:message listener` — `skipWaiting()` само при `SKIP_WAITING`; `clientsClaim()` е винаги активен
 
 ## Side Effects
 - `logger.ts:logger` — `console.debug/info/warn/error`
 - `main.tsx` — DOM атрибути на темата/ефектите, слушатели за инсталиране, регистрация на service worker в production
 - `sw.ts:precacheAndRoute`, `sw.ts:cleanupOutdatedCaches` — Cache API (Workbox прекеш)
+- `sw.ts:registerRoute` — чете кеша `family-recipes-at-hand` за снимките на стъпки
 - `sw.ts:fetch listener` — `receiveShare` пази споделена снимка в кеша и пренасочва към `/recipes/import`
 - `sw.ts:push listener`, `sw.ts:notificationclick listener` — `showNotification`, `openWindow`, `fetch` към бутоните на известието и към прочитането в кутията, `navigator.setAppBadge` (през `app/push-handlers.ts`)
 

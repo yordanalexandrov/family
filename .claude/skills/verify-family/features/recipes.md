@@ -11,6 +11,7 @@ The family recipe register: create a recipe with tags, ingredients from the shar
 - `recipe-edit` „Редактирай“ changes and saves an existing recipe.
 - `recipe-archive` „Архивирай“ marks it „Архивирана“, turns the button into „Върни“ and hides it from the list unless „Покажи архивираните“ is checked.
 - `recipe-new-ingredient` an unknown product name offers „Нов продукт“, which creates a shared ingredient and links the line.
+- `recipe-at-hand` the recipes of today's and tomorrow's meals open without a network, in the view (read-only: no „Редактирай“, „Архивирай“ or rating) and in Готвене, with their step photos and the status „Няма връзка със сървъра · данни от …“; other recipes show alert „Няма връзка със сървъра“.
 - `suggest-unavailable` „Поискай предложения“ shows the AI-unavailable state in a run.
 
 ## How to get to it (user POV)
@@ -34,6 +35,7 @@ Preconditions:
 - **Yield and tips.** On the form fill textboxes „Добив“ and „Съвети“; after „Запази“ the view shows `Добив: …` next to the servings and region „Съвети“; `psql` → `recipe.yield_text`, `recipe.tips`. Cleared fields → both `null` and neither on the view. The reminder under „Добив“ needs an accepted revision with other servings: insert a `done` row in `recipe_revision_request` through `psql` (OpenClaw is off) and open `/recipes/<id>/edit?revise=true`.
 - **Archive.** `tap(getByRole('button', { name: 'Архивирай' }))` → button „Върни“ and text „Архивирана“; searching the list no longer shows it until „Филтри“ → `tap(getByRole('checkbox', { name: 'Покажи архивираните' }))` in dialog „Филтри“; „Върни“ on the view restores it. No toast.
 - **New ingredient.** On a new recipe `tap` „Добави продукт“; in dialog „Продукт“ fill „Продукт“ with an unseeded name → paragraph „Непознат продукт: избери от списъка или създай нов“; `tap` „Нов продукт“; in group „Нов продукт“ choose combobox „Щанд“, `tap` „Създай“; `tap` „Готово“ → list „Продукти“ shows img „Свързан“; `psql` on `ingredient` by name → one row.
+- **At hand.** Needs `WEB_MODE=preview ./verify.sh up` and `--service-workers`. Create recipes with photos through `ctx.api` (`POST /api/step-photos`, then `POST /api/recipes`), give them to today's and tomorrow's meals (`PATCH /api/menu/meals/<id>`; on Sunday tomorrow is in next week's plan) with the app open, wait until `localStorage` has `family.recipesAtHand.<id>` and cache `family-recipes-at-hand` has two addresses per photo, then `context.setOffline(true)` and `page.goto` the recipe (`ctx.go` waits for network idle). `<img>` with `naturalWidth > 0` proves the photos. Online again, another recipe for today drops the old recipe and its photos.
 - **Suggestions.** `go('/recipes/suggest')` → heading „Поискай предложения“; `tap` slot `Вечеря` in group „Слот“; `tap` „Поискай предложения“ → alert „AI не е на разположение в момента“ (the api answers `503`). Not verifiable further in a run.
 
 ## Gotchas

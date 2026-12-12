@@ -8,8 +8,10 @@ import {
 import { isPersonalDevice, useDeviceMode } from '../../app/device-mode';
 import { useWakeLock } from '../../app/wake-lock';
 import { ErrorBox } from '../../components/ErrorBox';
+import { OfflineNote } from '../../components/OfflineNote';
 import { Spinner } from '../../components/Spinner';
-import { useRecipe } from '../recipes/queries';
+import { useNow } from '../../lib/use-now';
+import { useRecipeAtHand } from '../recipes-at-hand/use-recipe-at-hand';
 import { useLeaveCooking } from '../timers/use-leave-cooking';
 import { CookingView } from './CookingView';
 
@@ -29,7 +31,8 @@ export function parseCookingSearch(
 export function CookingScreen() {
   const { id } = useParams({ from: '/recipes/$id/cook' });
   const { servings } = useSearch({ from: '/recipes/$id/cook' });
-  const recipe = useRecipe(id);
+  const recipe = useRecipeAtHand(id);
+  const now = useNow(60_000);
   const router = useRouter();
   const navigate = useNavigate();
   const canGoBack = useCanGoBack();
@@ -54,23 +57,32 @@ export function CookingScreen() {
       }
     });
 
-  if (recipe.isPending) {
+  if (recipe.status === 'pending') {
     return (
       <main className="screen">
         <Spinner />
       </main>
     );
   }
-  if (recipe.isError) {
+  if (recipe.status === 'error') {
     return (
       <main className="screen">
-        <ErrorBox error={recipe.error} onRetry={() => void recipe.refetch()} />
+        <ErrorBox error={recipe.error} onRetry={recipe.retry} />
       </main>
     );
   }
   return (
     <>
-      <CookingView recipe={recipe.data} servings={servings} onExit={exit} />
+      <CookingView
+        recipe={recipe.data}
+        servings={servings}
+        notice={
+          recipe.status === 'offline' && (
+            <OfflineNote fetchedAt={recipe.fetchedAt} now={now} />
+          )
+        }
+        onExit={exit}
+      />
       {confirmation}
     </>
   );

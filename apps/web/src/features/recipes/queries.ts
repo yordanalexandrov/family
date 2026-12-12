@@ -91,13 +91,16 @@ export function useRecipes(params: RecipesParams) {
   });
 }
 
+export function fetchRecipe(id: string, signal?: AbortSignal) {
+  return apiFetch(`/recipes/${id}`, recipeResponseSchema, { signal }).then(
+    (body) => body.recipe,
+  );
+}
+
 export function useRecipe(id: string) {
   return useQuery({
     queryKey: recipeKeys.detail(id),
-    queryFn: () =>
-      apiFetch(`/recipes/${id}`, recipeResponseSchema).then(
-        (body) => body.recipe,
-      ),
+    queryFn: () => fetchRecipe(id),
   });
 }
 
