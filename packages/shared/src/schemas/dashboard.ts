@@ -6,9 +6,22 @@ import { servingsSchema } from './menu.js';
 import { syncStatusSchema } from './sync.js';
 
 /**
+ * An extra of today's dinner (GLOSSARY: Допълнение към ястие): `servings` are the ones it is made for (the meal's, or
+ * its batches times the servings of its recipe), 0 for a meal for nobody.
+ */
+export const cookingExtraSchema = z.object({
+  recipeId: z.uuid(),
+  title: z.string(),
+  servings: z.int().min(0),
+  ready: z.boolean(),
+});
+
+export type CookingExtra = z.infer<typeof cookingExtraSchema>;
+
+/**
  * „Днес се готви“ for one slot: the meal (for „Аз“ and its links), the recipe title (or the note of the meal), the
- * recipe (`null` for a note), who cooks it (`null` when nobody is set) and the servings per user. `mealId`, `recipeId`
- * and `servings` are optional so a client keeps reading an older server (and its offline cache).
+ * recipe (`null` for a note), who cooks it (`null` when nobody is set), the servings per user and the extras. `mealId`,
+ * `recipeId`, `servings` and `extras` are optional so a client keeps reading an older server (and its offline cache).
  */
 export const cookingMealSchema = z.object({
   mealId: z.uuid().optional(),
@@ -16,6 +29,7 @@ export const cookingMealSchema = z.object({
   recipeId: z.uuid().nullable().optional(),
   cookUserId: z.uuid().nullable(),
   servings: servingsSchema.optional(),
+  extras: z.array(cookingExtraSchema).optional(),
 });
 
 export type CookingMeal = z.infer<typeof cookingMealSchema>;
