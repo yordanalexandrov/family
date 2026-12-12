@@ -1,7 +1,8 @@
+import type { MenuProposeInput } from '@family/shared';
 import proposeFixture from '@family/shared/fixtures/menu-propose.valid.json' with {
   type: 'json',
 };
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { HttpResponse, http } from 'msw';
 import {
@@ -13,10 +14,16 @@ import {
   expect,
   it,
 } from 'vitest';
+import { recipe } from '../db/schema/food.js';
 import { mealChange, mealExtra } from '../db/schema/menu.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
-import { linkRecipes, seedFixtureRecipes, seedRecipe } from '../test/menu.js';
+import {
+  addProducts,
+  linkRecipes,
+  seedFixtureRecipes,
+  seedRecipe,
+} from '../test/menu.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -267,27 +274,39 @@ describe('extras of a meal: a recipe picked for it', () => {
   });
 });
 
+/** Asks for a menu of the week and waits for it; returns what `menu.propose` sent to the agent. */
+async function propose(): Promise<MenuProposeInput> {
+  const sent: string[] = [];
+  openclaw.use(
+    http.post(CHAT_COMPLETIONS_URL, async ({ request }) => {
+      const body = (await request.json()) as {
+        messages: { content: string }[];
+      };
+      sent.push(body.messages[0]?.content ?? '');
+      return HttpResponse.json(completion(JSON.stringify(proposeFixture)));
+    }),
+  );
+  const asked = await inject('POST', '/api/menu/proposals', {
+    weekStart: WEEK,
+  });
+  expect(asked.statusCode).toBe(202);
+  const { id } = asked.json().proposal;
+  await expect
+    .poll(
+      async () =>
+        (await inject('GET', `/api/menu/proposals/${id}`)).json().proposal
+          .status,
+      { timeout: 5_000 },
+    )
+    .toBe('done');
+  expect(sent).toHaveLength(1);
+  return JSON.parse(sent[0] ?? '');
+}
+
 describe('extras of a meal: a proposed menu', () => {
   it('each day gets the extras of its recipe', async () => {
     await chickenWithSides();
-    openclaw.use(
-      http.post(CHAT_COMPLETIONS_URL, () =>
-        HttpResponse.json(completion(JSON.stringify(proposeFixture))),
-      ),
-    );
-    const asked = await inject('POST', '/api/menu/proposals', {
-      weekStart: WEEK,
-    });
-    expect(asked.statusCode).toBe(202);
-    const { id } = asked.json().proposal;
-    await expect
-      .poll(
-        async () =>
-          (await inject('GET', `/api/menu/proposals/${id}`)).json().proposal
-            .status,
-        { timeout: 5_000 },
-      )
-      .toBe('done');
+    await propose();
 
     const meals = await readMeals();
 
@@ -300,6 +319,102 @@ describe('extras of a meal: a proposed menu', () => {
         meal.recipeId === CHICKEN ? ['Ориз', 'Чимичури'] : [],
       );
     }
+  });
+});
+
+// The same list goes to `meal.replace` and `menu.rework`; their specs check that it does.
+describe('extras of a meal: the products the AI sees before it picks', () => {
+  /** The product names of a recipe to choose from. */
+  function productsOf(input: MenuProposeInput, recipeId: string) {
+    return input.recipes.find((recipe) => recipe.id === recipeId)
+      ?.ingredientNames;
+  }
+
+  it('are its own, in their order, then those of the recipes that would come with it, each once', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    const oil = await seedRecipe('Чесново олио', 'sauce');
+    await linkRecipes(chimichurri, [oil, CHICKEN]);
+    await addProducts(rice, ['ориз', 'масло']);
+    await addProducts(chimichurri, ['магданоз', 'чесън', 'лук']);
+    await addProducts(oil, ['чесън', 'зехтин']);
+
+    const input = await propose();
+
+    expect(productsOf(input, CHICKEN)).toEqual([
+      'пилешко бутче',
+      'ориз',
+      'лук',
+      'морков',
+      'масло',
+      'магданоз',
+      'чесън',
+      'зехтин',
+    ]);
+    expect(productsOf(input, LENTILS)).toEqual([
+      'леща',
+      'лук',
+      'морков',
+      'домат',
+    ]);
+  });
+
+  it('are without those of an archived linked recipe and of what only it brings', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    const dressing = await seedRecipe('Дресинг', 'sauce');
+    await linkRecipes(CHICKEN, [salad]);
+    await linkRecipes(salad, [dressing]);
+    await addProducts(salad, ['маруля']);
+    await addProducts(dressing, ['горчица']);
+    await inject('POST', `/api/recipes/${salad}/archive`);
+
+    const input = await propose();
+
+    expect(productsOf(input, CHICKEN)).toEqual([
+      'пилешко бутче',
+      'ориз',
+      'лук',
+      'морков',
+    ]);
+  });
+
+  it('stop where the extras do: the 11th recipe brings none', async () => {
+    const near: string[] = [];
+    for (let n = 1; n <= 5; n += 1) {
+      near.push(await seedRecipe(`Гарнитура ${n}`, 'side'));
+    }
+    const far: string[] = [];
+    for (let n = 1; n <= 6; n += 1) {
+      far.push(await seedRecipe(`Сос ${n}`, 'sauce'));
+    }
+    await linkRecipes(CHICKEN, near);
+    await linkRecipes(near[0] ?? '', far.slice(0, 5));
+    await linkRecipes(near[1] ?? '', far.slice(5));
+    await addProducts(far[4] ?? '', ['магданоз']);
+    await addProducts(far[5] ?? '', ['горчица']);
+
+    const input = await propose();
+
+    expect(productsOf(input, CHICKEN)).toEqual([
+      'пилешко бутче',
+      'ориз',
+      'лук',
+      'морков',
+      'магданоз',
+    ]);
+  });
+
+  it('do not make a side or a preparation one to choose, also when it has the dinner tag', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    await testDb()
+      .update(recipe)
+      .set({ tags: ['dinner'] })
+      .where(inArray(recipe.id, [rice, chimichurri]));
+
+    const ids = (await propose()).recipes.map(({ id }) => id);
+
+    expect(ids).toContain(CHICKEN);
+    expect(ids).not.toContain(rice);
+    expect(ids).not.toContain(chimichurri);
   });
 });
 
