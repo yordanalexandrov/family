@@ -25,6 +25,17 @@ const meal = {
   servings: { [DANI]: 1, [POLI]: 2 },
   why: 'Бързо за понеделник, без месо след уикенда.',
   recipe: { title: 'Леща яхния', archivedAt: null, rating: null },
+  extras: [
+    {
+      recipeId: '66666666-6666-4666-8666-666666666666',
+      title: 'Чимичури',
+      kind: 'sauce',
+      archivedAt: null,
+      servings: 6,
+      batches: { count: 1, chosen: false },
+      ready: false,
+    },
+  ],
   votes: [
     { userId: DANI, value: 'up' },
     { userId: POLI, value: 'down' },

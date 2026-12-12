@@ -115,6 +115,7 @@ function meal(
     servings,
     why: null,
     recipe: of ? { title: of.title, archivedAt: null, rating: null } : null,
+    extras: [],
     votes: [],
     commentCount: 0,
   };

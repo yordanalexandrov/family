@@ -1,8 +1,10 @@
-import type {
-  Ingredient,
-  LinkedRecipe,
-  Recipe,
-  RecipeSummary,
+import {
+  extraBatches,
+  type Ingredient,
+  type LinkedRecipe,
+  type MealExtra,
+  type Recipe,
+  type RecipeSummary,
 } from '@family/shared';
 import { HttpResponse, http } from 'msw';
 import { server } from './msw';
@@ -117,6 +119,20 @@ export const chimichurri: Recipe = {
   kind: 'sauce',
   tags: [],
 };
+
+/** Рецептата като допълнение към ястие (GLOSSARY: Допълнение към ястие), без избрани дози и неготова. */
+export function extraOf(recipe: Recipe): MealExtra {
+  const { id, title, kind, archivedAt, servings } = recipe;
+  return {
+    recipeId: id,
+    title,
+    kind,
+    archivedAt,
+    servings,
+    batches: extraBatches(recipe, null, 2),
+    ready: false,
+  };
+}
 
 /** Рецептата, както я носи друга, с която е свързана. */
 export function linkTo(recipe: Recipe): LinkedRecipe {

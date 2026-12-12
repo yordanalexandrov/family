@@ -2,6 +2,7 @@ import type {
   Meal,
   MealComment,
   MealCommentKind,
+  MealExtra,
   MealPlan,
   MealPlanSummary,
   MenuProposalRequest,
@@ -32,6 +33,7 @@ import {
   mealVote,
   menuProposalRequest,
 } from '../schema/menu.js';
+import { copyLinkedRecipes, listMealExtras } from './meal-extras.js';
 
 type PlanRow = typeof mealPlan.$inferSelect;
 type CommentRow = typeof mealComment.$inferSelect;
@@ -103,11 +105,13 @@ interface Thread {
 
 function toMeal(
   { recipeTitle, recipeArchivedAt, recipeRating, ...row }: MealRow,
+  extras: MealExtra[],
   votes: Vote[],
   thread: Thread,
 ): Meal {
   return {
     ...row,
+    extras,
     votes,
     ...thread,
     recipe:
@@ -153,8 +157,8 @@ async function threadsOf(
   return threads;
 }
 
-/** The meals of `rows` with their votes, by user id, and the newest line of their thread. */
-async function withVotes(db: DbExecutor, rows: MealRow[]): Promise<Meal[]> {
+/** The meals of `rows` with their extras, their votes, by user id, and the newest line of their thread. */
+async function withDetails(db: DbExecutor, rows: MealRow[]): Promise<Meal[]> {
   if (rows.length === 0) {
     return [];
   }
@@ -162,6 +166,7 @@ async function withVotes(db: DbExecutor, rows: MealRow[]): Promise<Meal[]> {
     db,
     rows.map((row) => row.id),
   );
+  const extras = await listMealExtras(db, rows);
   const votes = await db
     .select({
       mealId: mealVote.mealId,
@@ -179,6 +184,7 @@ async function withVotes(db: DbExecutor, rows: MealRow[]): Promise<Meal[]> {
   return rows.map((row) =>
     toMeal(
       row,
+      extras.get(row.id) ?? [],
       votes
         .filter((vote) => vote.mealId === row.id)
         .map(({ userId, value }) => ({ userId, value })),
@@ -191,7 +197,7 @@ async function withMeals(db: DbExecutor, row: PlanRow): Promise<MealPlan> {
   const meals = await selectMeals(db)
     .where(eq(meal.planId, row.id))
     .orderBy(asc(meal.date), asc(meal.slot));
-  return { ...toPlanSummary(row), meals: await withVotes(db, meals) };
+  return { ...toPlanSummary(row), meals: await withDetails(db, meals) };
 }
 
 /**
@@ -254,7 +260,10 @@ export interface NewMeal {
   servings: Servings;
 }
 
-/** A plan with its meals; run it in a transaction. Refused by `meal_plan_week_start_unique` for a second plan. */
+/**
+ * A plan with its meals and the extras that come with their recipes (ADR-0019); run it in a transaction. Refused by
+ * `meal_plan_week_start_unique` for a second plan.
+ */
 export async function insertPlan(
   db: DbExecutor,
   plan: {
@@ -268,9 +277,11 @@ export async function insertPlan(
   if (!row) {
     throw new Error('insert into meal_plan returned no row');
   }
-  await db
+  const inserted = await db
     .insert(meal)
-    .values(meals.map((entry) => ({ ...entry, planId: row.id })));
+    .values(meals.map((entry) => ({ ...entry, planId: row.id })))
+    .returning({ id: meal.id, recipeId: meal.recipeId });
+  await copyLinkedRecipes(db, inserted);
   return withMeals(db, row);
 }
 
@@ -301,7 +312,7 @@ export async function findMeal(
   id: string,
 ): Promise<Meal | undefined> {
   const rows = await selectMeals(db).where(eq(meal.id, id)).limit(1);
-  return (await withVotes(db, rows))[0];
+  return (await withDetails(db, rows))[0];
 }
 
 /** The meal of a day and slot in whichever plan holds that date. */
@@ -313,7 +324,7 @@ export async function findMealOn(
   const rows = await selectMeals(db)
     .where(and(eq(meal.date, date), eq(meal.slot, slot)))
     .limit(1);
-  return (await withVotes(db, rows))[0];
+  return (await withDetails(db, rows))[0];
 }
 
 /** Writes the given columns of a meal and sets `updated_at` of its plan to `at`. */

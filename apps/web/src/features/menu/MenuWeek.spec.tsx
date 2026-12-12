@@ -36,6 +36,7 @@ import {
   poli,
   server,
 } from '../../test/msw';
+import { chimichurri, extraOf, riceSide } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
 describe('MenuWeek', () => {
@@ -302,6 +303,36 @@ describe('MenuWeek', () => {
     expect(
       screen.getByText('Лека седмица с риба в петък.'),
     ).toBeInTheDocument();
+  });
+
+  it('ред с допълнения ги показва накратко под заглавието: „+ ориз, чимичури“', async () => {
+    const [chicken, lentils] = dinnerRecipes;
+    servePlans({
+      [thisWeek]: planFor(thisWeek, {
+        2: {
+          recipeId: chicken.id,
+          recipe: { title: chicken.title, archivedAt: null, rating: null },
+          extras: [
+            extraOf(riceSide),
+            { ...extraOf(chimichurri), ready: true },
+            extraOf({ ...chimichurri, title: 'BBQ сос' }),
+          ],
+        },
+        3: {
+          recipeId: lentils.id,
+          recipe: { title: lentils.title, archivedAt: null, rating: null },
+        },
+      }),
+    });
+
+    renderApp('/menu');
+
+    expect(
+      await screen.findByRole('button', { name: /Пиле с ориз/ }),
+    ).toHaveTextContent('+ бял ориз, чимичури, BBQ сос');
+    expect(
+      screen.getByRole('button', { name: /Леща чорба/ }),
+    ).not.toHaveTextContent('+');
   });
 
   it('смяна на рецептата от листа праща PATCH само с recipeId и обновява реда', async () => {

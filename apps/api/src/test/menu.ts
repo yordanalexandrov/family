@@ -1,8 +1,14 @@
+import type { RecipeKind } from '@family/shared';
 import proposeInput from '@family/shared/fixtures/menu-propose.input.json' with {
   type: 'json',
 };
-import { sql } from 'drizzle-orm';
-import { ingredient, recipe, recipeIngredient } from '../db/schema/food.js';
+import { eq, sql } from 'drizzle-orm';
+import {
+  ingredient,
+  recipe,
+  recipeIngredient,
+  recipeLink,
+} from '../db/schema/food.js';
 import { testDb } from './db.js';
 
 /**
@@ -57,4 +63,35 @@ export async function seedDinnerTaggedSauce(): Promise<string> {
     })
     .returning({ id: recipe.id });
   return row?.id ?? '';
+}
+
+/** A recipe of `kind` written for `servings`, without products, to link to others; returns its id. */
+export async function seedRecipe(
+  title: string,
+  kind: RecipeKind,
+  servings = 4,
+): Promise<string> {
+  const [row] = await testDb()
+    .insert(recipe)
+    .values({ title, kind, servings, steps: [{ text: 'Приготви.' }], tags: [] })
+    .returning({ id: recipe.id });
+  return row?.id ?? '';
+}
+
+/** Makes `linkedIds`, in this order, the linked recipes (GLOSSARY: Свързана рецепта) of a recipe. */
+export async function linkRecipes(
+  recipeId: string,
+  linkedIds: string[],
+): Promise<void> {
+  const db = testDb();
+  await db.delete(recipeLink).where(eq(recipeLink.recipeId, recipeId));
+  if (linkedIds.length > 0) {
+    await db.insert(recipeLink).values(
+      linkedIds.map((linkedRecipeId, position) => ({
+        recipeId,
+        linkedRecipeId,
+        position,
+      })),
+    );
+  }
 }

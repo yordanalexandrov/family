@@ -192,6 +192,7 @@ button.meal-row__content:hover {
   :is(
     .meal-row__date,
     .meal-row__servings,
+    .meal-row__extras,
     .meal-row__note,
     .meal-row__why,
     .meal-row__title--empty
@@ -475,6 +476,7 @@ button.meal-row__content:hover {
 }
 
 .meal-row__date,
+.meal-row__extras,
 .meal-row__note,
 .meal-row__why,
 .meal-row__servings {
@@ -510,7 +512,8 @@ button.meal-row__content:hover {
   font-weight: 400;
 }
 
-/* „Защо“ на 1 ред с „…“: целият текст е в листа на ястието. */
+/* „Защо“ и допълненията са на 1 ред с „…“: „защо“ е цяло в листа на ястието. */
+.meal-row__extras,
 .meal-row__why {
   overflow: hidden;
   text-overflow: ellipsis;

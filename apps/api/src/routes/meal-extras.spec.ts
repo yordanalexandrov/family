@@ -1,0 +1,411 @@
+import proposeFixture from '@family/shared/fixtures/menu-propose.valid.json' with {
+  type: 'json',
+};
+import { eq, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { HttpResponse, http } from 'msw';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
+import { mealChange, mealExtra } from '../db/schema/menu.js';
+import { buildTestApp } from '../test/app.js';
+import { testDb } from '../test/db.js';
+import { linkRecipes, seedFixtureRecipes, seedRecipe } from '../test/menu.js';
+import {
+  CHAT_COMPLETIONS_URL,
+  completion,
+  openclaw,
+} from '../test/openclaw.js';
+import { DANI, POLI } from '../test/users.js';
+
+// GLOSSARY: Допълнение към ястие (ADR-0019). The path of a rework is in `menu-reworks.spec.ts`.
+
+/** Wednesday 28 October 2026, 10:00 in Sofia: the week of 2 November has not begun. */
+const NOW = new Date('2026-10-28T08:00:00Z');
+/** The week of the recorded `menu.propose` fixture. */
+const WEEK = proposeFixture.days[0]?.date ?? '';
+
+let app: FastifyInstance;
+
+beforeAll(async () => {
+  openclaw.listen({ onUnhandledFrame: 'error' });
+  app = buildTestApp({ now: () => NOW });
+  await app.ready();
+});
+
+beforeEach(async () => {
+  await seedFixtureRecipes();
+});
+
+afterEach(() => openclaw.resetHandlers());
+
+afterAll(async () => {
+  await app.close();
+  openclaw.close();
+});
+
+/** Ids of dinner dishes of the fixture registry. */
+const CHICKEN = 'a0000000-0000-4000-8000-000000000001';
+const LENTILS = 'a0000000-0000-4000-8000-000000000002';
+
+function inject(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string,
+  payload?: object,
+) {
+  return app.inject({
+    method,
+    url,
+    headers: { 'x-acting-user': DANI.id },
+    payload,
+  });
+}
+
+async function readMeals() {
+  const response = await inject('GET', `/api/menu/plans?weekStart=${WEEK}`);
+  expect(response.statusCode).toBe(200);
+  return response.json().plan.meals;
+}
+
+/** An empty plan for the week; returns the ids of its meals, Monday first. */
+async function emptyWeek(): Promise<string[]> {
+  const response = await inject('POST', '/api/menu/plans', { weekStart: WEEK });
+  expect(response.statusCode).toBe(201);
+  return response.json().plan.meals.map((meal: { id: string }) => meal.id);
+}
+
+async function emptyMonday(): Promise<string> {
+  return (await emptyWeek())[0] ?? '';
+}
+
+async function patchMeal(id: string, payload: object) {
+  const response = await inject('PATCH', `/api/menu/meals/${id}`, payload);
+  expect(response.statusCode).toBe(200);
+  return response.json().meal;
+}
+
+async function restore(id: string) {
+  const response = await inject('POST', `/api/menu/meals/${id}/restore`);
+  expect(response.statusCode).toBe(200);
+  return response.json().meal;
+}
+
+function titles(meal: { extras: { title: string }[] }): string[] {
+  return meal.extras.map((extra) => extra.title);
+}
+
+/** What the family decided for one extra of a meal. */
+async function decide(
+  mealId: string,
+  recipeId: string,
+  values: { batches?: number; ready?: boolean },
+) {
+  await testDb()
+    .update(mealExtra)
+    .set(values)
+    .where(
+      sql`${mealExtra.mealId} = ${mealId} and ${mealExtra.recipeId} = ${recipeId}`,
+    );
+}
+
+/** The chicken with rice and chimichurri for 6, linked in this order. */
+async function chickenWithSides() {
+  const rice = await seedRecipe('Ориз', 'side', 4);
+  const chimichurri = await seedRecipe('Чимичури', 'sauce', 6);
+  await linkRecipes(CHICKEN, [rice, chimichurri]);
+  return { rice, chimichurri };
+}
+
+describe('extras of a meal: a recipe picked for it', () => {
+  it('brings its linked recipes, in their order', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    const monday = await emptyMonday();
+
+    const meal = await patchMeal(monday, { recipeId: CHICKEN });
+
+    expect(meal.extras).toEqual([
+      {
+        recipeId: rice,
+        title: 'Ориз',
+        kind: 'side',
+        archivedAt: null,
+        servings: 4,
+        batches: null,
+        ready: false,
+      },
+      {
+        recipeId: chimichurri,
+        title: 'Чимичури',
+        kind: 'sauce',
+        archivedAt: null,
+        servings: 6,
+        batches: { count: 1, chosen: false },
+        ready: false,
+      },
+    ]);
+    const meals = await readMeals();
+    expect(meals[0].extras).toEqual(meal.extras);
+    expect(meals[1].extras).toEqual([]);
+  });
+
+  it('a picked candidate of „Предложи друго“ brings them too', async () => {
+    await chickenWithSides();
+    const monday = await emptyMonday();
+
+    const meal = await patchMeal(monday, {
+      recipeId: CHICKEN,
+      why: 'Бързо и познато.',
+    });
+
+    expect(titles(meal)).toEqual(['Ориз', 'Чимичури']);
+  });
+
+  it('brings the links of the linked recipes in breadth: the nearer first', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    const rice = await seedRecipe('Ориз', 'side');
+    const dressing = await seedRecipe('Дресинг', 'sauce');
+    const broth = await seedRecipe('Бульон', 'other');
+    const herbs = await seedRecipe('Билкова смес', 'spice_mix');
+    await linkRecipes(CHICKEN, [salad, rice]);
+    await linkRecipes(salad, [dressing]);
+    await linkRecipes(dressing, [herbs]);
+    await linkRecipes(rice, [broth]);
+
+    const meal = await patchMeal(await emptyMonday(), { recipeId: CHICKEN });
+
+    expect(titles(meal)).toEqual([
+      'Салата',
+      'Ориз',
+      'Дресинг',
+      'Бульон',
+      'Билкова смес',
+    ]);
+  });
+
+  it('takes each recipe once and never the main one, also when the links make a circle', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    await linkRecipes(rice, [chimichurri, CHICKEN]);
+    await linkRecipes(chimichurri, [rice, CHICKEN]);
+
+    const meal = await patchMeal(await emptyMonday(), { recipeId: CHICKEN });
+
+    expect(titles(meal)).toEqual(['Ориз', 'Чимичури']);
+  });
+
+  it('leaves an archived linked recipe out, with what only it brings', async () => {
+    const salad = await seedRecipe('Салата', 'side');
+    const dressing = await seedRecipe('Дресинг', 'sauce');
+    const rice = await seedRecipe('Ориз', 'side');
+    await linkRecipes(CHICKEN, [salad, rice]);
+    await linkRecipes(salad, [dressing]);
+    await inject('POST', `/api/recipes/${salad}/archive`);
+
+    const meal = await patchMeal(await emptyMonday(), { recipeId: CHICKEN });
+
+    expect(titles(meal)).toEqual(['Ориз']);
+  });
+
+  it('takes at most 10, the nearest ones', async () => {
+    const near: string[] = [];
+    for (let n = 1; n <= 3; n += 1) {
+      near.push(await seedRecipe(`Гарнитура ${n}`, 'side'));
+    }
+    await linkRecipes(CHICKEN, near);
+    for (const [index, id] of near.entries()) {
+      const far: string[] = [];
+      for (let n = 1; n <= 4; n += 1) {
+        far.push(await seedRecipe(`Сос ${index + 1}.${n}`, 'sauce'));
+      }
+      await linkRecipes(id, far);
+    }
+
+    const meal = await patchMeal(await emptyMonday(), { recipeId: CHICKEN });
+
+    expect(titles(meal)).toEqual([
+      'Гарнитура 1',
+      'Гарнитура 2',
+      'Гарнитура 3',
+      'Сос 1.1',
+      'Сос 1.2',
+      'Сос 1.3',
+      'Сос 1.4',
+      'Сос 2.1',
+      'Сос 2.2',
+      'Сос 2.3',
+    ]);
+  });
+
+  it('a link added after the recipe was picked does not change the meal', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    const salad = await seedRecipe('Салата', 'side');
+    await linkRecipes(CHICKEN, [salad, rice, chimichurri]);
+
+    const meal = await patchMeal(monday, { recipeId: CHICKEN });
+
+    expect(titles(meal)).toEqual(['Ориз', 'Чимичури']);
+  });
+
+  it('keeps showing an extra that was archived after it was copied', async () => {
+    const { rice } = await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+
+    await inject('POST', `/api/recipes/${rice}/archive`);
+
+    expect((await readMeals())[0].extras[0]).toMatchObject({
+      title: 'Ориз',
+      archivedAt: expect.any(String),
+    });
+  });
+});
+
+describe('extras of a meal: a proposed menu', () => {
+  it('each day gets the extras of its recipe', async () => {
+    await chickenWithSides();
+    openclaw.use(
+      http.post(CHAT_COMPLETIONS_URL, () =>
+        HttpResponse.json(completion(JSON.stringify(proposeFixture))),
+      ),
+    );
+    const asked = await inject('POST', '/api/menu/proposals', {
+      weekStart: WEEK,
+    });
+    expect(asked.statusCode).toBe(202);
+    const { id } = asked.json().proposal;
+    await expect
+      .poll(
+        async () =>
+          (await inject('GET', `/api/menu/proposals/${id}`)).json().proposal
+            .status,
+        { timeout: 5_000 },
+      )
+      .toBe('done');
+
+    const meals = await readMeals();
+
+    const withChicken = meals.filter(
+      (meal: { recipeId: string }) => meal.recipeId === CHICKEN,
+    );
+    expect(withChicken).toHaveLength(1);
+    for (const meal of meals) {
+      expect(titles(meal)).toEqual(
+        meal.recipeId === CHICKEN ? ['Ориз', 'Чимичури'] : [],
+      );
+    }
+  });
+});
+
+describe('extras of a meal: a later change', () => {
+  it('another recipe brings its own instead, and a removed one takes them away', async () => {
+    const { chimichurri } = await chickenWithSides();
+    const bread = await seedRecipe('Питка', 'side');
+    await linkRecipes(LENTILS, [bread, chimichurri]);
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    await decide(monday, chimichurri, { batches: 3, ready: true });
+
+    const changed = await patchMeal(monday, { recipeId: LENTILS });
+
+    expect(titles(changed)).toEqual(['Питка', 'Чимичури']);
+    expect(changed.extras[1]).toMatchObject({
+      batches: { count: 1, chosen: false },
+      ready: false,
+    });
+    const removed = await patchMeal(monday, { recipeId: null });
+    expect(removed.extras).toEqual([]);
+  });
+
+  it('„Върни“ brings back exactly the ones before, with their order, batches and readiness', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    const bread = await seedRecipe('Питка', 'side');
+    await linkRecipes(LENTILS, [bread, chimichurri]);
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    await decide(monday, rice, { ready: true });
+    await decide(monday, chimichurri, { batches: 3 });
+    const before = (await readMeals())[0];
+    // The links as they are now do not matter: the meal’s own extras come back.
+    await linkRecipes(CHICKEN, []);
+
+    await patchMeal(monday, { recipeId: LENTILS });
+    expect((await restore(monday)).extras).toEqual(before.extras);
+
+    await patchMeal(monday, { recipeId: null });
+    expect((await restore(monday)).extras).toEqual(before.extras);
+    expect(before.extras).toMatchObject([
+      { title: 'Ориз', batches: null, ready: true },
+      { title: 'Чимичури', batches: { count: 3, chosen: true }, ready: false },
+    ]);
+  });
+
+  it('„Върни“ of a recipe picked for an empty day leaves no extras', async () => {
+    await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+
+    expect((await restore(monday)).extras).toEqual([]);
+  });
+
+  it('„Върни“ of a change kept from before the extras brings the recipe back without any', async () => {
+    await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    await patchMeal(monday, { recipeId: LENTILS });
+    // What the migration left in a row written before it.
+    await testDb()
+      .update(mealChange)
+      .set({ extras: sql`default` })
+      .where(eq(mealChange.mealId, monday));
+
+    const meal = await restore(monday);
+
+    expect(meal).toMatchObject({ recipeId: CHICKEN, extras: [] });
+  });
+
+  it('a swap of days moves them with their meal', async () => {
+    const { chimichurri } = await chickenWithSides();
+    const [monday = '', tuesday = ''] = await emptyWeek();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    await decide(monday, chimichurri, { batches: 2, ready: true });
+    const before = (await readMeals())[0];
+
+    const response = await inject('POST', `/api/menu/meals/${monday}/swap`, {
+      withMealId: tuesday,
+    });
+
+    expect(response.statusCode).toBe(200);
+    const [first, second] = response.json().plan.meals;
+    expect(first).toMatchObject({ id: tuesday, extras: [] });
+    expect(second).toMatchObject({ id: monday, extras: before.extras });
+  });
+
+  it('the servings, the cook and the note leave them; computed batches follow the servings, chosen ones do not', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    const pesto = await seedRecipe('Песто', 'sauce', 2);
+    await linkRecipes(CHICKEN, [rice, chimichurri, pesto]);
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    await decide(monday, rice, { ready: true });
+    await decide(monday, pesto, { batches: 1 });
+
+    const meal = await patchMeal(monday, {
+      servings: { [DANI.id]: 4, [POLI.id]: 3 },
+      cookUserId: POLI.id,
+      note: 'с гости',
+    });
+
+    expect(meal.extras).toMatchObject([
+      { title: 'Ориз', batches: null, ready: true },
+      { title: 'Чимичури', batches: { count: 2, chosen: false } },
+      { title: 'Песто', batches: { count: 1, chosen: true } },
+    ]);
+  });
+});
