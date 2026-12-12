@@ -11,6 +11,7 @@ import {
   CookingIngredients,
   CookingIngredientsBody,
 } from './CookingIngredients';
+import { CookingLinkedRecipes } from './CookingLinkedRecipes';
 import { CookingPreparation } from './CookingPreparation';
 import { CookingQuestionSheet } from './CookingQuestionSheet';
 import { CookingSteps } from './CookingSteps';
@@ -39,6 +40,8 @@ interface CookingViewProps {
    * излизането (може и да не стане: потвърждението при работещ таймер).
    */
   onExit: (onLeave?: () => void) => void;
+  /** Докосната свързана рецепта и порциите на екрана, за да са същите при връщане. */
+  onOpenLinked: (id: string, servings: number) => void;
 }
 
 /**
@@ -56,6 +59,7 @@ export function CookingView({
   servings,
   notice,
   onExit,
+  onOpenLinked,
 }: CookingViewProps) {
   const [shownServings, setShownServings] = useState(
     servings ?? recipe.servings,
@@ -109,6 +113,13 @@ export function CookingView({
     onToggleUsed: toggleUsed,
   };
 
+  const linked = (
+    <CookingLinkedRecipes
+      recipes={recipe.linkedRecipes}
+      onOpen={(id) => onOpenLinked(id, shownServings)}
+    />
+  );
+
   const steps = (
     <CookingSteps
       recipe={recipe}
@@ -125,6 +136,7 @@ export function CookingView({
       readStep={<ReadStepButton reading={reading} />}
       listen={<ListenButton listening={listening} />}
       readSteps={<ReadStepsToggle reading={reading} />}
+      linked={wide && linked}
       preparation={
         <CookingPreparation
           preparation={recipe.preparation}
@@ -179,15 +191,18 @@ export function CookingView({
   if (!wide) {
     return (
       <main className="cooking cooking--narrow" aria-label={recipe.title}>
-        <button
-          type="button"
-          className="button button--quiet cooking__ingredients-button"
-          aria-haspopup="dialog"
-          aria-expanded={sheetOpen}
-          onClick={() => setSheetOpen(true)}
-        >
-          {productsLabel(products)}
-        </button>
+        <div className="cooking__top">
+          <button
+            type="button"
+            className="button button--quiet cooking__ingredients-button"
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            onClick={() => setSheetOpen(true)}
+          >
+            {productsLabel(products)}
+          </button>
+          {linked}
+        </div>
         {steps}
         {sheetOpen && (
           <Sheet title="Продукти" onClose={() => setSheetOpen(false)}>

@@ -53,6 +53,8 @@ interface CookingStepsProps {
   listen?: ReactNode;
   /** „Чети стъпките“ (`ReadStepsToggle`): под стъпката, вдясно от „⏱ Таймер“. */
   readSteps?: ReactNode;
+  /** „Върви с“ (`CookingLinkedRecipes`): на широк екран, между „⏱ Таймер“ и „Чети стъпките“. */
+  linked?: ReactNode;
 }
 
 /**
@@ -74,6 +76,7 @@ export function CookingSteps({
   readStep,
   listen,
   readSteps,
+  linked,
 }: CookingStepsProps) {
   const last = step === steps.length - 1;
   const current = steps[step];
@@ -223,6 +226,7 @@ export function CookingSteps({
       </div>
       <div className="cooking-steps__foot">
         <ManualTimer source={timerSource} />
+        {linked}
         {readSteps}
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: група бутони, не полета на форма; fieldset носи рамка и min-content ширина. */}
