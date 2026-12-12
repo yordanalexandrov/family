@@ -22,7 +22,12 @@ import {
 import { ingredient, recipe, recipeIngredient } from '../db/schema/food.js';
 import { buildTestApp } from '../test/app.js';
 import { testDb } from '../test/db.js';
-import { seedDinnerTaggedSauce } from '../test/menu.js';
+import {
+  addProducts,
+  linkRecipes,
+  seedDinnerTaggedSauce,
+  seedRecipe,
+} from '../test/menu.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -306,6 +311,24 @@ describe('POST /api/menu/meals/:id/replacements', () => {
       ...replaceInput,
       recipes: [...replaceInput.recipes].sort(byId),
     });
+  });
+
+  it('sends the products of a recipe’s linked recipes with its own', async () => {
+    const bodies = answerInTurn(JSON.stringify(replaceFixture));
+    const sauce = await seedRecipe('Чимичури', 'sauce');
+    await addProducts(sauce, ['магданоз']);
+    await linkRecipes(recipeId(2), [sauce]);
+    const meal = await fixtureWeek();
+
+    await finished((await replace(meal.id)).id);
+
+    const input = JSON.parse(bodies[0]?.messages[0]?.content ?? '');
+    expect(input.recipes).toContainEqual(
+      expect.objectContaining({
+        id: recipeId(2),
+        ingredientNames: ['леща', 'лук', 'морков', 'домат', 'магданоз'],
+      }),
+    );
   });
 
   it('takes a request of Рецептурко and names him in the thread (ADR-0014)', async () => {

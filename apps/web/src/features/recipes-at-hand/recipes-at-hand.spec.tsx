@@ -1,4 +1,4 @@
-import type { Meal, MealPlan, Recipe } from '@family/shared';
+import type { Meal, MealExtra, MealPlan, Recipe } from '@family/shared';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -8,7 +8,14 @@ import { MockEventSource, source } from '../../test/events';
 import { nextWeek, planFor, servePlans, thisWeek } from '../../test/menu';
 import { dani, fixtureNow, server } from '../../test/msw';
 import { goOffline } from '../../test/network';
-import { chickenWithRice, omelette } from '../../test/recipes';
+import {
+  chickenWithRice,
+  chimichurri,
+  extraOf,
+  linkTo,
+  omelette,
+  riceSide,
+} from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 import { stepPhotoIds } from '../../test/step-photos';
 import { RECIPE_PHOTOS_CACHE, stepPhotoResponse } from './photos';
@@ -22,7 +29,7 @@ const OFFLINE = /^Няма връзка със сървъра · данни от
 
 const soup: Recipe = {
   ...omelette,
-  id: 'bbbbbbbb-0000-4000-8000-000000000003',
+  id: 'bbbbbbbb-0000-4000-8000-000000000005',
   title: 'Леща чорба',
 };
 
@@ -34,10 +41,11 @@ const withPhotos: Recipe = {
   ],
 };
 
-function dinner(recipe: Recipe): Partial<Meal> {
+function dinner(recipe: Recipe, ...extras: MealExtra[]): Partial<Meal> {
   return {
     recipeId: recipe.id,
     recipe: { title: recipe.title, archivedAt: null, rating: null },
+    extras,
   };
 }
 
@@ -345,6 +353,144 @@ describe('Рецепти под ръка', () => {
     expect(
       await screen.findByRole('heading', { name: 'Пиле с булгур' }),
     ).toBeInTheDocument();
+  });
+
+  it('допълненията към днешното и утрешното ястие също са под ръка, и готовите', async () => {
+    servePlans({
+      [thisWeek]: planFor(thisWeek, {
+        [WEDNESDAY]: dinner(chickenWithRice, {
+          ...extraOf(chimichurri),
+          ready: true,
+        }),
+        [THURSDAY]: dinner(omelette, extraOf(riceSide)),
+        [FRIDAY]: dinner(omelette, extraOf(soup)),
+      }),
+    });
+    serveRecipes([chickenWithRice, omelette, riceSide, chimichurri, soup]);
+
+    renderApp('/');
+
+    await waitFor(() =>
+      expect(kept()).toEqual([
+        chickenWithRice.id,
+        omelette.id,
+        riceSide.id,
+        chimichurri.id,
+      ]),
+    );
+  });
+
+  it('свързаната рецепта се отваря без мрежа от линка в основната, и в Готвене, със снимките си', async () => {
+    const user = userEvent.setup();
+    const stored = fakeCaches();
+    servePhotos();
+    const main: Recipe = {
+      ...chickenWithRice,
+      linkedRecipes: [linkTo(chimichurri)],
+    };
+    const sauce: Recipe = {
+      ...chimichurri,
+      steps: [{ text: 'Накълцай магданоза.', photoId: stepPhotoIds[0] }],
+    };
+    servePlans({
+      [thisWeek]: planFor(thisWeek, {
+        [WEDNESDAY]: dinner(main, extraOf(sauce)),
+      }),
+    });
+    serveRecipes([main, sauce]);
+    renderApp('/');
+    await waitFor(() =>
+      expect(stored.urls(RECIPE_PHOTOS_CACHE)).toEqual([
+        `/api/step-photos/${stepPhotoIds[0]}`,
+        `/api/step-photos/${stepPhotoIds[0]}?w=240`,
+      ]),
+    );
+
+    reloadOffline(`/recipes/${main.id}`);
+    await user.click(await screen.findByRole('link', { name: /Чимичури/ }));
+
+    expect(
+      await screen.findByRole('heading', { name: sauce.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(OFFLINE)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Готви' }));
+
+    expect(await screen.findByText('Накълцай магданоза.')).toBeInTheDocument();
+    expect(screen.getByText(OFFLINE)).toBeInTheDocument();
+  });
+
+  it('добавено, махнато и сменено с рецептата допълнение обновява запазеното', async () => {
+    vi.stubGlobal('EventSource', MockEventSource);
+    MockEventSource.instances = [];
+    const stored = fakeCaches();
+    servePhotos();
+    const sauce: Recipe = {
+      ...chimichurri,
+      steps: [{ text: 'Накълцай магданоза.', photoId: stepPhotoIds[0] }],
+    };
+    const plans: Record<string, MealPlan> = {};
+    const changeDinner = (meal: Partial<Meal>) => {
+      plans[thisWeek] = planFor(thisWeek, { [WEDNESDAY]: meal });
+    };
+    const signal = () =>
+      act(() => source().send({ type: 'menu.changed', weekStart: thisWeek }));
+    changeDinner(dinner(chickenWithRice));
+    servePlans(plans);
+    serveRecipes([chickenWithRice, omelette, riceSide, sauce]);
+    renderApp('/');
+    await waitFor(() => expect(kept()).toEqual([chickenWithRice.id]));
+
+    changeDinner(dinner(chickenWithRice, extraOf(sauce)));
+    signal();
+    await waitFor(() =>
+      expect(stored.urls(RECIPE_PHOTOS_CACHE)).toHaveLength(2),
+    );
+    expect(kept()).toEqual([chickenWithRice.id, sauce.id]);
+
+    changeDinner(dinner(chickenWithRice));
+    signal();
+    await waitFor(() => expect(stored.urls(RECIPE_PHOTOS_CACHE)).toEqual([]));
+    expect(kept()).toEqual([chickenWithRice.id]);
+
+    changeDinner(dinner(chickenWithRice, extraOf(sauce)));
+    signal();
+    await waitFor(() =>
+      expect(stored.urls(RECIPE_PHOTOS_CACHE)).toHaveLength(2),
+    );
+
+    changeDinner(dinner(omelette, extraOf(riceSide)));
+    signal();
+    await waitFor(() => expect(kept()).toEqual([omelette.id, riceSide.id]));
+    await waitFor(() => expect(stored.urls(RECIPE_PHOTOS_CACHE)).toEqual([]));
+  });
+
+  it('допълнение към няколко ястия се взима веднъж и остава, докато поне едно го иска', async () => {
+    vi.stubGlobal('EventSource', MockEventSource);
+    MockEventSource.instances = [];
+    const plans: Record<string, MealPlan> = {
+      [thisWeek]: planFor(thisWeek, {
+        [WEDNESDAY]: dinner(chickenWithRice, extraOf(chimichurri)),
+        [THURSDAY]: dinner(omelette, extraOf(chimichurri)),
+      }),
+    };
+    servePlans(plans);
+    const asked = serveRecipes([chickenWithRice, omelette, chimichurri]);
+    renderApp('/');
+    await waitFor(() =>
+      expect(kept()).toEqual([chickenWithRice.id, omelette.id, chimichurri.id]),
+    );
+    expect(asked.filter((id) => id === chimichurri.id)).toHaveLength(1);
+
+    plans[thisWeek] = planFor(thisWeek, {
+      [THURSDAY]: dinner(omelette, extraOf(chimichurri)),
+    });
+    act(() => source().send({ type: 'menu.changed', weekStart: thisWeek }));
+    await waitFor(() => expect(kept()).toEqual([omelette.id, chimichurri.id]));
+
+    plans[thisWeek] = planFor(thisWeek, { [THURSDAY]: dinner(omelette) });
+    act(() => source().send({ type: 'menu.changed', weekStart: thisWeek }));
+    await waitFor(() => expect(kept()).toEqual([omelette.id]));
   });
 
   it('kiosk също ги държи, TV — не', async () => {

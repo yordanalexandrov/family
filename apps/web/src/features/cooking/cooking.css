@@ -360,6 +360,65 @@
   gap: var(--space-2);
 }
 
+/*
+ * „Върви с“ (CookingLinkedRecipes): един ред, който се превърта настрани, между „⏱ Таймер“ и „Чети стъпките“, а на
+ * тесен екран до „Продукти (N)“: така не взима от височината на стъпката.
+ */
+.cooking-linked {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.cooking-linked__label {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.cooking-linked__list {
+  flex: 1;
+  display: flex;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+  list-style: none;
+}
+
+/* Не дял от реда: на телефон изправен той е тесен и от архивираната би останало само обозначението. */
+.cooking-linked__list > li {
+  flex: none;
+  max-inline-size: 18rem;
+}
+
+.cooking-linked__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--touch-target);
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cooking-linked__title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cooking-steps__read-steps[aria-pressed="true"] {
   background: var(--color-accent);
   color: var(--color-accent-ink);
@@ -502,8 +561,22 @@
   gap: var(--space-3);
 }
 
+/* „Продукти (N)“ на цялата ширина, а до „Върви с“ — колкото надписа си. */
+.cooking__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .cooking__ingredients-button {
+  flex: 1 0 auto;
   font-size: var(--font-size-lg);
+}
+
+.cooking__top:has(.cooking-linked) .cooking__ingredients-button {
+  flex-grow: 0;
+  padding-inline: var(--space-4);
 }
 
 /*
