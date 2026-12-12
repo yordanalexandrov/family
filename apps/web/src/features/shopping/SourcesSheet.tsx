@@ -4,9 +4,9 @@ import { Sheet } from '../../components/Sheet';
 import { formatAmounts, formatDayLong } from '../../lib/format';
 
 /**
- * Менюто на реда, отворено с ⓘ: „От кои ястия“ (денят, рецептата и колко иска всяко ястие, което внася реда), „Скрий от
- * списъка“ и „Имаме го винаги“ за изчислен ред, чийто продукт още не е постоянен в килера; „Изтрий“ за ръчен ред.
- * Всички без „От кои ястия“ искат връзка и без нея са изключени с „Иска връзка“.
+ * Менюто на реда, отворено с ⓘ: „От кои ястия“ (денят, рецептата и колко иска: ястие с допълнения е с ред за всяка
+ * своя рецепта, която иска продукта), „Скрий от списъка“ и „Имаме го винаги“ за изчислен ред, чийто продукт още не е
+ * постоянен в килера; „Изтрий“ за ръчен ред. Всички без „От кои ястия“ искат връзка и без нея са изключени с „Иска връзка“.
  */
 export function SourcesSheet({
   item,
@@ -69,7 +69,7 @@ function ComputedItemSheet({
           <p className="field__label">От кои ястия</p>
           <ul className="shopping__sources">
             {item.sources.map((source) => (
-              <li key={source.mealId}>
+              <li key={`${source.mealId}:${source.recipeId}`}>
                 <span className="shopping__source-day">
                   {formatDayLong(source.date)}
                 </span>{' '}

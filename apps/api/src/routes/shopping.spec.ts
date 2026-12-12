@@ -1,4 +1,4 @@
-import { addDays, weekStartOf } from '@family/shared';
+import { addDays, type RecipeKind, weekStartOf } from '@family/shared';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mealPlan } from '../db/schema/menu.js';
@@ -9,6 +9,7 @@ import {
 } from '../db/schema/shopping.js';
 import { buildTestApp } from '../test/app.js';
 import { rerunMigration, testDb } from '../test/db.js';
+import { linkRecipes } from '../test/menu.js';
 import { DANI, POLI } from '../test/users.js';
 
 /** Wednesday 28 October 2026, 10:00 in Sofia. */
@@ -66,10 +67,12 @@ async function createRecipe(
     quantity: number | null;
     unit: string;
   }[],
+  kind: RecipeKind = 'dish',
 ) {
   const body = await created(
     await inject('POST', '/api/recipes', {
       title,
+      kind,
       servings: 4,
       steps: [{ text: 'Сготви.' }],
       tags: ['dinner'],
@@ -302,6 +305,7 @@ describe('GET /api/shopping-lists/:weekStart', () => {
       {
         date: '2026-11-03',
         mealId: meals[1],
+        recipeId: recipes.omelette,
         recipeTitle: 'Омлет',
         amounts: [{ quantity: 3, unit: 'pcs' }],
       },
@@ -358,16 +362,92 @@ describe('a meal with a component (ADR-0012)', () => {
       {
         date: WEEK,
         mealId: mon,
+        recipeId: risotto,
         recipeTitle: 'Ризото с песто',
         amounts: [{ quantity: 40, unit: 'g' }],
       },
       {
         date: '2026-11-03',
         mealId: tue,
+        recipeId: risotto,
         recipeTitle: 'Ризото с песто',
         amounts: [{ quantity: 80, unit: 'g' }],
       },
     ]);
+  });
+});
+
+describe('a meal with extras (ADR-0019)', () => {
+  it('buys also the products of the extras that come with its recipe, says which recipe wants them, and checks, hides and marks them as any row', async () => {
+    const onion = await createIngredient('сладък лук', 'g', 'produce');
+    const parsley = await createIngredient('къдрав магданоз', 'g', 'produce');
+    const vinegar = await createIngredient('винен оцет', 'ml', 'spices');
+    const chicken = await createRecipe('Пиле', [
+      { ingredientId: onion, quantity: 400, unit: 'g' },
+    ]);
+    // Written for 4: the 2 servings of the meal need one whole batch.
+    const chimichurri = await createRecipe(
+      'Чимичури',
+      [
+        { ingredientId: onion, quantity: 50, unit: 'g' },
+        { ingredientId: parsley, quantity: 60, unit: 'g' },
+        { ingredientId: vinegar, quantity: 40, unit: 'ml' },
+      ],
+      'sauce',
+    );
+    await linkRecipes(chicken, [chimichurri]);
+    const plan = (
+      await created(
+        await inject('POST', '/api/menu/plans', { weekStart: WEEK }),
+      )
+    ).plan;
+    const mon = plan.meals[0].id as string;
+    await patchMeal(mon, { recipeId: chicken });
+    expect((await addMeal(mon)).statusCode).toBe(200);
+
+    const { list } = (await getList()).json();
+
+    expect(rows(list)).toEqual([
+      'produce къдрав магданоз 60 g ×1',
+      'produce сладък лук 250 g ×2',
+      'spices винен оцет 40 ml ×1',
+    ]);
+    expect(list.aisles[0].items[1].sources).toEqual([
+      {
+        date: WEEK,
+        mealId: mon,
+        recipeId: chicken,
+        recipeTitle: 'Пиле',
+        amounts: [{ quantity: 200, unit: 'g' }],
+      },
+      {
+        date: WEEK,
+        mealId: mon,
+        recipeId: chimichurri,
+        recipeTitle: 'Чимичури',
+        amounts: [{ quantity: 50, unit: 'g' }],
+      },
+    ]);
+
+    expect((await setChecked(onion, true)).statusCode).toBe(200);
+    expect(
+      (await inject('PUT', itemUrl(parsley, '/hidden'), { hidden: true }))
+        .statusCode,
+    ).toBe(200);
+    await created(
+      await inject('POST', '/api/pantry', {
+        ingredientId: vinegar,
+        kind: 'staple',
+      }),
+    );
+
+    const after = (await getList()).json().list;
+    expect(after.aisles).toMatchObject([
+      { aisle: 'produce', items: [{ key: onion, checkedBy: DANI.id }] },
+    ]);
+    expect(after.hidden).toMatchObject([{ key: parsley, hidden: true }]);
+    expect(after.pantryHidden).toMatchObject([{ key: vinegar }]);
+    expect(after).toMatchObject({ total: 1, remaining: 0 });
   });
 });
 

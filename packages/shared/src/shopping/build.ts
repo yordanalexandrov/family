@@ -3,8 +3,9 @@ import { AISLES, type Aisle } from '../food/aisles.js';
 import { defaultComponentServings } from '../food/component.js';
 import { type Amount, scaleToServings } from '../food/scale.js';
 import { roundMilli, type Unit, unitSchema } from '../food/units.js';
+import { extraServings } from '../menu/extras.js';
 import { totalServings } from '../menu/meal.js';
-import type { MealPlan } from '../schemas/menu.js';
+import type { Meal, MealPlan } from '../schemas/menu.js';
 import type { PantryItem } from '../schemas/pantry.js';
 import type { Recipe, RecipeLine } from '../schemas/recipe.js';
 import type {
@@ -23,7 +24,7 @@ export interface BuildShoppingListInput {
   plan: MealPlan | null;
   /** The meals of the plan in the list (GLOSSARY: Ястие в списъка); only they are summed (ADR-0011). */
   listedMealIds: readonly string[];
-  /** The recipes of the plan's meals, with their ingredients. A meal whose recipe is missing adds nothing. */
+  /** The recipes of the plan's meals and of their extras, with their ingredients. A missing recipe adds nothing. */
   recipes: Recipe[];
   /** The stored `shopping_item` records of the week's list. */
   items: ShoppingItemRecord[];
@@ -34,7 +35,8 @@ export interface BuildShoppingListInput {
 /**
  * The shopping list of a week (GLOSSARY: Списък за пазаруване): every meal in the list (`listedMealIds`, ADR-0011) with a
  * recipe and servings adds the recipe's ingredients scaled to its servings (a component's lines in whole batches,
- * ADR-0012), summed per ingredient over the week: one row per ingredient, one
+ * ADR-0012), and those of its extras that are not ready (ADR-0019): a side for the meal's servings, a preparation in whole
+ * batches; summed per ingredient over the week: one row per ingredient, one
  * amount per unit that does not convert into another (kg → g, l → ml), each rounded up;
  * a pinch has no quantity. The stored records add checks, hidden items and manual items.
  *
@@ -59,33 +61,15 @@ export function buildShoppingList({
     .filter((meal) => listed.has(meal.id))
     .sort((a, b) => a.date.localeCompare(b.date));
   for (const meal of meals) {
-    const recipe = meal.recipeId ? recipesById.get(meal.recipeId) : undefined;
     const servings = totalServings(meal.servings);
-    if (!recipe || servings <= 0) {
+    if (servings <= 0) {
       continue;
     }
-    for (const line of recipe.ingredients) {
-      const { quantity: scaled, unit } = scaleLine(recipe, line, servings);
-      const key = computedItemKey(line.ingredientId);
-      const row = computed.get(key) ?? {
-        key,
-        ingredientId: line.ingredientId,
-        title: line.ingredient.name,
-        aisle: line.ingredient.aisle,
-        baseUnit: line.ingredient.unit,
-        totals: new Map(),
-        sources: new Map(),
-      };
-      addAmount(row.totals, unit, scaled);
-      const source = row.sources.get(meal.id) ?? {
-        date: meal.date,
-        mealId: meal.id,
-        recipeTitle: recipe.title,
-        totals: new Map(),
-      };
-      addAmount(source.totals, unit, scaled);
-      row.sources.set(meal.id, source);
-      computed.set(key, row);
+    for (const made of madeFor(meal, servings)) {
+      const recipe = recipesById.get(made.recipeId);
+      if (recipe) {
+        addRecipe(computed, meal, recipe, made.servings);
+      }
     }
   }
   const pantryByIngredient = new Map(
@@ -170,6 +154,59 @@ export function buildShoppingList({
 }
 
 /**
+ * What is to be cooked for a meal for `servings`: its recipe, then its extras (GLOSSARY: Допълнение към ястие) that are
+ * not ready, each with the servings it is made for.
+ */
+function madeFor(
+  meal: Meal,
+  servings: number,
+): { recipeId: string; servings: number }[] {
+  return [
+    ...(meal.recipeId ? [{ recipeId: meal.recipeId, servings }] : []),
+    ...meal.extras
+      .filter(({ ready }) => !ready)
+      .map((extra) => ({
+        recipeId: extra.recipeId,
+        servings: extraServings(extra, servings),
+      })),
+  ];
+}
+
+/** Adds the ingredients of a recipe made for `servings` to the rows, with the meal and the recipe as their source. */
+function addRecipe(
+  computed: Map<string, ComputedRow>,
+  meal: Meal,
+  recipe: Recipe,
+  servings: number,
+): void {
+  for (const line of recipe.ingredients) {
+    const { quantity: scaled, unit } = scaleLine(recipe, line, servings);
+    const key = computedItemKey(line.ingredientId);
+    const row = computed.get(key) ?? {
+      key,
+      ingredientId: line.ingredientId,
+      title: line.ingredient.name,
+      aisle: line.ingredient.aisle,
+      baseUnit: line.ingredient.unit,
+      totals: new Map(),
+      sources: new Map(),
+    };
+    addAmount(row.totals, unit, scaled);
+    const sourceKey = `${meal.id}:${recipe.id}`;
+    const source = row.sources.get(sourceKey) ?? {
+      date: meal.date,
+      mealId: meal.id,
+      recipeId: recipe.id,
+      recipeTitle: recipe.title,
+      totals: new Map(),
+    };
+    addAmount(source.totals, unit, scaled);
+    row.sources.set(sourceKey, source);
+    computed.set(key, row);
+  }
+}
+
+/**
  * What a meal for `servings` wants of a recipe line, unrounded: a main line scaled from the recipe's servings, a line of
  * a component (GLOSSARY: Компонент) as many whole batches of it as make the meal's servings.
  */
@@ -186,7 +223,7 @@ function scaleLine(recipe: Recipe, line: RecipeLine, servings: number): Amount {
   );
 }
 
-/** A computed row while the week is summed: the quantity per unit over the week and per meal. */
+/** A computed row while the week is summed: the quantity per unit over the week and per source. */
 interface ComputedRow {
   key: string;
   ingredientId: string;
@@ -196,6 +233,7 @@ interface ComputedRow {
   baseUnit: Unit | null;
   /** The sum per unit after normalization; `null` for a pinch. */
   totals: Map<Unit, number | null>;
+  /** Per meal and recipe: a meal has a source for each of its recipes that wants the ingredient. */
   sources: Map<
     string,
     Omit<ShoppingItemSource, 'amounts'> & { totals: Map<Unit, number | null> }
