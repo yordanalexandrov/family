@@ -37,8 +37,34 @@
 
 /* Ядрото: по височината, но оставя място за картите вдясно. */
 .kiosk__slot[data-slot="core"] {
-  --core-size: min(100cqb, 58cqi);
+  --core-inline: 58cqi;
+  --core-size: min(100cqb - var(--extras-size, 0px), var(--core-inline));
   justify-content: center;
+}
+
+/*
+ * „Към вечерята“ под ядрото: редовете са с твърда височина, за да знае ядрото колко място да остави. Броят им идва от
+ * KioskLayout.tsx през --extras-rows / --extras-columns.
+ */
+.kiosk__slot:has(> .extras) {
+  --extras-row: max(var(--touch-target), 2.9 * var(--font-size-sm));
+  --extras-title: calc(1.3 * var(--font-size-xs) + var(--space-1));
+  --extras-size: calc(
+    var(--extras-title) +
+    var(--extras-rows) *
+    (var(--extras-row) + var(--space-2))
+  );
+  gap: var(--space-2);
+}
+
+.kiosk__slot > .extras {
+  flex: none;
+  inline-size: var(--core-inline);
+}
+
+.kiosk__slot > .extras > .extras__list {
+  grid-template-columns: repeat(var(--extras-columns), minmax(0, 1fr));
+  grid-auto-rows: var(--extras-row);
 }
 
 /* TV: три колони, ядрото в средата. Границата е `WIDE_QUERY` от dashboard-slots.ts (CSS не може да я внесе). */
@@ -48,7 +74,7 @@
   }
 
   .kiosk__slot[data-slot="core"] {
-    --core-size: min(100cqb, 45cqi);
+    --core-inline: 45cqi;
   }
 }
 

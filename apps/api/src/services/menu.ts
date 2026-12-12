@@ -1,8 +1,10 @@
 import {
+  type CookingExtra,
   type CookingMeal,
   type CreateMenuProposal,
   dateKeyInSofia,
   daysOfWeek,
+  extraServings,
   hasWeekStarted,
   isAiLine,
   isEmptyMeal,
@@ -26,6 +28,7 @@ import {
   type Servings,
   systemLine,
   type ThreadEvent,
+  totalServings,
   type UpdateMeal,
   type VoteValue,
 } from '@family/shared';
@@ -829,8 +832,8 @@ export function createMenuService({
 }
 
 /**
- * „Днес се готви“ for `date` (a day in Sofia): the recipe title and id, or else the note, of that day's dinner, with its cook.
- * `null` without a plan for the day or for an empty meal. Lunch is not planned in phase 1.
+ * „Днес се готви“ for `date` (a day in Sofia): the recipe title and id, or else the note, of that day's dinner, with its cook
+ * and its extras. `null` without a plan for the day or for an empty meal. Lunch is not planned in phase 1.
  */
 export async function readCooking(
   db: DbExecutor,
@@ -848,9 +851,21 @@ export async function readCooking(
             recipeId: dinner.recipeId,
             cookUserId: dinner.cookUserId,
             servings: dinner.servings,
+            extras: cookingExtras(dinner),
           }
         : null,
   };
+}
+
+/** The extras of a meal with the servings they are made for; nothing is made for a meal for nobody, also with chosen batches. */
+function cookingExtras(meal: Meal): CookingExtra[] {
+  const servings = totalServings(meal.servings);
+  return meal.extras.map((extra) => ({
+    recipeId: extra.recipeId,
+    title: extra.title,
+    servings: servings === 0 ? 0 : extraServings(extra, servings),
+    ready: extra.ready,
+  }));
 }
 
 /**

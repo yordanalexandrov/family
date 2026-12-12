@@ -14,6 +14,7 @@ import { useNow } from '../../lib/use-now';
 import { InboxBell } from '../inbox/InboxBell';
 import { BudgetPanel } from './BudgetPanel';
 import { Core } from './Core';
+import { DinnerExtras } from './DinnerExtras';
 import { splitDays } from './days';
 import { KioskLayout } from './KioskLayout';
 import { NextDaysPanel } from './NextDaysPanel';
@@ -86,7 +87,7 @@ function selectTodayEvent(eventId: string) {
 }
 
 /**
- * Телефонът: лента → ядро → днешните събития → бюджет → следващите дни. В браузъра
+ * Телефонът: лента → ядро → допълненията към вечерята → днешните събития → бюджет → следващите дни. В браузъра
  * колоните стоят една до друга (DashboardScreen.css), на телефона се сливат в една.
  */
 function PhoneLayout({ state, now }: { state: Loaded; now: Date }) {
@@ -115,6 +116,10 @@ function PhoneLayout({ state, now }: { state: Loaded; now: Date }) {
           onSelectEvent={selectTodayEvent}
           opensMenu
           recipeTarget="view"
+        />
+        <DinnerExtras
+          extras={data.cooking.dinner?.extras ?? []}
+          target="view"
         />
         <ThawCard thaw={data.thaw ?? []} today={data.today} />
         <TodayList

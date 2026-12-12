@@ -1,4 +1,4 @@
-import type { MenuProposeInput } from '@family/shared';
+import { dashboardResponseSchema, type MenuProposeInput } from '@family/shared';
 import proposeFixture from '@family/shared/fixtures/menu-propose.valid.json' with {
   type: 'json',
 };
@@ -925,5 +925,66 @@ describe('extras of a meal: added for the day', () => {
       { type: 'menu.changed', weekStart: WEEK },
       { type: 'shopping.changed', weekStart: WEEK },
     ]);
+  });
+});
+
+describe('extras of cooking.dinner in GET /api/dashboard', () => {
+  /** Monday 2 November 2026, 18:00 in Sofia: the first meal of the week is today's dinner. */
+  const MONDAY = new Date('2026-11-02T16:00:00Z');
+
+  async function dinnerToday() {
+    const today = buildTestApp({ now: () => MONDAY });
+    try {
+      const response = await today.inject({
+        method: 'GET',
+        url: '/api/dashboard',
+      });
+      expect(response.statusCode).toBe(200);
+      return dashboardResponseSchema.parse(response.json()).cooking.dinner;
+    } finally {
+      await today.close();
+    }
+  }
+
+  it('are the extras of today’s dinner with the servings they are made for: a side for the meal’s, a preparation in whole batches', async () => {
+    const { rice, chimichurri } = await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, {
+      recipeId: CHICKEN,
+      servings: { [DANI.id]: 4, [POLI.id]: 3 },
+    });
+
+    expect((await dinnerToday())?.extras).toEqual([
+      { recipeId: rice, title: 'Ориз', servings: 7, ready: false },
+      { recipeId: chimichurri, title: 'Чимичури', servings: 12, ready: false },
+    ]);
+  });
+
+  it('follow the chosen batches and say what is ready', async () => {
+    const { chimichurri } = await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, { recipeId: CHICKEN });
+    await decide(monday, chimichurri, { batches: 3, ready: true });
+
+    expect((await dinnerToday())?.extras?.[1]).toEqual({
+      recipeId: chimichurri,
+      title: 'Чимичури',
+      servings: 18,
+      ready: true,
+    });
+  });
+
+  it('are made for 0 servings when nobody eats, also with chosen batches', async () => {
+    const { chimichurri } = await chickenWithSides();
+    const monday = await emptyMonday();
+    await patchMeal(monday, {
+      recipeId: CHICKEN,
+      servings: { [DANI.id]: 0, [POLI.id]: 0 },
+    });
+    await decide(monday, chimichurri, { batches: 2 });
+
+    expect(
+      (await dinnerToday())?.extras?.map((extra) => extra.servings),
+    ).toEqual([0, 0]);
   });
 });
