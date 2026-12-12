@@ -97,6 +97,10 @@ export const handlers = [
   http.get('/api/menu/meals/:id/comments', () =>
     HttpResponse.json({ comments: [] }),
   ),
+  // Менюто, от което всяко устройство с Готвене държи рецептите под ръка; без `servePlans` седмицата няма план.
+  http.get('/api/menu/plans', () =>
+    apiError(404, 'not_found', 'Няма меню за тази седмица', 'no_plan'),
+  ),
   // Ястие, за което никой не е търсил „✨ Предложи друго“.
   http.get('/api/menu/meals/:id/replacements', () =>
     apiError(

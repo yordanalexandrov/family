@@ -5,6 +5,7 @@
 
 ## Interface
 - `client.ts:apiFetch` — типизирана заявка към `/api<path>`; отговорът минава през подадената `Schema<T>`
+- `client.ts:apiFetchImage` — снимка от api-то като `Response`, за кеша на устройството
 - `client.ts:ApiError` — грешка със `status`, `code`, `body` и `isSessionExpired()`, `isUnknownActingUser()`, `isServerError()`
 - `client.ts:refusalOf` — типизиран отказ (под-код от `refusalSchemas`) или `null`
 - `client.ts:isConnectionError` — `true` при липса на отговор или 5xx
@@ -30,7 +31,7 @@
 - `queries.ts:useDashboard`, `queries.ts:useCalendarEvents` — `refetchInterval` 60 000 ms, `staleTime` 30 000 ms
 
 ## Side Effects
-- `client.ts:apiFetch` — глобален `fetch` (единственото разрешено място според `biome.json`)
+- `client.ts:apiFetch`, `client.ts:apiFetchImage` — глобален `fetch` (единственото разрешено място според `biome.json`)
 - `queries.ts:fetchMe` — GET `/api/me`
 - `queries.ts:fetchUsers` — GET `/api/users`; localStorage ключ `family.users` през `offlineCache`
 - `queries.ts:useDashboard` — GET `/api/dashboard` на всеки 60 s

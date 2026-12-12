@@ -41,6 +41,8 @@ interface CookingStepsProps {
   onClose: () => void;
   /** „Готово“ на последната стъпка: Готвене е свършило. */
   onDone: () => void;
+  /** Надписът за офлайн: под заглавната част, над подготовката. */
+  notice?: ReactNode;
   /** Редът с подготовката (`CookingPreparation`): най-отгоре, над стъпката, на всяка стъпка. */
   preparation?: ReactNode;
   /** „Питай“ (`AskButton`): в инструментите горе, преди A−/A+. */
@@ -66,6 +68,7 @@ export function CookingSteps({
   onStepChange,
   onClose,
   onDone,
+  notice,
   preparation,
   ask,
   readStep,
@@ -185,6 +188,7 @@ export function CookingSteps({
           </button>
         </div>
       </header>
+      {notice}
       {preparation}
       {/* Банерите, лентата и текстът: средата на картата, която превърта сама, ако не се събират, вместо да расте. */}
       <div className="cooking-steps__main">

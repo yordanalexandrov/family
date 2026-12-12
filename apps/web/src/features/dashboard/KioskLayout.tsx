@@ -1,6 +1,7 @@
-import { dateKeyInSofia, formatDataAge } from '@family/shared';
+import { dateKeyInSofia } from '@family/shared';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties, ReactNode } from 'react';
+import { OfflineNote } from '../../components/OfflineNote';
 import { TopBar } from '../../components/TopBar';
 import { BudgetPanel } from './BudgetPanel';
 import { Core } from './Core';
@@ -79,9 +80,7 @@ export function KioskLayout({ state, now, interactive }: KioskLayoutProps) {
     <main className="kiosk">
       <TopBar now={now} sync={data.sync} />
       {state.status === 'offline' && (
-        <p className="dashboard__offline" role="status">
-          Няма връзка със сървъра · данни {formatDataAge(state.fetchedAt, now)}
-        </p>
+        <OfflineNote fetchedAt={state.fetchedAt} now={now} />
       )}
       <div
         className="kiosk__grid"

@@ -120,6 +120,22 @@ export async function apiFetch<T>(
   }
 }
 
+/** Снимка от api-то като готов отговор, за кеша на устройството; отказ и изтекла сесия са `ApiError`, както при `apiFetch`. */
+export async function apiFetchImage(
+  path: string,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const url = new URL(path, window.location.href);
+  const response = await fetch(url, { redirect: 'manual', signal });
+  if (isRedirect(response)) {
+    throw new ApiError(response.status, 'session_expired', 'Сесията изтече');
+  }
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return response;
+}
+
 /** Браузърът дава `opaqueredirect` (status 0); Node и тестовете — самия 3xx. */
 function isRedirect(response: Response): boolean {
   return (

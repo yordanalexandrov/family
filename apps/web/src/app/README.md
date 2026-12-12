@@ -4,7 +4,7 @@
 Обвивката на PWA-то: коренът `App` (QueryClient, SSE, таймери, router), TanStack Router с root layout, който решава кой екран се вижда според режима на устройството и действащия потребител, и `QueryClient` с общата обработка на грешки. Тук са и настройките на устройството в localStorage (режим, действащ потребител, тема, ниво на ефектите) през общия `storedSetting`, платформените куки (wake lock, екранна клавиатура, инсталиране, обновяване на service worker-а), чистите решения за Web Push, които ползва `sw.ts`, и общата навигация.
 
 ## Interface
-- `App.tsx:App` — корен: `QueryClientProvider`, `ServerEvents` (`useServerEvents` + `usePushFollowsActingUser`), `TimersProvider` над `RouterProvider`
+- `App.tsx:App` — корен: `QueryClientProvider`, `ServerEvents` (`useServerEvents`, `useAppBadge`, `usePushFollowsActingUser`, `useRecipesAtHand`), `TimersProvider` над `RouterProvider`
 - `router.tsx:createAppRouter`, `router.tsx:AppRouter` — router-ът и типът му; пътища `/`, `/calendar`, `/settings`, `/who`, `/device`, `/recipes`, `/recipes/new`, `/recipes/$id`, `/recipes/$id/edit`, `/recipes/$id/cook`, `/menu`, `/shopping`, `/pantry`, `/recipes/suggest`, `/recipes/suggest/$requestId`, `/recipes/suggest/$requestId/$suggestionId`, `/recipes/import`, `/recipes/import/$requestId` и само в dev `/dev/glass`
 - `query-client.ts:createQueryClient` — `QueryClient` с `QueryCache.onError` и подаваем `retry`
 - `stored-setting.ts:storedSetting` — фабрика `{read, write, notify, subscribe}` за настройка в localStorage, за `useSyncExternalStore`

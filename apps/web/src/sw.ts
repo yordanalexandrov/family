@@ -21,6 +21,7 @@ import {
   isShareTarget,
   receiveShare,
 } from './features/recipe-import/shared-photo';
+import { stepPhotoResponse } from './features/recipes-at-hand/photos';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -43,7 +44,14 @@ registerRoute(
   }),
 );
 
-// /api/* само от мрежата, без кеш. Потокът `/api/events` (SSE) не минава през service worker-а изобщо: браузърът
+// Снимките на рецептите под ръка (GLOSSARY) са на устройството; другите снимки на стъпки идват от мрежата.
+registerRoute(
+  ({ url, sameOrigin }) =>
+    sameOrigin && url.pathname.startsWith('/api/step-photos/'),
+  ({ request }) => stepPhotoResponse(request, (photo) => self.fetch(photo)),
+);
+
+// Останалото /api/* само от мрежата, без кеш. Потокът `/api/events` (SSE) не минава през service worker-а изобщо: браузърът
 // го отваря директно, без посредник, който да го буферира или прекъсне.
 registerRoute(
   ({ url, sameOrigin }) =>
