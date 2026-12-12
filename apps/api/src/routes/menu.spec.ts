@@ -1980,6 +1980,7 @@ describe('cooking.dinner in GET /api/dashboard', () => {
         recipeId: recipeId(2),
         cookUserId: POLI.id,
         servings: { [DANI.id]: 1, [POLI.id]: 1 },
+        extras: [],
       },
     });
   });
@@ -2009,6 +2010,7 @@ describe('cooking.dinner in GET /api/dashboard', () => {
         recipeId: null,
         cookUserId: null,
         servings: { [DANI.id]: 1, [POLI.id]: 1 },
+        extras: [],
       },
     });
   });

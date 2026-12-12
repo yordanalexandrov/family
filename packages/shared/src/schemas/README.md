@@ -38,7 +38,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `calendar.ts:calendarColorTokenSchema`, `calendarSourceSchema`, `calendarEventSchema`, `dayEventsSchema`, `calendarEventsResponseSchema`, `calendarEventsQuerySchema`, `CALENDAR_MAX_DAYS` — календарът.
 - `budget.ts:budgetSnapshotSchema` — Бюджетна снимка.
 - `sync.ts:syncSourceSchema`, `freshnessSchema`, `lastRunStatusSchema`, `syncStatusSchema`, `syncRunResultSchema` — свежест на синхронизацията с външни източници.
-- `dashboard.ts:cookingMealSchema`, `cookingSchema`, `dashboardThawSchema`, `dashboardResponseSchema` — отговорът на `GET /api/dashboard`.
+- `dashboard.ts:cookingMealSchema`, `cookingExtraSchema`, `cookingSchema`, `dashboardThawSchema`, `dashboardResponseSchema` — отговорът на `GET /api/dashboard`.
 
 ## Invariants
 

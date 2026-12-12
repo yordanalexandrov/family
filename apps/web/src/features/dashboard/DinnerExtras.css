@@ -1,0 +1,89 @@
+/* „Към вечерята“: плочки под ядрото. Телефон: колкото колони се поберат; kiosk/TV: KioskLayout.css. */
+.extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.extras__title {
+  margin: 0;
+  color: var(--color-accent);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.extras__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extras__item {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.extras__extra {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  min-block-size: var(--touch-target);
+  padding: 0.1em 0.7em;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-plate);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+
+.extras__extra--link {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.extras__extra--link:active {
+  opacity: 0.7;
+}
+
+.extras__extra--link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Не се свива: в ред с твърда височина (kiosk, TV) иначе долната част на буквите се реже. */
+.extras__name {
+  display: -webkit-box;
+  flex: none;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.extras__ready {
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+/* Готовото отстъпва: името е приглушено и на един ред, а „✓ готово“ е вторият, за да се четат и двете в тясна плочка. */
+.extras__extra:has(.extras__ready) .extras__name {
+  color: var(--color-text-muted);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}

@@ -9,6 +9,7 @@ import { useUsers } from '../../api/queries';
 import { useWritingUserId } from '../../app/acting-user';
 import { Avatar } from '../../components/Avatar';
 import { formatServings } from '../../lib/format';
+import { RecipeLink, type RecipeTarget } from './RecipeLink';
 import { useClaimCook } from './today-actions';
 
 interface TodayCookingProps {
@@ -21,8 +22,6 @@ interface TodayCookingProps {
    */
   recipeTarget?: RecipeTarget;
 }
-
-export type RecipeTarget = 'view' | 'cooking';
 
 /**
  * Редът „Днес се готви“ в ядрото: днешната вечеря от менюто (заглавието на
@@ -130,7 +129,6 @@ function CookLine({
 interface RowRecipe {
   id: string;
   target: RecipeTarget;
-  /** Порциите на ястието; без тях (по-стар сървър) или при 0 Готвене е с порциите на рецептата. */
   servings: number | undefined;
 }
 
@@ -146,27 +144,16 @@ function Row({
   if (!opensMenu) {
     return <div className="core__cooking-main">{children}</div>;
   }
-  if (recipe?.target === 'cooking') {
-    return (
-      <Link
-        to="/recipes/$id/cook"
-        params={{ id: recipe.id }}
-        search={recipe.servings ? { servings: recipe.servings } : {}}
-        className="core__cooking-main core__cooking--link"
-      >
-        {children}
-      </Link>
-    );
-  }
   if (recipe) {
     return (
-      <Link
-        to="/recipes/$id"
-        params={{ id: recipe.id }}
+      <RecipeLink
+        recipeId={recipe.id}
+        target={recipe.target}
+        servings={recipe.servings}
         className="core__cooking-main core__cooking--link"
       >
         {children}
-      </Link>
+      </RecipeLink>
     );
   }
   // Екранът „Меню“ без параметри показва тази седмица.

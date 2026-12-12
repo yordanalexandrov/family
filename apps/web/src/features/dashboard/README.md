@@ -11,7 +11,7 @@
 - `day-ring.ts:dayRingSegments`, `dayRingMarkers`, `ringAngle` — геометрия на пръстена
 - `core-fit.ts:useCoreFit`, `coreFitScale`, `measureCoreFit`, `FitRect`, `CORE_FIT_RADIUS` — смаляване на съдържанието, за да се побере в ядрото
 - `BudgetPanel.tsx:BudgetPanel`, `NextDaysPanel.tsx:NextDaysPanel`, `TodayList.tsx:TodayList`, `TodayList.tsx:todayItemId` — карти бюджет, следващи дни, „Днес“
-- `TodayCooking.tsx:TodayCooking`, `TodayCooking.tsx:RecipeTarget`, `ThawCard.tsx:ThawCard`, `SyncButton.tsx:SyncButton` — „Днес се готви“, „Извади месото“, ръчна синхронизация
+- `TodayCooking.tsx:TodayCooking`, `DinnerExtras.tsx:DinnerExtras`, `RecipeLink.tsx:RecipeLink`, `RecipeLink.tsx:RecipeTarget`, `ThawCard.tsx:ThawCard`, `SyncButton.tsx:SyncButton` — „Днес се готви“, допълненията „Към вечерята“, връзката им към рецептата, „Извади месото“, ръчна синхронизация
 - `today-actions.ts:useClaimCook`, `today-actions.ts:useMarkThawed` — „Аз“ (готвач) и „Извадих“
 - `days.ts:splitDays`, `dashboard-slots.ts:gridTemplateRows`, `dashboard-slots.ts:neighbourSlot`, `dashboard-slots.ts:WIDE_QUERY`, `SlotName`, `KioskGrid`, `Direction`, `use-remote-focus.ts:useRemoteFocus` — разделяне на дните, решетка и фокус със стрелки
 
@@ -27,6 +27,8 @@
 - `KioskLayout.tsx:OPENS_CALENDAR` — в kiosk слотът `right-1` и ядрото (`Core.tsx:opensCalendar`) водят към `/calendar`
 - `Core.tsx:Core` — при `unconfigured` не показва кешираните събития; празно заглавие е „Заето“
 - `TodayCooking.tsx:Row` — „Днес се готви“ води към изгледа на рецептата (`recipeTarget="view"`, телефон) или към Готвене с `?servings=` (`"cooking"`, kiosk), без рецепта — към `/menu`; порциите се показват само ако се различават от „по 1 за всеки“
+- `DinnerExtras.tsx:DinnerExtras` — под ядрото, не в кръга: до 10 плочки за докосване; водят като вечерята (`RecipeLink`), на TV (`target={null}`) само показват; без допълнения и в отговор без `extras` ги няма
+- `KioskLayout.tsx:extrasGrid` — до 4 допълнения на ред; ядрото намалява с височината на редовете (`--extras-size` в `KioskLayout.css`), защото екранът не се скролва
 - `TodayCooking.tsx:CookLine` — „Аз“ само с действащ потребител, без готвач и с `mealId`
 - `today-actions.ts:useMealAction` — при успех кешът на дашборда се поправя веднага, а при `onSettled` (и при отказ `cook_taken`) се инвалидират дашбордът и менюто
 - `SyncButton.tsx:useSourceSync` — не прави нищо офлайн или докато тече; съобщението изчезва след 5000 ms (`MESSAGE_MS`)
