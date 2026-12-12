@@ -11,7 +11,7 @@
 - `BackLink.tsx:BackLink` — бутон „Назад“ към `/` (kiosk)
 - `Card.tsx:Card` — стъклена карта със слотове `title`, `aside`, `action`, `stale`; `interactive` дава фокус-рамка и натискане, `as="a"` с `href` я прави връзка
 - `ErrorBox.tsx:ErrorBox` — грешка с „Опитай пак“ или „Презареди“ при изтекла сесия
-- `Field.tsx:Field` — етикет, поле и грешка с `aria-invalid`/`aria-describedby`
+- `Field.tsx:Field` — етикет, поле, подсказка (`hint`, не е грешка) и грешка с `aria-invalid`/`aria-describedby`
 - `NeedsConnection.tsx:useNeedsConnection` — `disabled`, `describedBy` и `hint` „Иска връзка“ за действия без мрежа
 - `SessionExpired.tsx:SessionExpired` — цял екран „Презареди“ за kiosk/TV
 - `Sheet.tsx:Sheet` — модален лист (телефон) или прозорец (широк екран); `closeLabel` сменя „Готово“, `hideClose` маха бутона, `focusRef` избира фокуса

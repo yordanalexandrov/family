@@ -77,6 +77,10 @@ export const recipe = pgTable(
     /** GLOSSARY: Вид на рецептата. Only a `dish` has slot tags and is picked for a meal. */
     kind: text('kind').$type<RecipeKind>().notNull().default('dish'),
     servings: integer('servings').notNull(),
+    /** GLOSSARY: Добив. In words, only shown; `null` without one. */
+    yieldText: text('yield_text'),
+    /** GLOSSARY: Съвети. `null` without them. */
+    tips: text('tips'),
     steps: jsonb('steps').$type<RecipeStep[]>().notNull(),
     sourceUrl: text('source_url'),
     /**

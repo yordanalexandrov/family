@@ -58,6 +58,8 @@ describe('recipeSchema', () => {
       kind: 'sauce',
       archivedAt: null,
       rating: 4,
+      yieldText: 'около 300 мл',
+      tips: null,
       sourceText: null,
       sourcePhotos: [],
       createdAt: '2026-10-25T10:00:00.000Z',
@@ -163,6 +165,14 @@ describe('recipeInputSchema', () => {
         sourcePhotos: ['77777777-7777-4777-8777-777777777777'],
       }).success,
     ).toBe(false);
+  });
+
+  it('tells a removed yield or tips (GLOSSARY: Добив, Съвети) from ones left out', () => {
+    expect(
+      recipeInputSchema.parse({ ...potatoes, yieldText: ' ', tips: null }),
+    ).toMatchObject({ yieldText: null, tips: null });
+    expect(recipeInputSchema.parse(potatoes)).not.toHaveProperty('yieldText');
+    expect(recipeInputSchema.parse(potatoes)).not.toHaveProperty('tips');
   });
 
   it('accepts a full recipe; lines without a component are main lines', () => {

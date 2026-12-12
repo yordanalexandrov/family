@@ -387,6 +387,40 @@ describe('RecipeView', () => {
     await expect.poll(() => calls).toEqual([{ id: marinade.id, rating: 4 }]);
   });
 
+  it('показва добива до порциите, а съветите в отделна секция', async () => {
+    setUpDevice('phone', dani.id);
+    serveRecipe({
+      ...chickenWithRice,
+      yieldText: 'около 300 мл',
+      tips: 'До 4 дни в хладилник.\nСтава и за риба.',
+    });
+
+    renderApp(`/recipes/${chickenWithRice.id}`);
+
+    const servings = await screen.findByText('4 порции');
+    expect(servings.nextElementSibling).toHaveTextContent(
+      'Добив: около 300 мл',
+    );
+    expect(
+      within(screen.getByRole('region', { name: 'Съвети' })).getByText(
+        /До 4 дни в хладилник\.\s+Става и за риба\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('без добив и съвети няма място за тях', async () => {
+    setUpDevice('phone', dani.id);
+    serveRecipe();
+
+    renderApp(`/recipes/${chickenWithRice.id}`);
+
+    await screen.findByRole('heading', { name: 'Пиле с ориз' });
+    expect(screen.queryByText(/Добив/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Съвети' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('ястието е без значка за вида', async () => {
     setUpDevice('phone', dani.id);
     serveRecipe();

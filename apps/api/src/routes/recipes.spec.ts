@@ -127,6 +127,8 @@ describe('POST /api/recipes', () => {
             ingredient: salt,
           },
         ],
+        yieldText: null,
+        tips: null,
         sourceText: null,
         sourcePhotos: [],
         archivedAt: null,
@@ -520,6 +522,87 @@ describe('kind (GLOSSARY: Вид на рецептата)', () => {
       kind: 'side',
       tags: ['quick', 'batch'],
     });
+  });
+});
+
+describe('yield and tips (GLOSSARY: Добив, Съвети)', () => {
+  const YIELD = 'около 300 мл';
+  const TIPS = 'До 4 дни в хладилник.\nСтава и за риба.';
+  const written = { yieldText: YIELD, tips: TIPS };
+
+  function replace(id: string, change: Partial<RecipeInputBody>) {
+    return app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${id}`,
+      headers,
+      payload: recipeInput(change),
+    });
+  }
+
+  it('a recipe of any kind keeps them, trimmed, and the list does not carry them', async () => {
+    const sauce = await createdRecipe(
+      recipeInput({ kind: 'sauce', yieldText: ` ${YIELD} `, tips: TIPS }),
+    );
+    const dish = await createdRecipe(recipeInput(written));
+
+    expect((await getRecipe(sauce.id)).json().recipe).toMatchObject(written);
+    expect((await getRecipe(dish.id)).json().recipe).toMatchObject(written);
+    const list = await app.inject({ url: '/api/recipes', headers });
+    expect(list.json().recipes).toHaveLength(2);
+    for (const row of list.json().recipes) {
+      expect(row).not.toHaveProperty('yieldText');
+      expect(row).not.toHaveProperty('tips');
+    }
+  });
+
+  it('a PUT without them keeps the stored ones', async () => {
+    const { id } = await createdRecipe(recipeInput(written));
+
+    const response = await replace(id, { title: 'Картофи', servings: 8 });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().recipe).toMatchObject({
+      title: 'Картофи',
+      servings: 8,
+      ...written,
+    });
+  });
+
+  it.each([
+    ['null', null],
+    ['an empty text', ''],
+    ['a blank text', '  \n '],
+  ])('%s removes each on its own', async (_, empty) => {
+    const { id } = await createdRecipe(recipeInput(written));
+
+    const withoutYield = await replace(id, { yieldText: empty });
+    expect(withoutYield.json().recipe).toMatchObject({
+      yieldText: null,
+      tips: TIPS,
+    });
+
+    const withoutTips = await replace(id, { tips: empty });
+    expect(withoutTips.json().recipe).toMatchObject({
+      yieldText: null,
+      tips: null,
+    });
+  });
+
+  it.each([
+    ['yieldText', 60],
+    ['tips', 500],
+  ])('%s is at most %i characters', async (field, max) => {
+    const text = 'а'.repeat(max);
+    const longest = await createRecipe({ ...recipeInput(), [field]: text });
+    expect(longest.statusCode).toBe(201);
+    expect(longest.json().recipe[field]).toBe(text);
+
+    const longer = await createRecipe({
+      ...recipeInput(),
+      [field]: `${text}а`,
+    });
+    expect(longer.statusCode).toBe(400);
+    expect(longer.json().error).toBe('validation_error');
   });
 });
 

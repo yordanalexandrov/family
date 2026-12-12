@@ -59,6 +59,8 @@ function toRecipe(
     title: row.title,
     kind: row.kind,
     servings: row.servings,
+    yieldText: row.yieldText,
+    tips: row.tips,
     steps: row.steps,
     sourceUrl: row.sourceUrl ?? undefined,
     prepMinutes: row.prepMinutes ?? undefined,
@@ -83,12 +85,15 @@ export type RecipeOfKind = RecipeInput & { kind: RecipeKind };
 
 /**
  * The recipe columns that come from `RecipeInput`; the ingredient lines live in `recipe_ingredient`. The source (GLOSSARY:
- * Източник на рецепта) only when the input removes it: left out, the columns keep what they have.
+ * Източник на рецепта) only when the input removes it: left out, the columns keep what they have. So do the yield and
+ * the tips (GLOSSARY: Добив, Съвети), which the input may also set.
  */
 function recipeValues(input: RecipeOfKind) {
   return {
     ...(input.sourceText === undefined ? {} : { sourceText: null }),
     ...(input.sourcePhotos === undefined ? {} : { sourcePhotos: [] }),
+    ...(input.yieldText === undefined ? {} : { yieldText: input.yieldText }),
+    ...(input.tips === undefined ? {} : { tips: input.tips }),
     title: input.title,
     kind: input.kind,
     servings: input.servings,

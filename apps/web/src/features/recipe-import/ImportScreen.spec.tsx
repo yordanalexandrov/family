@@ -217,6 +217,8 @@ describe('ImportScreen', () => {
         title: 'Пилешко филе със сумак',
         kind: 'dish',
         servings: 4,
+        yieldText: null,
+        tips: null,
         prepMinutes: 40,
         tags: ['dinner'],
         steps: [

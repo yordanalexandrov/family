@@ -74,13 +74,16 @@ const pending: RecipeRevisionRequest = {
 function serveRevise(
   finished: Partial<RecipeRevisionRequest>,
   pendingPolls = 0,
+  stored: Recipe = recipe,
 ) {
   const saved: ReplaceRecipeInput[] = [];
   const posts: { instruction: string }[] = [];
   const rejected: string[] = [];
   let polls = 0;
   server.use(
-    http.get(`/api/recipes/${recipe.id}`, () => HttpResponse.json({ recipe })),
+    http.get(`/api/recipes/${recipe.id}`, () =>
+      HttpResponse.json({ recipe: stored }),
+    ),
     http.post(`/api/recipes/${recipe.id}/revisions`, async ({ request }) => {
       const body = (await request.json()) as { instruction: string };
       posts.push(body);
@@ -120,7 +123,7 @@ function serveRevise(
       const { revisionId: _, ...input } = body as RecipeInput & {
         revisionId?: string;
       };
-      return HttpResponse.json({ recipe: { ...recipe, ...input } });
+      return HttpResponse.json({ recipe: { ...stored, ...input } });
     }),
   );
   return { saved, posts, rejected };
@@ -283,6 +286,72 @@ describe('„Поправи с AI“ в редакцията', () => {
     await user.click(screen.getByRole('button', { name: 'Запази' }));
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]?.revisionId).toBeUndefined();
+  });
+
+  describe('добив и съвети', () => {
+    const REMINDER = 'Добивът е за старото количество (4 порции).';
+    const withYield = {
+      ...recipe,
+      yieldText: 'около 300 мл',
+      tips: 'За риба.',
+    };
+    /** Поправка без нов продукт: формата се записва веднага. */
+    const revised = (servings: number) => ({
+      status: 'done' as const,
+      revision: {
+        ...revision,
+        servings,
+        ingredients: revision.ingredients.slice(0, 3),
+      },
+    });
+    const yieldField = () => screen.getByRole('textbox', { name: 'Добив' });
+
+    it('поправка, сменила порциите, ги пази и подсеща, че добивът е за старото количество, без да спира записа', async () => {
+      const user = userEvent.setup();
+      const { saved } = serveRevise(revised(8), 0, withYield);
+      await send(user);
+      await user.click(await screen.findByRole('button', { name: 'Приеми' }));
+
+      expect(screen.getByLabelText('Порции')).toHaveValue('8');
+      expect(yieldField()).toHaveValue('около 300 мл');
+      expect(yieldField()).toHaveAccessibleDescription(REMINDER);
+      expect(yieldField()).not.toBeInvalid();
+
+      await user.click(screen.getByRole('button', { name: 'Запази' }));
+      await vi.waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({
+        servings: 8,
+        yieldText: 'около 300 мл',
+        tips: 'За риба.',
+      });
+    });
+
+    it('подсещането изчезва, щом добивът се редактира', async () => {
+      const user = userEvent.setup();
+      serveRevise(revised(8), 0, withYield);
+      await send(user);
+      await user.click(await screen.findByRole('button', { name: 'Приеми' }));
+      expect(screen.getByText(REMINDER)).toBeInTheDocument();
+
+      await user.type(yieldField(), '!');
+
+      expect(screen.queryByText(REMINDER)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['същите порции', 4, withYield],
+      ['рецепта без добив', 8, recipe],
+    ])('няма подсещане при %s', async (_, servings, stored) => {
+      const user = userEvent.setup();
+      serveRevise(revised(servings), 0, stored);
+      await send(user);
+      await user.click(await screen.findByRole('button', { name: 'Приеми' }));
+
+      expect(screen.getByLabelText('Порции')).toHaveValue(String(servings));
+      expect(
+        screen.queryByText(/Добивът е за старото/),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('брои снимките, които отпадат', async () => {

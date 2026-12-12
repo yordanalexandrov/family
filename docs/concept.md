@@ -134,7 +134,7 @@ MVP-то е с минимален AI: OpenClaw предлага меню и ре
 | `calendar_event` | external_id, title, start, end, all_day, calendar_name | кеш от Google Calendar, презаписва се при синхронизация |
 | `budget_snapshot` | month, limit, spent, remaining, synced_at | кеш от Wallet; по категории по-късно |
 | `ingredient` | id, name, unit, category, aisle | нормализирани продукти (напр. „пилешко филе“, г) |
-| `recipe` | id, title, kind, source_url, servings, steps, tags, appliance | kind: `dish` (по подразбиране), `side`, `sauce`, `marinade`, `spice_mix`, `other`; tags: закуска/обяд/вечеря (само при `dish`), бързо, batch. Само `dish` се избира за меню |
+| `recipe` | id, title, kind, source_url, servings, yield_text, tips, steps, tags, appliance | kind: `dish` (по подразбиране), `side`, `sauce`, `marinade`, `spice_mix`, `other`; tags: закуска/обяд/вечеря (само при `dish`), бързо, batch. Само `dish` се избира за меню. yield_text (добив, с думи) и tips (съвети) са по избор и само се показват |
 | `recipe_ingredient` | recipe_id, ingredient_id, quantity, unit | |
 | `appliance` | id, name, enabled | специалните уреди вкъщи (air fryer, sous vide…); включените са меко предпочитание за `recipe.suggest`, рецептата пази името като текст |
 | `meal_plan` | id, week_start, status | status: draft / final |
