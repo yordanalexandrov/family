@@ -117,6 +117,20 @@ export function formatServings(count: number): string {
   return count === 1 ? '1 порция' : `${count} порции`;
 }
 
+/**
+ * Допълненията към ястие (GLOSSARY) накратко, в реда им: „ориз, чимичури“. Заглавието започва с малка буква, освен ако
+ * е съкращение („BBQ сос“).
+ */
+export function formatExtras(extras: readonly { title: string }[]): string {
+  return extras
+    .map(({ title }) =>
+      /^\p{Lu}\p{Lu}/u.test(title)
+        ? title
+        : title.charAt(0).toLocaleLowerCase('bg') + title.slice(1),
+    )
+    .join(', ');
+}
+
 const numberFormat = new Intl.NumberFormat('bg-BG', {
   maximumFractionDigits: 3,
 });

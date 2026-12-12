@@ -1,5 +1,6 @@
 import {
   contractRequestStatusSchema,
+  EXTRA_BATCHES_MAX,
   type MealCommentKind,
   type MealReplaceCandidate,
   type MenuProposalTrigger,
@@ -15,6 +16,7 @@ import {
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   date,
   index,
@@ -22,6 +24,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -82,6 +85,42 @@ export const meal = pgTable(
 );
 
 /**
+ * GLOSSARY: Допълнение към ястие (ADR-0019). A recipe attached to a meal with a recipe, in `position` order: copied from
+ * the linked recipes when the recipe came to the meal, then the meal's own. It goes with the meal; a recipe in a plan is
+ * archived, never deleted (`restrict`).
+ */
+export const mealExtra = pgTable(
+  'meal_extra',
+  {
+    mealId: uuid('meal_id')
+      .notNull()
+      .references(() => meal.id, { onDelete: 'cascade' }),
+    recipeId: uuid('recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'restrict' }),
+    position: integer('position').notNull(),
+    /** GLOSSARY: Доза. The number a person chose; `null` = computed from the meal's servings. Read only for a preparation. */
+    batches: smallint('batches'),
+    /** „Вече е направено“. */
+    ready: boolean('ready').notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mealId, t.recipeId] }),
+    uniqueIndex('meal_extra_position_key').on(t.mealId, t.position),
+    check(
+      'meal_extra_batches_check',
+      sql`${t.batches} between 1 and ${sql.raw(String(EXTRA_BATCHES_MAX))}`,
+    ),
+  ],
+);
+
+/** An extra as {@link mealChange} keeps it for „Върни“, in order. */
+export type KeptMealExtra = Pick<
+  typeof mealExtra.$inferSelect,
+  'recipeId' | 'batches' | 'ready'
+>;
+
+/**
  * GLOSSARY: Глас. At most one per meal and user, for the meal's current recipe and note; it goes with the meal (and so
  * with the plan).
  */
@@ -136,11 +175,11 @@ export const mealComment = pgTable(
 
 /**
  * The last change of a meal's recipe by a person (GLOSSARY: Глас), „Махни ястието от деня“ included, kept for its
- * „Върни“: the recipe before (`recipe_id`, `null` for a day that was empty), its `why` and the votes the change took,
- * the recipe it put (`to_recipe_id`, `null` for a removal), the system line it wrote (`comment_id`) and who made it
- * (`changedBy`, column `removed_by`). One per meal, the last one; only who made it may bring it back, and only while
- * the meal still has `to_recipe_id`. A rework drops it. The table and its `removed_*` columns keep their first names,
- * from when only a removal was kept.
+ * „Върни“: the recipe before (`recipe_id`, `null` for a day that was empty), its `why`, the votes and the extras the
+ * change took, the recipe it put (`to_recipe_id`, `null` for a removal), the system line it wrote (`comment_id`) and
+ * who made it (`changedBy`, column `removed_by`). One per meal, the last one; only who made it may bring it back, and
+ * only while the meal still has `to_recipe_id`. A rework drops it. The table and its `removed_*` columns keep their
+ * first names, from when only a removal was kept.
  */
 export const mealChange = pgTable('meal_removal', {
   mealId: uuid('meal_id')
@@ -154,6 +193,11 @@ export const mealChange = pgTable('meal_removal', {
   }),
   why: text('why'),
   votes: jsonb('votes').$type<Vote[]>().notNull(),
+  /** The extras before (GLOSSARY: Допълнение към ястие), in order; `[]` for a change from before they were kept. */
+  extras: jsonb('extras')
+    .$type<KeptMealExtra[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   toRecipeId: uuid('to_recipe_id').references(() => recipe.id, {
     onDelete: 'cascade',
   }),

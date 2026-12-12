@@ -29,6 +29,10 @@ import {
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
 import {
+  copyLinkedRecipes,
+  replaceMealExtras,
+} from '../db/repositories/meal-extras.js';
+import {
   claimMealCook,
   deleteComment,
   deleteMealChange,
@@ -149,7 +153,7 @@ export interface MenuService {
   /**
    * „Върни“ after the last change of the meal's recipe by `actingUserId` (GLOSSARY: Глас), „Махни ястието от деня“ and
    * a recipe picked for an empty day included: the meal gets back the recipe (or none: the day is empty again), its
-   * `why` and the votes the change took, as the api kept them, and the line that recorded the change leaves the
+   * `why`, the votes and the extras the change took, as the api kept them, and the line that recorded the change leaves the
    * thread, without a new one, so the meal is as it was. The note, the cook and the servings stay; the shopping list
    * and „Извадих“ do not come back. 409 when no change is kept (a rework drops it), when the last change is someone
    * else's (so another person changing the meal since refuses it too), when the meal has another recipe than the
@@ -502,6 +506,7 @@ export function createMenuService({
           { recipeId: change.recipeId, why: change.why },
           now(),
         );
+        await replaceMealExtras(tx, id, change.extras);
         if (change.commentId) {
           await deleteComment(tx, change.commentId);
         }
@@ -880,10 +885,10 @@ export async function recordContentChange(
 
 /**
  * A new recipe (or none) for a meal and what follows it, in the transaction of the change: its `why` (of a picked
- * candidate or of the AI, `null` when picked by hand), „Извадих“ no longer holds (other products to take out), a line in
- * its thread, and the meal leaves the shopping list, which was for the old recipe (it is added again by hand, also
- * after „Върни“, ADR-0011). The note, the cook and the servings stay unless `values` carries them. Who changed it
- * decides the rest:
+ * candidate or of the AI, `null` when picked by hand), „Извадих“ no longer holds (other products to take out), a line
+ * in its thread, the extras are those of the new recipe (ADR-0019), and the meal leaves the shopping list, which was
+ * for the old recipe (it is added again by hand, also after „Върни“, ADR-0011). The note, the cook and the servings
+ * stay unless `values` carries them. Who changed it decides the rest:
  * - a person (`recordContentChange`): the others' votes go and they vote up, the line is theirs (`replaced`), and the
  *   change („Махни ястието от деня“ and a recipe for an empty day included) is kept for its „Върни“ with what it took
  *   and the line, over any earlier one;
@@ -908,6 +913,7 @@ export async function changeRecipe(
     { ...values, thawedAt: null, thawedByUserId: null },
     at,
   );
+  await copyLinkedRecipes(tx, [{ id: before.id, recipeId: values.recipeId }]);
   if (actor.by === 'person') {
     const line = await recordContentChange(tx, before, actor.actingUserId, at);
     await keepChange(tx, before, values.recipeId, actor.actingUserId, line, at);
@@ -948,6 +954,11 @@ async function keepChange(
     recipeId: before.recipeId,
     why: before.why,
     votes: before.votes.map(({ userId, value }) => ({ userId, value })),
+    extras: before.extras.map(({ recipeId, batches, ready }) => ({
+      recipeId,
+      batches: batches?.chosen ? batches.count : null,
+      ready,
+    })),
     toRecipeId: recipeId,
     commentId: line.id,
     changedAt: at,

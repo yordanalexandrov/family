@@ -10,6 +10,7 @@ The week's dinners: start an empty plan (or ask the AI to propose one), then pic
 - `menu-thread` in the sheet's „Разговор“ sub-view, textbox „Коментар“ + „Изпрати“ adds a line to list „Разговор“; the sheet's row and the week's row show the last line and „N в разговора“.
 - `menu-note` „Бележка вместо ястие“ (in „Смени ястието“, or in „Какво ще ядем?“ on an empty day) unfolds textbox „Бележка“ (e.g. „ядем навън“) with „Запази“.
 - `menu-filter` tablist „Филтър“ (Всички, Да поговорим N, За смяна N, Чака глас N) while the week is not agreed.
+- `menu-extras` a picked recipe brings its linked recipes (recipes.md → Linked recipes) to the meal: the row shows `+ ориз, чимичури` on one line under the title, on kiosk and TV too, and they land in `meal_extra` in `position` order. Another recipe brings its own, „Махни ястието от деня“ takes them away, „Върни“ brings the earlier ones back; a swap and the servings keep them.
 - `menu-weeks` tabs „Тази седмица“/„Следваща седмица“, button „Предишна седмица“, any week through `/menu?week=<monday>`.
 - `menu-delete` „Изтрий плана“ (only before the week starts) → alertdialog „Изтриване“ → „Изтрий“.
 - `menu-propose-unavailable` „Предложи меню“ and „✨ Предложи друго“ show alert „AI не е на разположение в момента“ in a run.

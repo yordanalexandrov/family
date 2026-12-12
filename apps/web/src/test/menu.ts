@@ -45,6 +45,7 @@ export function meal(
     servings: { [dani.id]: 1, [poli.id]: 1 },
     why: null,
     recipe: null,
+    extras: [],
     votes: [],
     commentCount: 0,
     ...overrides,

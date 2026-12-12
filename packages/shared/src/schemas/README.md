@@ -11,7 +11,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `refusal.ts:refusalSchemas`, `refusalSchema`, `RefusalCode`, `RefusalOf`, `RefusalDetails`, `Refusal`, `refusalErrorOf`, `parseRefusal` — регистър на всички под-кодове на откази.
 - `health.ts:healthSchema` — отговорът на `GET /healthz`.
 - `user.ts:personColorSchema`, `userSchema`, `usersResponseSchema`, `meResponseSchema` — потребители и отговорът „аз“.
-- `menu.ts:weekStartSchema`, `servingsSchema`, `mealSchema`, `mealPlanSchema`, `mealPlanSummarySchema`, `MEAL_NOTE_MAX` — Ястие, Седмично меню и порции.
+- `menu.ts:weekStartSchema`, `servingsSchema`, `mealExtraSchema`, `mealSchema`, `mealPlanSchema`, `mealPlanSummarySchema`, `MEAL_NOTE_MAX` — Ястие (с допълненията му), Седмично меню и порции.
 - `menu.ts:mealCommentKindSchema`, `mealCommentSchema`, `createMealCommentSchema`, `mealCommentsResponseSchema`, `mealCommentResponseSchema`, `MEAL_COMMENT_MAX` — Разговорът на ястието.
 - `menu.ts:mealPlansQuerySchema`, `mealPlanResponseSchema`, `mealPlansResponseSchema`, `createMealPlanSchema`, `mealResponseSchema`, `updateMealSchema`, `swapMealsSchema`, `putVoteSchema` — маршрутите `/api/menu/plans` и `/api/menu/meals/:id`.
 - `menu.ts:menuProposalTriggerSchema`, `menuProposalRequestSchema`, `menuProposalsQuerySchema`, `createMenuProposalSchema`, `menuProposalResponseSchema`, `MENU_PROPOSE_MIN_RECIPES` и отказите `notEnoughRecipesSchema`, `noPlanSchema`, `noProposalSchema` — Предложение за меню.

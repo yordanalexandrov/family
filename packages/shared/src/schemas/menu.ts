@@ -3,11 +3,12 @@ import { contractFailureSchema } from '../contracts/failure.js';
 import { hintSchema } from '../contracts/hint.js';
 import { contractRequestStatusSchema } from '../contracts/request.js';
 import { slotSchema } from '../food/tags.js';
+import { extraBatchesSchema } from '../menu/extras.js';
 import { voteSchema, voteValueSchema } from '../menu/votes.js';
 import { isWeekStart } from '../menu/week.js';
 import { dateKeySchema, instantSchema } from './dates.js';
 import { refusalBody } from './error.js';
-import { ratingSchema } from './recipe.js';
+import { linkedRecipeSchema, ratingSchema } from './recipe.js';
 
 /** The Monday that identifies a weekly menu, as `YYYY-MM-DD`. */
 export const weekStartSchema = dateKeySchema.refine(isWeekStart, {
@@ -62,6 +63,21 @@ export const mealCommentResponseSchema = z.object({
 });
 
 /**
+ * GLOSSARY: Допълнение към ястие (ADR-0019). A recipe attached to a meal with a recipe, as the meal carries it: the
+ * recipe's title, kind, `archivedAt` and the servings it is written for, with what the day says about it.
+ */
+export const mealExtraSchema = linkedRecipeSchema.omit({ id: true }).extend({
+  recipeId: z.uuid(),
+  servings: z.int().min(1),
+  /** GLOSSARY: Доза. Only of a preparation, chosen or computed for the meal's servings; `null` for a side or a dish. */
+  batches: extraBatchesSchema.nullable(),
+  /** „Вече е направено“: its products do not go into the shopping list. */
+  ready: z.boolean(),
+});
+
+export type MealExtra = z.infer<typeof mealExtraSchema>;
+
+/**
  * One line of a weekly menu (GLOSSARY: Ястие): a recipe from the registry, a note instead of (or next to) it, or
  * empty. `why` is the agent's one sentence; the API clears it when the recipe is changed by hand.
  */
@@ -86,6 +102,11 @@ export const mealSchema = z.object({
       rating: ratingSchema.nullable(),
     })
     .nullable(),
+  /**
+   * GLOSSARY: Допълнение към ястие. In order, each recipe once; `[]` without any. They come with the recipe and are kept
+   * by the meal: a link added to the recipe later does not change them.
+   */
+  extras: z.array(mealExtraSchema),
   /**
    * GLOSSARY: Глас. The users' votes for the current recipe and note, by user id; the outcome is not sent, the client
    * computes it with `mealOutcome`.
