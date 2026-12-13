@@ -1,4 +1,5 @@
 import { ApiError } from '../api/client';
+import { loginHref } from '../lib/login';
 import './ErrorBox.css';
 
 interface ErrorBoxProps {
@@ -6,9 +7,9 @@ interface ErrorBoxProps {
   onRetry?: () => void;
 }
 
-const SESSION_EXPIRED_MESSAGE = 'Сесията е изтекла, презареди страницата';
+const SESSION_EXPIRED_MESSAGE = 'Сесията е изтекла, влез отново';
 
-/** Какво вижда човекът: 401/403 = изтекла Access сесия, друго от api = неговото message. */
+/** Какво вижда човекът: 401 = изтекла Access сесия, друго от api = неговото message. */
 function describeError(error: unknown): {
   message: string;
   sessionExpired: boolean;
@@ -28,13 +29,9 @@ export function ErrorBox({ error, onRetry }: ErrorBoxProps) {
     <div className="error-box" role="alert">
       <p className="error-box__message">{message}</p>
       {sessionExpired ? (
-        <button
-          type="button"
-          className="button"
-          onClick={() => window.location.reload()}
-        >
-          Презареди
-        </button>
+        <a className="button" href={loginHref()}>
+          Влез
+        </a>
       ) : (
         onRetry && (
           <button type="button" className="button" onClick={onRetry}>

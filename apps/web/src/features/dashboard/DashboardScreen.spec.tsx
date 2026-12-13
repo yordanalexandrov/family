@@ -747,8 +747,29 @@ describe('DashboardScreen', () => {
     renderApp('/');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Сесията е изтекла, презареди страницата',
+      'Сесията е изтекла, влез отново',
     );
+    expect(screen.getByRole('link', { name: 'Влез' })).toHaveAttribute(
+      'href',
+      '/api/login?next=%2F',
+    );
+  });
+
+  it('при 403 показва съобщението на api-то, без нов вход', async () => {
+    server.use(
+      http.get('/api/dashboard', () =>
+        apiError(403, 'forbidden', 'Нямаш достъп до платформата'),
+      ),
+    );
+
+    renderApp('/');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Нямаш достъп до платформата',
+    );
+    expect(
+      screen.queryByRole('link', { name: 'Влез' }),
+    ).not.toBeInTheDocument();
   });
 
   it('докосване на сегмент от пръстена превърта списъка до събитието', async () => {

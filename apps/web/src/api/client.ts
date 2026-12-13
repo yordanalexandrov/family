@@ -42,13 +42,12 @@ export class ApiError extends Error {
     this.body = body;
   }
 
-  /** 401/403 или пренасочване: Cloudflare Access сесията е изтекла; презареждането води до PIN екрана. */
+  /**
+   * 401 или пренасочване: Cloudflare Access сесията е изтекла и трябва нов вход (`loginHref` в lib/login.ts). 403 не
+   * е: входът е валиден, но действието или имейлът не е позволен, и нов вход не го променя.
+   */
   isSessionExpired(): boolean {
-    return (
-      this.status === 401 ||
-      this.status === 403 ||
-      this.code === 'session_expired'
-    );
+    return this.status === 401 || this.code === 'session_expired';
   }
 
   /** Избраният на устройството потребител вече не съществува в api (напр. изтрит). */
