@@ -10,7 +10,6 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  chimichurriPart,
   doneImport,
   importedSuggestion,
   importId,
@@ -815,11 +814,10 @@ describe('ImportScreen', () => {
     ]);
   });
 
-  it('отделената част е под основната, само за четене: вид, порции, подготовка, продукти, стъпки и съвети', async () => {
+  it('внасяне без части няма „Отделени рецепти“ и се одобрява без решения за части', async () => {
     const user = userEvent.setup();
     const { approved } = serveImport({
       ...DONE,
-      ingredients: [chicken, salt, sumac],
       suggestion: {
         ...importedSuggestion,
         payload: {
@@ -827,106 +825,9 @@ describe('ImportScreen', () => {
           ingredients: importedSuggestion.payload.ingredients.filter(
             (line) => line.ingredientId !== null,
           ),
-          parts: [chimichurriPart],
         },
       },
     });
-    setUpDevice('phone', dani.id);
-
-    renderApp(`/recipes/import/${importId}`);
-
-    const parts = await screen.findByRole('region', {
-      name: 'Отделени рецепти',
-    });
-    const part = within(parts).getByRole('article', { name: 'Чимичури' });
-    for (const text of [
-      'Сос',
-      '6 порции',
-      'Добив: около 250 мл',
-      '15 мин',
-      'Пази се до 4 дни в хладилник.',
-    ]) {
-      expect(within(part).getByText(text)).toBeInTheDocument();
-    }
-    const items = (name: string) =>
-      within(within(part).getByRole('list', { name }))
-        .getAllByRole('listitem')
-        .map((item) => item.textContent);
-    expect(items('Подготовка на „Чимичури“')).toEqual([
-      expect.stringContaining('извади зехтина'),
-    ]);
-    expect(items('Продукти на „Чимичури“')).toEqual([
-      'солпо вкус',
-      'винен оцет (червен) нов3 с.л.',
-    ]);
-    expect(items('Стъпки на „Чимичури“')).toEqual([
-      'Накълцайте магданоза.',
-      'Разбъркайте всичко.',
-    ]);
-    expect(
-      within(part).getByRole('button', {
-        name: 'Снимката на стъпка 2 на „Чимичури“ на цял екран',
-      }),
-    ).toBeInTheDocument();
-    expect(within(part).queryByRole('textbox')).not.toBeInTheDocument();
-
-    // Частите не са във формата: без решения за тях api-то прилага избора по подразбиране.
-    await user.click(screen.getByRole('button', { name: 'Одобри' }));
-    await waitFor(() => expect(approved).toHaveLength(1));
-    expect(approved[0]?.title).toBe('Пилешко филе със сумак');
-    expect(approved[0]).not.toHaveProperty('parts');
-  });
-
-  it('одобрение, на което липсва нов продукт на част, казва кой е и прегледът остава', async () => {
-    const user = userEvent.setup();
-    serveImport({
-      ...DONE,
-      ingredients: [chicken, salt, sumac],
-      suggestion: {
-        ...importedSuggestion,
-        payload: {
-          ...importedSuggestion.payload,
-          ingredients: importedSuggestion.payload.ingredients.filter(
-            (line) => line.ingredientId !== null,
-          ),
-          parts: [chimichurriPart],
-        },
-      },
-    });
-    const message =
-      'Първо създай новите продукти на отделените рецепти. „Чимичури“: винен оцет';
-    server.use(
-      http.post(
-        `/api/recipe-suggestions/${importedSuggestion.id}/approve`,
-        () =>
-          HttpResponse.json(
-            {
-              error: 'conflict',
-              code: 'part_products_missing',
-              message,
-              parts: [
-                {
-                  id: chimichurriPart.id,
-                  title: 'Чимичури',
-                  products: ['винен оцет'],
-                },
-              ],
-            },
-            { status: 409 },
-          ),
-      ),
-    );
-    setUpDevice('phone', dani.id);
-    renderApp(`/recipes/import/${importId}`);
-
-    await user.click(await screen.findByRole('button', { name: 'Одобри' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
-    expect(screen.getByRole('button', { name: 'Одобри' })).toBeEnabled();
-  });
-
-  it('внасяне без части няма „Отделени рецепти“', async () => {
-    serveImport(DONE);
     setUpDevice('phone', dani.id);
 
     renderApp(`/recipes/import/${importId}`);
@@ -937,6 +838,10 @@ describe('ImportScreen', () => {
     expect(
       screen.queryByRole('region', { name: 'Отделени рецепти' }),
     ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Одобри' }));
+    await waitFor(() => expect(approved).toHaveLength(1));
+    expect(approved[0]).not.toHaveProperty('parts');
   });
 
   it('един нов продукт на два реда: създаден от единия, свързва и другия', async () => {

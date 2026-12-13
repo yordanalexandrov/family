@@ -236,7 +236,7 @@
   color: var(--color-warning);
 }
 
-/* Отделените при внасяне части под формата на основната (`ImportParts`), само за четене. */
+/* Отделените при внасяне части под формата на основната (`ImportParts`): избор и новата рецепта накратко. */
 .import-parts {
   display: grid;
   gap: var(--space-3);
@@ -257,14 +257,20 @@
   overflow-wrap: anywhere;
 }
 
-.import-part__subtitle {
+.import-part__products,
+.import-part__existing,
+.import-part__missing {
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-md);
+  overflow-wrap: anywhere;
 }
 
-.import-part__quantity {
-  flex: none;
+.import-part__products {
+  color: var(--color-text-muted);
+}
+
+.import-part__missing {
+  color: var(--color-warning);
+  font-weight: 600;
 }
 
 /* Миниатюрата на внасяната снимка над рецептата; в листа е в цял размер. */

@@ -1,5 +1,6 @@
 import {
   displaySourceUrl,
+  type ImportPart,
   type ImportPayload,
   type Ingredient,
   type SuggestionPayload,
@@ -57,7 +58,7 @@ export function suggestionToFormValues(
  * идват във формата, за да се поправят.
  */
 export function importToFormValues(
-  recipe: ImportPayload,
+  recipe: Omit<ImportPayload, 'assumptions' | 'parts'>,
   linked: readonly Ingredient[],
   sourceUrl: string | undefined,
 ): RecipeFormValues {
@@ -93,4 +94,24 @@ export function importToFormValues(
     }),
     nutrition: nutritionToValues(recipe.nutritionPer100g),
   };
+}
+
+/** Началните стойности на `RecipeForm` от отделена част: като основната, но без тагове, компоненти и свой източник. */
+export function partToFormValues(
+  part: ImportPart,
+  linked: readonly Ingredient[],
+): RecipeFormValues {
+  return importToFormValues(
+    {
+      ...part,
+      tags: [],
+      components: [],
+      ingredients: part.ingredients.map((line) => ({
+        ...line,
+        component: null,
+      })),
+    },
+    linked,
+    undefined,
+  );
 }

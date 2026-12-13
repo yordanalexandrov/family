@@ -1,23 +1,44 @@
-import type { ImportPart, Ingredient } from '@family/shared';
-import { useId } from 'react';
-import { formatQuantity, formatServings } from '../../lib/format';
-import { PreparationList } from '../preparation/PreparationList';
+import type { Ingredient } from '@family/shared';
+import { useId, useState } from 'react';
+import { Sheet } from '../../components/Sheet';
+import { formatServings } from '../../lib/format';
 import { formatMinutes } from '../recipes/format';
 import { KindBadge } from '../recipes/KindBadge';
-import { StepPhotoThumbnail } from '../step-photos/StepPhotoThumbnail';
+import { LinkedRecipePicker } from '../recipes/LinkedRecipePicker';
+import { RecipeForm } from '../recipes/RecipeForm';
+import {
+  ingredientLineName,
+  type RecipeFormValues,
+} from '../recipes/recipe-form-values';
+import { DuplicateWarning } from './DuplicateWarning';
+import { type CheckedPart, type PartReview, partTitle } from './part-review';
 
 interface ImportPartsProps {
-  parts: readonly ImportPart[];
-  /** Продуктите от регистъра, с които са свързани редовете на частите. */
-  linked: readonly Ingredient[];
+  parts: readonly CheckedPart[];
+  /** „Върви с“ и частите заедно са над лимита: какво да се направи. */
+  limitText: string | undefined;
+  /** „Одобри“ е спряно: картите и листът отбелязват какво липсва. */
+  showMissing: boolean;
+  /** Промяна на една част, от сегашното ѝ състояние. */
+  onChange: (id: string, change: (part: PartReview) => PartReview) => void;
+  /** Предложен нов продукт е създаден или свързан в част. */
+  onNewProductLinked: (name: string, ingredient: Ingredient) => void;
 }
 
 /**
- * Частите, отделени при внасянето (GLOSSARY: Внасяне на рецепта): сосът, маринатата или гарнитурата, всяка със своите
- * продукти и стъпки, само за четене. Без части не показва нищо.
+ * Частите, отделени при внасянето (GLOSSARY: Внасяне на рецепта): сосът, маринатата или гарнитурата, всяка с избора какво
+ * става с нея при „Одобри“. „Редактирай“ отваря формата на рецептата в лист. Без части не показва нищо.
  */
-export function ImportParts({ parts, linked }: ImportPartsProps) {
+export function ImportParts({
+  parts,
+  limitText,
+  showMissing,
+  onChange,
+  onNewProductLinked,
+}: ImportPartsProps) {
   const headingId = useId();
+  const [editingId, setEditingId] = useState<string>();
+  const editing = parts.find(({ id }) => id === editingId);
   if (parts.length === 0) {
     return null;
   }
@@ -26,103 +47,218 @@ export function ImportParts({ parts, linked }: ImportPartsProps) {
       <h2 id={headingId} className="suggestions__subtitle">
         Отделени рецепти
       </h2>
+      {limitText && (
+        <p className="suggestion-note suggestion-note--warning">{limitText}</p>
+      )}
       {parts.map((part) => (
-        <ImportPartView key={part.id} part={part} linked={linked} />
+        <PartCard
+          key={part.id}
+          part={part}
+          showMissing={showMissing}
+          onChange={(change) => onChange(part.id, change)}
+          onEdit={() => setEditingId(part.id)}
+        />
       ))}
+      {editing && (
+        <Sheet title="Отделена рецепта" onClose={() => setEditingId(undefined)}>
+          <RecipeForm
+            controlled={{
+              values: editing.values,
+              onChange: (next) =>
+                onChange(editing.id, (part) => ({
+                  ...part,
+                  values: typeof next === 'function' ? next(part.values) : next,
+                })),
+            }}
+            requireResolvedIngredients
+            onNewProductLinked={onNewProductLinked}
+            withoutSource
+            showErrors={showMissing}
+          />
+        </Sheet>
+      )}
     </section>
   );
 }
 
-function ImportPartView({
+/** Картата на частта, за да отиде фокусът при нея, когато тя спре „Одобри“. */
+export function partCardId(partId: string): string {
+  return `import-part-${partId}`;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+function PartCard({
   part,
-  linked,
+  showMissing,
+  onChange,
+  onEdit,
 }: {
-  part: ImportPart;
-  linked: readonly Ingredient[];
+  part: CheckedPart;
+  showMissing: boolean;
+  onChange: (change: (part: PartReview) => PartReview) => void;
+  onEdit: () => void;
 }) {
   const id = useId();
-  // Списъците на всяка част носят името ѝ: „Продукти“ и „Стъпки“ са и в основната.
-  const of = `на „${part.title}“`;
+  const [picking, setPicking] = useState(false);
+  const title = partTitle(part);
+  const { duplicate, existing, missing } = part;
   return (
-    <article className="import-part" aria-labelledby={id}>
+    <article
+      id={partCardId(part.id)}
+      className="import-part"
+      aria-labelledby={id}
+      tabIndex={-1}
+    >
       <h3 id={id} className="import-part__title">
-        {part.title}
+        {title}
       </h3>
-      <p className="recipe-view__meta">
-        <KindBadge kind={part.kind} />
-        <span>{formatServings(part.servings)}</span>
-        {part.yieldText !== null && (
-          <span className="recipe-view__yield">Добив: {part.yieldText}</span>
-        )}
-        {part.prepMinutes !== null && (
-          <span>{formatMinutes(part.prepMinutes)}</span>
-        )}
-      </p>
-      {part.preparation.length > 0 && (
-        <>
-          <h4 className="import-part__subtitle">Подготовка</h4>
-          <PreparationList
-            preparation={part.preparation}
-            label={`Подготовка ${of}`}
+      <fieldset className="chips" aria-label={`Какво става с „${title}“`}>
+        <label className="chip chip--radio">
+          <input
+            type="radio"
+            name={`${id}-choice`}
+            className="visually-hidden"
+            checked={part.choice === 'new'}
+            onChange={() =>
+              onChange((current) => ({ ...current, choice: 'new' }))
+            }
           />
+          Нова рецепта
+        </label>
+        <label className="chip chip--radio">
+          <input
+            type="radio"
+            name={`${id}-choice`}
+            className="visually-hidden"
+            checked={part.choice === 'existing'}
+            // Без избрана рецепта първо я търси: изборът се сменя чак с нея.
+            onChange={() =>
+              existing
+                ? onChange((current) => ({ ...current, choice: 'existing' }))
+                : setPicking(true)
+            }
+          />
+          Ползвай моята…
+        </label>
+      </fieldset>
+      {part.choice === 'new' && (
+        <>
+          <NewPart values={part.values} />
+          {duplicate && (
+            <DuplicateWarning duplicate={duplicate}>
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  onChange((current) => ({
+                    ...current,
+                    choice: 'existing',
+                    existing: duplicate,
+                  }))
+                }
+              >
+                Ползвай нея
+              </button>
+              <button
+                type="button"
+                className="button button--quiet"
+                onClick={() =>
+                  onChange((current) => ({
+                    ...current,
+                    acceptedDuplicate: duplicate.id,
+                  }))
+                }
+              >
+                Създай въпреки това
+              </button>
+            </DuplicateWarning>
+          )}
+          {missing.length > 0 && (
+            <p
+              className={showMissing ? 'field__error' : 'import-part__missing'}
+            >
+              {missing.join(' · ')}
+            </p>
+          )}
+          <div className="recipes__actions">
+            <button
+              type="button"
+              className="button"
+              aria-label={`Редактирай „${title}“`}
+              onClick={onEdit}
+            >
+              Редактирай
+            </button>
+          </div>
         </>
       )}
-      <h4 className="import-part__subtitle">Продукти</h4>
-      <ul className="recipe-view__lines" aria-label={`Продукти ${of}`}>
-        {part.ingredients.map((line, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: редовете нямат id, а само се четат.
-          <li key={index} className="recipe-view__line">
-            <span>
-              {productName(line, linked)}
-              {line.note !== null && ` (${line.note})`}
-              {line.newProduct && (
-                <>
-                  {' '}
-                  <span className="suggestion-card__new">нов</span>
-                </>
-              )}
-            </span>
-            <span className="import-part__quantity">
-              {formatQuantity(line)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <h4 className="import-part__subtitle">Стъпки</h4>
-      <ol className="recipe-view__steps" aria-label={`Стъпки ${of}`}>
-        {part.steps.map((step, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: стъпките нямат id, а редът им е смисълът.
-          <li key={index}>
-            <div className="recipe-view__step">
-              <span className="recipe-view__step-text">{step.text}</span>
-              {step.photoId && (
-                <StepPhotoThumbnail
-                  photoId={step.photoId}
-                  label={`Снимката на стъпка ${index + 1} ${of}`}
-                />
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-      {part.tips !== null && (
+      {part.choice === 'existing' && existing && (
         <>
-          <h4 className="import-part__subtitle">Съвети</h4>
-          <p className="recipe-view__tips">{part.tips}</p>
+          <p className="import-part__existing">Ползва се „{existing.title}“</p>
+          <div className="recipes__actions">
+            <button
+              type="button"
+              className="button"
+              onClick={() => setPicking(true)}
+            >
+              Смени
+            </button>
+          </div>
         </>
+      )}
+      {picking && (
+        <LinkedRecipePicker
+          title={`Вместо „${title}“`}
+          excluded={NONE}
+          onPick={({ id, title }) => {
+            onChange((current) => ({
+              ...current,
+              choice: 'existing',
+              existing: { id, title },
+            }));
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
       )}
     </article>
   );
 }
 
-/** Името на свързания или на предложения нов продукт; продукт, изтрит след внасянето, вече няма име. */
-function productName(
-  line: ImportPart['ingredients'][number],
-  linked: readonly Ingredient[],
-): string {
+/** Новата рецепта накратко, както е след редакцията; цялата е във формата ѝ. */
+function NewPart({ values }: { values: RecipeFormValues }) {
+  const servings = Number(values.servings);
+  const minutes = Number(values.prepMinutes);
   return (
-    line.newProduct?.name ??
-    linked.find((ingredient) => ingredient.id === line.ingredientId)?.name ??
-    'Продукт извън регистъра'
+    <>
+      <p className="recipe-view__meta">
+        <KindBadge kind={values.kind} />
+        {servings > 0 && <span>{formatServings(servings)}</span>}
+        {values.yieldText.trim() !== '' && (
+          <span className="recipe-view__yield">Добив: {values.yieldText}</span>
+        )}
+        {minutes > 0 && <span>{formatMinutes(minutes)}</span>}
+        <span>
+          {values.steps.length === 1
+            ? '1 стъпка'
+            : `${values.steps.length} стъпки`}
+        </span>
+      </p>
+      <p className="import-part__products">
+        {values.ingredients.map((row, index) => (
+          <span key={row.key}>
+            {index > 0 && ', '}
+            {ingredientLineName(row)}
+            {row.ingredient === null && (
+              <>
+                {' '}
+                <span className="suggestion-card__new">нов</span>
+              </>
+            )}
+          </span>
+        ))}
+      </p>
+    </>
   );
 }

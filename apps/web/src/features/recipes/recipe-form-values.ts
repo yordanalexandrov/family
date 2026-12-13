@@ -9,6 +9,7 @@ import {
   MINUTES_BEFORE_MAX,
   type NewProduct,
   type Nutrition,
+  normalizeIngredientName,
   normalizeSourceUrl,
   OVEN_DEGREES_MAX,
   OVEN_DEGREES_MIN,
@@ -65,6 +66,48 @@ export interface ComponentValues {
 /** Името на реда: продуктът от регистъра, иначе текстът, с който е дошъл. */
 export function ingredientLineName(row: IngredientRowValues): string {
   return row.ingredient?.name ?? (row.query.trim() || 'Продукт без име');
+}
+
+/** Редовете, които чакат продукт от регистъра. */
+export function unresolvedRows(
+  values: RecipeFormValues,
+): IngredientRowValues[] {
+  return values.ingredients.filter((row) => row.ingredient === null);
+}
+
+/** „1 продукт за свързване“, „2 продукта за свързване“. */
+export function waitingText(count: number): string {
+  return `${count} ${count === 1 ? 'продукт' : 'продукта'} за свързване`;
+}
+
+/** Избран продукт в реда; основната единица на продукта, освен ако вече има въведено количество. */
+export function selectedProduct(
+  row: IngredientRowValues,
+  ingredient: Ingredient,
+): Partial<IngredientRowValues> {
+  return {
+    ingredient,
+    query: ingredient.name,
+    ...(row.quantity.trim() === '' && row.unit !== 'pinch'
+      ? { unit: ingredient.unit }
+      : {}),
+  };
+}
+
+/** Свързва с `ingredient` несвързаните редове, които предлагат новия продукт `name` (сравнен канонично). */
+export function linkNewProduct(
+  rows: readonly IngredientRowValues[],
+  name: string,
+  ingredient: Ingredient,
+): IngredientRowValues[] {
+  const key = normalizeIngredientName(name);
+  return rows.map((row) =>
+    row.ingredient === null &&
+    row.newProduct !== undefined &&
+    normalizeIngredientName(row.newProduct.name) === key
+      ? { ...row, ...selectedProduct(row, ingredient) }
+      : row,
+  );
 }
 
 /** Редът като един ред текст: „пилешко бутче · 4 бр.“, „сол · по вкус“; без количество — само името. */
