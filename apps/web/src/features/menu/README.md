@@ -15,7 +15,7 @@
 - `replacements.ts:useRequestReplacement`, `useLatestReplacement`, `changedSince` — „Предложи друго“
 - `unseen-proposals.ts:noteProposalChange`, `useUnseenProposalWeek`, `useSeeWeek`, `UNSEEN_PROPOSALS_KEY` — невидени предложения
 - `MenuWeek.tsx:MenuWeek`, `MenuWeek.tsx:parseMenuSearch`, `MenuWeek.tsx:MenuSearch` — екранът и `?week=`, `?proposal=`, `?meal=`
-- `MealRow.tsx:MealRow`, `MealRow.tsx:RowVoting`, `MealRow.tsx:mealRowId`, `MealSheet.tsx:MealSheet`, `MealSheet.tsx:RemovedRecipeToast`, `MealSheet.tsx:RemovedRecipe`, `MealReplace.tsx:MealReplace`, `MealDrag.tsx:MealDrag`, `MealDrag.tsx:DraggableMeal`, `MoveMeal.tsx:MoveMeal`, `MoveMeal.tsx:swapTargetsOf`, `ChangeTools.tsx:ChangeTools`, `ChangeTools.tsx:ReplaceMeal`, `RecipePicker.tsx:RecipePicker`, `MealShopping.tsx:MealShopping`, `MealExtras.tsx:MealExtras`, `AddMealExtra.tsx:AddMealExtra`, `MealFeedback.tsx:MealFeedbackSheet`, `Thread.tsx:Thread`, `Thread.tsx:systemLineText` — редове, лист на ястието и действията му
+- `MealRow.tsx:MealRow`, `MealRow.tsx:RowVoting`, `MealRow.tsx:mealRowId`, `MealSheet.tsx:MealSheet`, `MealSheet.tsx:RemovedRecipeToast`, `MealSheet.tsx:RemovedRecipe`, `MealReplace.tsx:MealReplace`, `MealDrag.tsx:MealDrag`, `MealDrag.tsx:DraggableMeal`, `MoveMeal.tsx:MoveMeal`, `MoveMeal.tsx:swapTargetsOf`, `ChangeTools.tsx:ChangeTools`, `ChangeTools.tsx:ReplaceMeal`, `RecipePicker.tsx:RecipePicker`, `MealShopping.tsx:MealShopping`, `MealExtras.tsx:MealExtras`, `AddMealExtra.tsx:AddMealExtra`, `MealFeedback.tsx:MealFeedbackSheet`, `Thread.tsx:Thread`, `Thread.tsx:ThreadLine`, `Thread.tsx:systemLineText` — редове, лист на ястието и действията му
 - `Votes.tsx:OUTCOME_LABELS`, `voteOf`, `OutcomeLabel`, `PersonVote`, `MyVote` — гласове и изход
 
 ## Invariants

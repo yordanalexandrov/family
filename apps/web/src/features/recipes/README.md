@@ -6,7 +6,7 @@
 ## Interface
 - `queries.ts:recipeKeys`, `useRecipes`, `fetchRecipe`, `useRecipe`, `useSaveRecipe`, `useArchiveRecipe`, `useRateRecipe`, `storeRecipe` — регистър, детайл, запис, архив, оценка
 - `queries.ts:ingredientSearchQuery`, `useIngredientSearch`, `useCreateIngredient` — търсене и „Нов продукт“
-- `recipe-form-values.ts:toRecipeInput`, `recipeToFormValues`, `emptyRecipeFormValues`, `toRevisableRecipe`, `RecipeFormValues` — стойности на формата
+- `recipe-form-values.ts:toRecipeInput`, `recipeToFormValues`, `emptyRecipeFormValues`, `toRevisableRecipe`, `parseNumber`, `hasNutrition`, `RecipeFormValues` — стойности на формата
 - `recipe-form-values.ts:componentErrors`, `ingredientRowErrors`, `componentsToValues`, `lineComponent`, `emptyIngredientRow`, `newRowKey`, `nutritionToValues`, `baseUnitFor`, `linkNewProduct`, `selectedProduct`, `unresolvedRows`, `waitingText`, `ingredientLineName`, `ingredientLineText` — редове, компоненти и грешки на листовете
 - `RecipeForm.tsx:RecipeForm`, `RecipeForm.tsx:AiReplacement` — контролираната форма и приетите AI промени
 - `RecipeEditor.tsx:NewRecipeScreen`, `EditRecipeScreen`, `parseEditRecipeSearch` — `/recipes/new` и `/recipes/$id/edit` (`?revise`)

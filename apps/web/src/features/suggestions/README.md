@@ -8,11 +8,12 @@
 - `SuggestionRequestView.tsx:SuggestionRequestView` — `/recipes/suggest/$requestId`
 - `SuggestionReview.tsx:SuggestionReview`, `ReviewSuggestion`, `Decided` — `/recipes/suggest/$requestId/$suggestionId` и общият преглед
 - `SuggestForm.tsx:SuggestForm`, `SuggestionCard.tsx:SuggestionCard`, `RecentRequests.tsx:RecentRequests`, `DecisionToast.tsx:DecisionToast` — форма, карта, последни заявки, toast след решение
-- `ImportParts.tsx:ImportParts` — отделените части на внасяне (сос, марината, гарнитура) под формата на основната: всяка с избор „Нова рецепта“ (редакция с `RecipeForm` в лист), „Ползвай моята…“ (`LinkedRecipePicker`) или „Остави в рецептата“; без части не показва нищо
+- `ImportParts.tsx:ImportParts` — отделените части на внасяне (сос, марината, гарнитура) под формата на основната: всяка с избор „Нова рецепта“ (редакция с `RecipeForm` в лист), „Ползвай моята…“ (`LinkedRecipePicker`) или „Остави в рецептата“; без части не показва нищо; `showPart` показва частта, която спря „Одобри“
+- `MealContext.tsx:MealContext` — „Агентът ще вземе предвид“: ястието и разговорът му, които отиват към `recipe.suggest`
 - `merge-part.ts:mergePart`, `unmergePart` — чистите функции на „Остави в рецептата“ и връщането му върху `RecipeFormValues`
-- `part-review.ts:PartState`, `PartReview`, `PartChoice`, `PartEdit`, `initialParts`, `partReviews`, `choosePart`, `editPart`, `partsAfterRevision`, `checkPart`, `partBlocker`, `linkLimitText`, `partDecisions`, `sameTitleRecipe` — състоянието на частите в прегледа, какво им липсва и решенията за „Одобри“; `DuplicateWarning.tsx:DuplicateWarning` — рецепта със същото заглавие, и за основната
+- `part-review.ts:PartState`, `PartReview`, `PartChoice`, `PartEdit`, `initialParts`, `partReviews`, `choosePart`, `editPart`, `partsAfterRevision`, `checkPart`, `partBlocker`, `linkLimitText`, `partDecisions`, `sameTitleRecipe`, `partTitle` — състоянието на частите в прегледа, какво им липсва и решенията за „Одобри“; `DuplicateWarning.tsx:DuplicateWarning` — рецепта със същото заглавие, и за основната
 - `queries.ts:suggestionKeys`, `paramsOf`, `useRecentRequests`, `useRequestSuggestions`, `useSuggestionRequest`, `useApproveSuggestion`, `useRejectSuggestion`, `useRestoreSuggestion` — слой за данни
-- `request-search.ts:parseRequestSearch`, `searchId`, `RequestSearch`; `messages.ts:requestLabel`, `slotLabel`, `searchedLabel`, `REQUEST_STATUS_LABELS`; `suggestion-form-values.ts:suggestionToFormValues`, `importToFormValues`, `partToFormValues` — search, надписи, стойности на формата
+- `request-search.ts:parseRequestSearch`, `searchId`, `RequestSearch`; `messages.ts:requestLabel`, `mealDayLabel`, `slotLabel`, `searchedLabel`, `REQUEST_STATUS_LABELS`; `suggestion-form-values.ts:suggestionToFormValues`, `importToFormValues`, `partToFormValues` — search, надписи, стойности на формата
 
 ## Invariants
 - `queries.ts:useSuggestionRequest` — проверява на `POLL_INTERVAL_MS` само докато е `pending`

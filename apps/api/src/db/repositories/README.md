@@ -18,8 +18,8 @@
 - `meal-extras.ts:listMealExtras, copyLinkedRecipes, replaceMealExtras, addMealExtra, updateMealExtra, deleteMealExtra` – Допълнения към ястие: четене за няколко ястия, копиране от свързаните рецепти, замяна с даден списък („Върни“), добавяне на едно със свързаните му, промяна и махане на едно.
 - `menu-reworks.ts:insertRework, findRework, findLatestRework, hasPendingRework, setReworkChanged` – заявки `menu.rework`.
 - `menu-activity.ts:addMenuActivity, takeQuietMenuActivity, MenuActivityKind` – отделните действия (кой, вид, ястие и ден, текст) за Известие от Съгласуването.
-- `menu.ts:lockWeek, findPlanByWeek, findPlanSummary, listPlans, insertPlan, deletePlan, findMeal, findMealOn, updateMeal, swapMealDates` – Седмично меню и ястия.
-- `menu.ts:upsertVote, deleteVote, deleteOtherVotes, listComments, findComment, insertComment, deleteComment` – Гласове и Разговор на ястие.
+- `menu.ts:lockWeek, findPlanByWeek, findPlanSummary, setPlanSummary, listPlans, insertPlan, deletePlan, findMeal, findMealOn, updateMeal, swapMealDates` – Седмично меню и ястия.
+- `menu.ts:upsertVote, deleteVote, deleteVotes, deleteOtherVotes, listComments, findComment, insertComment, deleteComment` – Гласове и Разговор на ястие.
 - `menu.ts:insertProposal, findProposal, listProposalsOfWeek, hasPendingProposal, setProposalPlan, markMealThawed, listMealAnswers, claimMealCook, saveMealChange, findMealChange, deleteMealChange` – Предложение за меню, „Извадих“, „Аз“ (и кой е отговорил на ястията, `listMealAnswers` за бутоните в кутията) и „Върни“.
 - `notification-log.ts:listNotificationLog, listNotifiedUsers, claimNotification` – дневник на изпратените напомняния.
 - `inbox.ts:upsertInboxItem, listInboxItems, listUsersWithButtons, countUnreadInboxItems, markInboxItemRead, markAllInboxItemsRead, deleteInboxItemsBefore` – Входящата кутия (`inbox_item`): запис или обновяване по (човек, `tag`; бутоните остават, ако новото е без), четене (`StoredInboxItem` с бутоните и `action_until`), кои хора имат бутони за дадени `tag`-ове (`listUsersWithButtons`), прочитане и триене на старите.

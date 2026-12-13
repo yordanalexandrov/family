@@ -26,7 +26,7 @@
 - `photo-jpeg.ts:keptJpeg, foundJpegOfWidth, PHOTO_MAX_INPUT_PIXELS` – общото декодиране на снимките на стъпки и на източника; `foundJpegOfWidth` дава намерената снимка (или миниатюра) и `NotFoundError` без нея.
 - `photo-orphans.ts:orphanPhotosBefore` – нощните часове и прагът от един ден за снимките сираци.
 - `source-photos.ts:sourcePhotoJpeg, sourcePhotoImage, removeOrphanSourcePhotos` – снимките на Източник на рецепта (ADR-0016).
-- `menu.ts:createMenuService, MenuService, createMenuProposalStore, MenuProposals, readCooking, refusePastMeal, refuseReworkingWeek, writeSystemLine, recordContentChange, changeRecipe, agentThread, NO_SUCH_MEAL` – Седмично меню, Ястие, Глас, Разговор, Предложение за меню, „Днес се готви“.
+- `menu.ts:createMenuService, MenuService, createMenuProposalStore, MenuProposals, readCooking, refusePastMeal, refuseReworkingWeek, findMealToChange, writeSystemLine, recordContentChange, changeRecipe, agentThread, NO_SUCH_MEAL` – Седмично меню, Ястие, Глас, Разговор, Предложение за меню, „Днес се готви“.
 - `meal-replacements.ts:createMealReplaceStore, getLatestReplacement, MealReplacements` – `meal.replace` („Предложи друго“).
 - `menu-reworks.ts:createMenuReworkStore, getLatestRework, MenuReworks` – `menu.rework` („Преработи менюто“): откази `no_plan`, `menu_reworking`, `replacement_pending`, `nothing_to_rework`, `not_enough_recipes`; `onDone` пише новите рецепти, маха гласовете, пише ред на AI, маха ястието от списъка за пазаруване и заявките му за „Предложи друго“, сменя обобщението; не пише в `menu_activity`; `afterDone` праща „Преработено меню“ (`MenuNotifications.reworked`).
 - `menu-schedule.ts:createMenuSchedule, scheduledProposalDue, scheduledWeekOf, MenuSchedule, SCHEDULED_PROPOSAL_WEEKDAY, SCHEDULED_PROPOSAL_HOUR` – Предложението за меню от cron-а.
@@ -42,7 +42,7 @@
 - `events.ts:createEventBus, EventBus, menuAndShoppingChanged` – шината за сигнали в паметта (`GET /api/events`).
 - `calendar-sync.ts:createCalendarSync, syncCalendars, syncWindow, toCalendarEventRow` и `budget-sync.ts:createBudgetSync, syncBudget` – Синхронизация с Google Calendar и Wallet.
 - `sync-mutex.ts:oneAtATime, Sync`, `sync-run.ts:recordRun, messageOf`, `sync-status.ts:readSyncStatuses, configuredSources` – едно изпълнение наведнъж, запис в `sync_run` и Остарели данни.
-- `calendar-events.ts:readCalendarEvents`, `dashboard.ts:readDashboard`, `health.ts:checkHealth`, `users.ts:createUsersService` – четенето за календара, дашборда, Здрав статус и потребителите.
+- `calendar-events.ts:readCalendarEvents`, `dashboard.ts:readDashboard`, `health.ts:checkHealth`, `users.ts:createUsersService, isPerson` – четенето за календара, дашборда, Здрав статус и потребителите.
 - [recipe-page](./recipe-page/README.md) – изтегляне и извличане на страница с рецепта (защита срещу SSRF, JSON-LD или текст).
 
 ## Invariants

@@ -98,12 +98,23 @@ jobs:
           docker image prune -f --filter label=com.docker.compose.project=family
 
       # През Caddy, по пътя на cloudflared: /healthz стига api и базата, / е index.html на PWA-то.
+      # Адресът на външния чат (18098) дава само /mcp: иска token, когато AUD-ът е зададен, иначе го няма.
       - name: Smoke test
+        env:
+          CF_ACCESS_MCP_AUD: ${{ secrets.CF_ACCESS_MCP_AUD }}
         run: |
+          status() { curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$@" || true; }
+          mcp_expected=$([ -n "$CF_ACCESS_MCP_AUD" ] && echo 401 || echo 404)
           for _ in $(seq 1 30); do
             if curl -fsS --max-time 5 http://127.0.0.1:18090/healthz | grep -q '"db":"ok"' &&
               curl -fsS --max-time 5 http://127.0.0.1:18090/ | grep -q '<div id="root">'; then
-              exit 0
+              mcp=$(status -X POST http://127.0.0.1:18098/mcp)
+              other=$(status http://127.0.0.1:18098/api/me)
+              if [ "$mcp" = "$mcp_expected" ] && [ "$other" = 404 ]; then
+                exit 0
+              fi
+              echo "::error::127.0.0.1:18098: POST /mcp is $mcp (expected $mcp_expected), /api/me is $other (expected 404)"
+              exit 1
             fi
             sleep 2
           done

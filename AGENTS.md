@@ -19,6 +19,8 @@ Implementing a ticket in its own worktree (e.g. an `/implement-spec` implementer
 
 Orchestrating a spec (the main session of `/implement-spec`): when the branch changes a prompt in `docs/openclaw/` or a contract in `packages/shared/src/contracts/`, run the smoke from `docs/openclaw/README.md#smoke-преди-merge` yourself before marking the PR ready; CI job `smoke-gate` stays red until its comment is posted.
 
+Before each new wave of tickets, merge `origin/master` into the integration branch and check that CI started on the pushed commit: GitHub runs no PR checks while the PR conflicts with `master`.
+
 ## Writing tickets
 
 Splitting a spec into tickets (e.g. `/to-tickets`): follow `docs/agents/tickets.md`.
