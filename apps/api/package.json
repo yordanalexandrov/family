@@ -27,7 +27,9 @@
     "refine:smoke": "tsx --env-file-if-exists=../../.env scripts/refine-smoke.ts",
     "ask:smoke": "tsx --env-file-if-exists=../../.env scripts/ask-smoke.ts",
     "revise:smoke": "tsx --env-file-if-exists=../../.env scripts/revise-smoke.ts",
-    "rework:smoke": "tsx --env-file-if-exists=../../.env scripts/rework-smoke.ts"
+    "rework:smoke": "tsx --env-file-if-exists=../../.env scripts/rework-smoke.ts",
+    "prototype:mcp:build": "esbuild prototype-mcp/server.ts --bundle --platform=node --format=cjs --target=node24 --outfile=prototype-mcp/dist/server.cjs",
+    "prototype:mcp:check": "pnpm prototype:mcp:build && tsx prototype-mcp/check.ts prototype-mcp/dist/server.cjs"
   },
   "dependencies": {
     "@family/shared": "workspace:*",
@@ -46,10 +48,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "^24.19.2",
     "@types/pg": "8.23.1",
     "@types/web-push": "^3.6.4",
     "drizzle-kit": "0.31.11",
+    "esbuild": "0.28.2",
     "msw": "^3.0.3",
     "pino-pretty": "^13.2.0",
     "tsx": "^4.23.15",
