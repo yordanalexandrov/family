@@ -42,6 +42,7 @@ import {
   recipeKindSchema,
   recipeNormalize,
   UNIT_LABELS_BG,
+  withoutSameServingsComponents,
 } from '@family/shared';
 import sharp from 'sharp';
 import { loadOpenClawConfig } from '../src/config.js';
@@ -1017,7 +1018,7 @@ function kindCheck(
 
 /** The words of a title worth looking for in a step, each without its ending: „Чимичури“ → „чимич“. */
 function titleStems(title: string): string[] {
-  return (title.toLocaleLowerCase('bg').match(/\p{L}{4,}/gu) ?? []).map(
+  return (title.toLocaleLowerCase('bg').match(/\p{L}{3,}/gu) ?? []).map(
     (word) => word.slice(0, 5),
   );
 }
@@ -1140,10 +1141,14 @@ for (const {
   );
   const started = performance.now();
   try {
-    const output = await client.complete(recipeNormalize, input, {
+    const answer = await client.complete(recipeNormalize, input, {
       agent: config.importAgent,
       ...(images ? { images } : {}),
     });
+    // As the api stores it.
+    const output = answer.recipe
+      ? { ...answer, recipe: withoutSameServingsComponents(answer.recipe) }
+      : answer;
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     const checked =
       stepImages && output.recipe

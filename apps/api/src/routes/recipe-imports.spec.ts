@@ -1485,8 +1485,10 @@ describe('GET /api/recipe-imports', () => {
 });
 
 describe('deciding an imported suggestion', () => {
-  async function aSuggestion() {
-    answerInTurn(normalizeAnswer);
+  async function aSuggestion(
+    answer: Parameters<typeof answerInTurn>[0] = normalizeAnswer,
+  ) {
+    answerInTurn(answer);
     const body = await finished(
       await imported({
         kind: 'text',
@@ -1606,6 +1608,36 @@ describe('deciding an imported suggestion', () => {
       recipeImportDetailSchema.parse(response.json()).suggestion?.payload
         .preparation,
     ).toEqual([]);
+  });
+
+  it('a component for the servings of the recipe itself is stored as main lines, one for other servings stays', async () => {
+    const { payload } = await aSuggestion((input: RecipeNormalizeInput) => {
+      const answer = normalizeAnswer(input);
+      const { recipe } = answer;
+      if (!recipe) {
+        throw new Error('the recorded answer has no recipe');
+      }
+      return {
+        ...answer,
+        recipe: {
+          ...recipe,
+          servings: 12,
+          components: [
+            { name: 'Крем', servings: 12 },
+            { name: 'Блат', servings: 24 },
+          ],
+          ingredients: recipe.ingredients.map((line, index) => ({
+            ...line,
+            component: index < 2 ? index : null,
+          })),
+        },
+      };
+    });
+
+    expect(payload.components).toEqual([{ name: 'Блат', servings: 24 }]);
+    expect(payload.ingredients.map((line) => line.component)).toEqual(
+      payload.ingredients.map((_, index) => (index === 1 ? 0 : null)),
+    );
   });
 
   it('a suggestion stored before the components (GLOSSARY: Компонент) reads with none, all its lines main', async () => {
