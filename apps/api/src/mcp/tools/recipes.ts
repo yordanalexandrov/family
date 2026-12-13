@@ -10,13 +10,17 @@ import {
 import { z } from 'zod';
 import type { Db } from '../../db/client.js';
 import { InvalidReferenceError, NotFoundError } from '../../services/errors.js';
-import { findNamedIngredients } from '../../services/ingredient-names.js';
+import {
+  findNamedIngredients,
+  unknownIngredientLines,
+} from '../../services/ingredient-names.js';
 import {
   findRecipes,
   getRecipe,
   setRecipeArchived,
 } from '../../services/recipes.js';
 import { chatRecipe } from '../chat-recipe.js';
+import { legend } from '../legend.js';
 import {
   defineTool,
   READ_ONLY,
@@ -24,22 +28,29 @@ import {
   type ToolGroup,
   WRITES,
 } from '../tool.js';
-import { unknownIngredientLines } from '../unknown-ingredients.js';
+import { createRecipeTool } from './create-recipe.js';
 
 const recipeIdInput = z.strictObject({ recipeId: z.uuid() });
 
 /** GLOSSARY: Регистър рецепти. */
 export const recipeTools: ToolGroup = {
   topic: 'Рецепти',
-  instructions: `За „какво имаме с …“ ползвай \`search_recipes\` с \`ingredients\`, с имената от \`list_ingredients\`. Покажи намереното накратко и остави човека да избере; цялата рецепта дава \`get_recipe\`. Ако не намериш нищо, опитай и с \`includeArchived\`, преди да кажеш, че рецептата я няма.
+  instructions: `Нова рецепта записвай с \`create_recipe\` без въпрос, ако човекът я е видял цялата в чата и каже „запиши я“; иначе първо я покажи. Пиши на български, в метрични единици; вид, тагове, добив, съвети и подготовка попълни по описанията на полетата.
 
-Преди архивиране назови рецептата по заглавие и изчакай „да“. Връщането от архива е без въпрос. Рецепта не се изтрива, само се архивира.`,
+Сос, марината, гарнитура или заготовка в нея:
+- Става и за други ястия, със свои продукти и стъпки (песто, пюре): потърси я и предложи записаната, иначе питай дали да е отделна рецепта. Първо запиши нея, после основната с \`linkedRecipes\`.
+- Вплетена е в ястието (заливка на мусака, крем на торта): остава в рецептата.
+- Остава, но е за друг брой порции (тесто за две пици): компонент.
+
+„Какво имаме с …“: \`search_recipes\` с \`ingredients\`; покажи намереното накратко.
+
+Преди архивиране назови рецептата и изчакай „да“. Връщането от архива е без въпрос. Рецепта не се изтрива.`,
   tools: [
     defineTool({
       name: 'search_recipes',
       title: 'Търсене на рецепти',
       description:
-        'Рецептите в регистъра, които отговарят на всички подадени филтри; без филтър са всичките. Връща id, заглавие, вид, порции, време в минути, тагове, оценка (1–5 или null) и дали е архивирана. Цялата рецепта дава get_recipe.',
+        'Рецептите в регистъра, които отговарят на всички подадени филтри; без филтър са всичките. Връща id, заглавие, вид, порции, време в минути, тагове, оценка (1–5 или null) и дали е архивирана. Цялата рецепта дава get_recipe. Ако няма нищо, опитай и с includeArchived: true, преди да кажеш, че рецептата я няма.',
       input: z.strictObject({
         title: z.string().trim().optional().describe('Част от заглавието.'),
         ingredients: z
@@ -106,6 +117,7 @@ export const recipeTools: ToolGroup = {
         return { recipe: chatRecipe(await known(getRecipe(db, recipeId))) };
       },
     }),
+    createRecipeTool,
     archiveTool({
       name: 'archive_recipe',
       title: 'Архивиране на рецепта',
@@ -151,13 +163,6 @@ async function known(recipe: Promise<Recipe>): Promise<Recipe> {
         )
       : error;
   }
-}
-
-/** The keys of a fixed list with what they mean: „dish = Ястие, …“. */
-function legend(labels: Record<string, string>): string {
-  return Object.entries(labels)
-    .map(([key, label]) => `${key} = ${label}`)
-    .join(', ');
 }
 
 /** The ids of the ingredients to search by; an unknown name is refused, or it would look like „нямаме такава рецепта“. */

@@ -18,7 +18,8 @@
 - `imported-step-photos.ts:prepareStepPhotos, stepsWithPhotos, withDroppedPhotos, PreparedStepPhotos` – изтегля избраните от агента снимки на стъпки и ги записва.
 - `recipes.ts:findRecipes, getRecipe, createRecipe, addRecipe, replaceRecipe, setRecipeArchived, rateRecipe` – Регистър рецепти, Архивиране, Оценка. `findRecipes` с `ingredientIds` (само от външния чат) дава рецептите с всички тези продукти, и в компонент. Без `kind` новата рецепта е `dish`, а замяната пази записания вид; замяна без `yieldText`, `tips` (Добив, Съвети) ги пази, а `null` ги маха; слот таговете остават само при `dish`, по вида след записа. Свързаните рецепти: неподадени се пазят, `[]` ги маха, непозната или самата рецепта е `InvalidReferenceError`.
 - `ingredients.ts:findIngredients, createIngredient, changeIngredient` – Продукти. `createIngredient` може да е част от транзакция на извикващия.
-- `ingredient-names.ts:findNamedIngredients` – продуктите по име за външния чат: намерените и непознатите с близките им имена (`closest-names.ts:closestNames`, чиста функция). Близко име никога не се приема за намерено.
+- `named-recipes.ts:createNamedRecipe, resolveNamedRecipe, NamedRecipe, NamedLine` – рецептата, както я пише външният чат: продукти, компоненти и уред по име. `resolveNamedRecipe` ги превръща в `RecipeInput` в транзакцията на записа и създава обявените нови продукти; `createNamedRecipe` отказва и рецепта със същото заглавие или линк. Отказите са за чата и сочат инструментите му.
+- `ingredient-names.ts:findNamedIngredients, unknownIngredientLines` – продуктите по име за външния чат: намерените и непознатите с близките им имена (`closest-names.ts:closestNames`, чиста функция). Близко име никога не се приема за намерено.
 - `appliances.ts:getAppliances, getApplianceByName, addAppliance, changeAppliance, removeAppliance` – Уреди. Новото име в `changeAppliance` влиза и в рецептите със старото, и в архивираните, без да мести `updatedAt`; предложенията за рецепти не се пипат.
 - `step-photos.ts:storeStepPhoto, stepPhotoJpeg, stepPhotoImage, stepPhotoIds, removeOrphanStepPhotos` – Снимка на стъпка (ADR-0008).
 - `recipe-photo.ts:photoType` – типът на снимка по първите ѝ байтове (JPEG, PNG, WebP, HEIC/HEIF).
@@ -77,7 +78,7 @@
 
 ## Side Effects
 
-- Postgres: всички записи минават през `src/db/repositories`. Многостъпковите записи са в транзакции, отворени тук (`db.transaction`: `menu.ts`, `shopping.ts`, `recipes.ts`, `recipe-suggestions.ts`, `recipe-revisions.ts`, `contract-requests.ts`, `appliances.ts:changeAppliance`); единичните записи (`pantry.ts`, `appliances.ts:addAppliance, removeAppliance`, `ingredients.ts`, `push.ts`, `sync-run.ts`, `step-photos.ts`, `reminders.ts:claimNotification`, `menu.ts:markThawed` и др.) са без транзакция.
+- Postgres: всички записи минават през `src/db/repositories`. Многостъпковите записи са в транзакции, отворени тук (`db.transaction`: `menu.ts`, `shopping.ts`, `recipes.ts`, `named-recipes.ts`, `recipe-suggestions.ts`, `recipe-revisions.ts`, `contract-requests.ts`, `appliances.ts:changeAppliance`); единичните записи (`pantry.ts`, `appliances.ts:addAppliance, removeAppliance`, `ingredients.ts`, `push.ts`, `sync-run.ts`, `step-photos.ts`, `reminders.ts:claimNotification`, `menu.ts:markThawed` и др.) са без транзакция.
 - OpenClaw: `contract-requests.ts:createContractRequests` вика `OpenClawClient.complete` във фонови изпълнения.
 - Мрежа: `calendar-sync.ts` (Google Calendar), `budget-sync.ts` (Wallet), `push.ts` (Web Push), `recipe-imports.ts`/`recipe-refinements.ts`/`imported-step-photos.ts` (страници и снимки през `recipe-page`).
 - CPU и памет: `photo-jpeg.ts` (през `step-photos.ts` и `source-photos.ts`) декодира и преоразмерява снимки (`sharp`, `heic-decode`).
