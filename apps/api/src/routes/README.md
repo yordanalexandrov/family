@@ -28,6 +28,7 @@ HTTP повърхността на API-то: по един Fastify плъгин 
 - `appliances.ts:appliancesRoutes` – `GET|POST /api/appliances`, `PUT|DELETE /api/appliances/:id`.
 - `notifications.ts:notificationsRoutes` – `GET /api/notifications/vapid-key`, `PUT|DELETE /api/notifications/subscription`, `GET|PUT /api/notifications/settings`, `POST /api/notifications/test` (`vapid-key` и `test` отговарят 404 `push_disabled`, когато сървърът няма VAPID ключове – `requirePublicKey`). Служебният Рецептурко (роля `app`) получава 403 `forbidden` на всички тях (ADR-0014).
 - `inbox.ts:inboxRoutes` – `GET /api/inbox` (бутоните „Извадих“/„Аз“ или кой е отговорил; `inbox.changed` към засегнатите след отговор праща менюто, `app.menu` и преработката, чрез `inbox.answered`), `GET /api/inbox/unread-count`, `POST /api/inbox/read-all`, `POST /api/inbox/:id/read` (204; 404 за чужд или непознат запис), всички на действащия потребител (Входяща кутия, ADR-0015).
+- `mcp.ts:mcpRoutes` – `POST /mcp` (MCP, Streamable HTTP без сесии, JSON отговор), `GET|DELETE /mcp` са 405; само с `auth.mcpAudience` ([mcp](../mcp/README.md)).
 - `params.ts:idParamsSchema` – `{ id: uuid }` за `:id` параметрите.
 - `photo-form.ts:PHOTO_FIELD, missingPhoto, megabytes, photoTooLarge, IMMUTABLE` – общите помощни функции за multipart полето `photo` и грешките му и `cache-control` на всяка снимка.
 

@@ -1,0 +1,28 @@
+# mcp
+
+## Overview
+
+MCP сървърът на външния чат (GLOSSARY: Външен чат, ADR-0017, ADR-0018). Route-ът е `src/routes/mcp.ts`, входът е в `src/plugins/cloudflare-access.ts`. Тук са общият път на всяко извикване и инструментите, по един модул на тема, които викат същите `src/services` като REST route-овете.
+
+## Interface
+
+- `server.ts:createMcpServer` – сървърът върху списък от групи, за една връзка.
+- `tool.ts:defineTool, Tool, ToolGroup, ToolContext, READ_ONLY` – как се описва инструмент. `context.db` е базата, `context.about({ recipeId | applianceId })` слага записа в лога.
+- `tool-groups.ts:TOOL_GROUPS` – всички групи, в реда на инструкциите.
+- `instructions.ts:buildInstructions` – общите инструкции и по един раздел на група.
+- `tools/appliances.ts` – `list_appliances`. `tools/ingredients.ts` – `list_ingredients`.
+
+## Invariants
+
+- `server.ts:callTool` – невалиден вход и `ServiceRefusal` са отговор `isError` с текст на български, не грешка на протокола. `details` на отказа са JSON на следващия ред.
+- `server.ts:callTool` – неочаквана грешка не издава нищо на чата и се логва без съобщението си, защото то носи стойностите на заявката към базата.
+- `server.ts:callTool` – един ред `mcp tool` на извикване: `tool`, `outcome` (`ok`, `refused`, `failed`) и id на записа. Никога имейл, token или съдържание.
+- `tool.ts:Tool` – `input` е `z.strictObject`, за да се откаже сгрешено поле, вместо да се пренебрегне.
+
+## Side Effects
+
+- Пише в базата само през `src/services`. Логва през `request.log`.
+
+## Verification
+
+- Run: `pnpm --filter api test src/mcp src/routes/mcp.spec.ts` (нужна е тестовата база: `docker compose -p family-test --profile test up -d postgres-test`)

@@ -10,6 +10,12 @@ export const DEV_AUTH = {
   email: 'dev@example.com',
 } as const satisfies CloudflareAccessOptions;
 
+/** {@link DEV_AUTH} with the path `/mcp` on (CF_ACCESS_MCP_AUD is set), for specs of the external chat. */
+export const MCP_AUTH = {
+  ...DEV_AUTH,
+  mcpAudience: 'mcp-test-aud',
+} as const satisfies CloudflareAccessOptions;
+
 /**
  * The app as specs drive it with `app.inject()`: the test database and dev auth, passed explicitly because
  * `buildApp()` has no auth default. A spec overrides `databaseUrl` (e.g. an unreachable database), `auth` or

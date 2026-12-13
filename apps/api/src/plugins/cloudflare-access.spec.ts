@@ -9,11 +9,13 @@ import {
   SignJWT,
 } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildTestApp } from '../test/app.js';
+import { buildTestApp, DEV_AUTH, MCP_AUTH } from '../test/app.js';
+import { connectChat } from '../test/mcp.js';
 import { DANI } from '../test/users.js';
 
 const TEAM_DOMAIN = 'https://family-test.cloudflareaccess.com';
 const AUD = 'family-test-aud';
+const MCP_AUD = 'mcp-test-aud';
 const KID = 'access-test-key';
 const ALLOWED_EMAIL = 'dani@example.com';
 
@@ -30,6 +32,7 @@ beforeAll(async () => {
       mode: 'cloudflare',
       teamDomain: TEAM_DOMAIN,
       audience: AUD,
+      mcpAudience: MCP_AUD,
       allowedEmails: [ALLOWED_EMAIL],
       // Stands in for the team's /cdn-cgi/access/certs.
       jwks: createLocalJWKSet({ keys: [publicJwk] }),
@@ -172,5 +175,106 @@ describe('Cloudflare Access (AUTH_MODE=cloudflare)', () => {
     const response = await get('/healthz');
 
     expect(response.statusCode).toBe(200);
+  });
+});
+
+describe('/mcp (the external chat, its own Access application)', () => {
+  const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
+
+  function post(target: FastifyInstance, token?: string) {
+    return target.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers: {
+        accept: 'application/json, text/event-stream',
+        ...(token === undefined ? {} : { 'cf-access-jwt-assertion': token }),
+      },
+      payload: ping,
+    });
+  }
+
+  it('lets a chat in with a token of the MCP application, without an acting user', async () => {
+    const chat = await connectChat(app, {
+      'cf-access-jwt-assertion': await accessToken({ aud: [MCP_AUD] }),
+    });
+
+    await expect(chat.ping()).resolves.toEqual({});
+  });
+
+  it.each(['POST', 'GET', 'DELETE'] as const)(
+    'answers 401 missing_access_token to %s without a token',
+    async (method) => {
+      const response = await app.inject({ method, url: '/mcp' });
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({ error: 'missing_access_token' });
+    },
+  );
+
+  it.each([
+    ['of the family application', {}],
+    [
+      'that has expired',
+      {
+        aud: [MCP_AUD],
+        iat: secondsAgo(2 * 60 * 60),
+        nbf: secondsAgo(2 * 60 * 60),
+        exp: secondsAgo(60 * 60),
+      },
+    ],
+  ])(
+    'answers 401 invalid_access_token for a token %s',
+    async (_case, claims) => {
+      const response = await post(app, await accessToken(claims));
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({ error: 'invalid_access_token' });
+    },
+  );
+
+  it('answers 403 forbidden for an e-mail that is not in ALLOWED_EMAILS', async () => {
+    const response = await post(
+      app,
+      await accessToken({ aud: [MCP_AUD], email: 'stranger@example.com' }),
+    );
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ error: 'forbidden' });
+  });
+
+  it('does not open /api/* to a token of the MCP application', async () => {
+    const response = await get(
+      '/api/me',
+      await accessToken({ aud: [MCP_AUD] }),
+    );
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toMatchObject({ error: 'invalid_access_token' });
+  });
+
+  it('does not exist without an MCP audience, in both modes', async () => {
+    const { publicKey } = await generateKeyPair('RS256');
+    const cloudflare = buildTestApp({
+      auth: {
+        mode: 'cloudflare',
+        teamDomain: TEAM_DOMAIN,
+        audience: AUD,
+        allowedEmails: [ALLOWED_EMAIL],
+        jwks: createLocalJWKSet({ keys: [await exportJWK(publicKey)] }),
+      },
+    });
+    const dev = buildTestApp({ auth: DEV_AUTH });
+
+    for (const target of [cloudflare, dev]) {
+      expect((await post(target)).statusCode).toBe(404);
+      await target.close();
+    }
+  });
+
+  it('checks no token in dev mode', async () => {
+    const dev = buildTestApp({ auth: MCP_AUTH });
+
+    expect((await post(dev)).statusCode).toBe(200);
+    await dev.close();
   });
 });

@@ -135,6 +135,8 @@ const baseEnv = z.object({
   VAPID_PUBLIC_KEY: optional(base64url),
   VAPID_PRIVATE_KEY: optional(base64url),
   VAPID_SUBJECT: optional(vapidSubject),
+  // AUD tag of the external chat's own Access application (ADR-0018); without it the path `/mcp` does not exist.
+  CF_ACCESS_MCP_AUD: optional(z.string()),
   ...openClawFields(),
 });
 
@@ -148,6 +150,11 @@ const emailList = z
       .filter((email) => email.length > 0),
   )
   .pipe(z.array(z.email()).min(1));
+
+/** CF_ACCESS_MCP_AUD in `auth`: left out when not given, and then the path `/mcp` does not exist. */
+function mcpAudience(audience: string | undefined): { mcpAudience?: string } {
+  return audience === undefined ? {} : { mcpAudience: audience };
+}
 
 // Each AUTH_MODE turns its variables into `auth`, the options of the Cloudflare Access plugin.
 
@@ -164,11 +171,16 @@ const cloudflareEnv = baseEnv
     // A second gate behind the Access policy.
     ALLOWED_EMAILS: emailList,
   })
+  .refine((env) => env.CF_ACCESS_MCP_AUD !== env.CF_ACCESS_AUD, {
+    path: ['CF_ACCESS_MCP_AUD'],
+    message: 'must be another application than CF_ACCESS_AUD',
+  })
   .transform(
     ({
       AUTH_MODE,
       CF_ACCESS_TEAM_DOMAIN,
       CF_ACCESS_AUD,
+      CF_ACCESS_MCP_AUD,
       ALLOWED_EMAILS,
       ...env
     }) => ({
@@ -177,6 +189,7 @@ const cloudflareEnv = baseEnv
         mode: AUTH_MODE,
         teamDomain: CF_ACCESS_TEAM_DOMAIN,
         audience: CF_ACCESS_AUD,
+        ...mcpAudience(CF_ACCESS_MCP_AUD),
         allowedEmails: ALLOWED_EMAILS,
       },
     }),
@@ -192,9 +205,13 @@ const devEnv = baseEnv
     path: ['AUTH_MODE'],
     message: 'must be "cloudflare" when NODE_ENV is production',
   })
-  .transform(({ AUTH_MODE, DEV_USER_EMAIL, ...env }) => ({
+  .transform(({ AUTH_MODE, DEV_USER_EMAIL, CF_ACCESS_MCP_AUD, ...env }) => ({
     ...withOpenClaw(env),
-    auth: { mode: AUTH_MODE, email: DEV_USER_EMAIL },
+    auth: {
+      mode: AUTH_MODE,
+      email: DEV_USER_EMAIL,
+      ...mcpAudience(CF_ACCESS_MCP_AUD),
+    },
   }));
 
 const envSchema = z
@@ -253,7 +270,7 @@ const envSchema = z
 
 export type Config = z.infer<typeof envSchema>;
 
-/** How `/api/*` requests are authenticated; `allowedEmails` are lowercased. */
+/** How `/api/*` and `/mcp` requests are authenticated; `allowedEmails` are lowercased. No `mcpAudience` = no `/mcp`. */
 export type AuthConfig = Config['auth'];
 
 /** The VAPID key pair and subject from VAPID_*, when all three are set. */

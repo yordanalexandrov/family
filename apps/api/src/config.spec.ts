@@ -200,6 +200,32 @@ describe('loadConfig', () => {
       ).toThrow(/ALLOWED_EMAILS/);
     });
 
+    it('takes the AUD of the MCP application when it is given, in both modes', () => {
+      for (const env of [dev, cloudflare]) {
+        expect(
+          loadConfig({ ...env, CF_ACCESS_MCP_AUD: 'mcp-aud-tag' }),
+        ).toMatchObject({ auth: { mcpAudience: 'mcp-aud-tag' } });
+      }
+    });
+
+    it('has no MCP audience without CF_ACCESS_MCP_AUD or with an empty one', () => {
+      for (const env of [dev, cloudflare]) {
+        expect(loadConfig(env).auth.mcpAudience).toBeUndefined();
+        expect(
+          loadConfig({ ...env, CF_ACCESS_MCP_AUD: '' }).auth.mcpAudience,
+        ).toBeUndefined();
+      }
+    });
+
+    it('refuses one AUD for both applications: a chat token would open /api/*', () => {
+      expect(() =>
+        loadConfig({
+          ...cloudflare,
+          CF_ACCESS_MCP_AUD: cloudflare.CF_ACCESS_AUD,
+        }),
+      ).toThrow(/CF_ACCESS_MCP_AUD/);
+    });
+
     it('strips a trailing slash from the team domain so it matches the token issuer', () => {
       expect(
         loadConfig({ ...cloudflare, CF_ACCESS_TEAM_DOMAIN: `${TEAM_DOMAIN}/` }),

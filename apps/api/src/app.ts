@@ -37,6 +37,7 @@ import { healthRoutes } from './routes/health.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { ingredientsRoutes } from './routes/ingredients.js';
 import { loginRoutes } from './routes/login.js';
+import { mcpRoutes } from './routes/mcp.js';
 import { meRoutes } from './routes/me.js';
 import { mealReplacementsRoutes } from './routes/meal-replacements.js';
 import { menuRoutes } from './routes/menu.js';
@@ -153,7 +154,7 @@ export interface BuildAppOptions {
   logger?: FastifyServerOptions['logger'];
   databaseUrl: string;
   /**
-   * How `/api/*` requests are authenticated, never defaulted: `server.ts` passes `config.auth`
+   * How `/api/*` and `/mcp` requests are authenticated, never defaulted: `server.ts` passes `config.auth`
    * (`loadConfig()` refuses dev mode in production), specs go through `buildTestApp()` in `src/test/app.ts`.
    */
   auth: CloudflareAccessOptions;
@@ -414,6 +415,10 @@ export function buildApp({
   app.register(eventsRoutes);
   app.register(notificationsRoutes);
   app.register(inboxRoutes);
+  // The external chat (ADR-0018): without an Access application of its own there is no path `/mcp`.
+  if (auth.mcpAudience) {
+    app.register(mcpRoutes);
+  }
 
   return app;
 }

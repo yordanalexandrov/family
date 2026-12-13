@@ -181,6 +181,11 @@ export async function listIngredientNames(db: DbExecutor): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
+/** Every ingredient, by name. */
+export function listIngredients(db: DbExecutor): Promise<Ingredient[]> {
+  return db.select(ingredientColumns).from(ingredient).orderBy(ingredient.name);
+}
+
 /** The whole registry as `recipe.normalize` links lines to it: id, canonical name and base unit, by name. */
 export async function listRegistryIngredients(
   db: DbExecutor,

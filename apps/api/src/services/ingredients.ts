@@ -9,6 +9,7 @@ import { isUniqueViolation } from '../db/errors.js';
 import {
   findIngredientByName,
   insertIngredient,
+  listIngredients,
   searchIngredients,
   updateIngredient,
 } from '../db/repositories/ingredients.js';
@@ -23,6 +24,11 @@ export function findIngredients(
   { q }: IngredientsQuery,
 ): Promise<Ingredient[]> {
   return searchIngredients(db, { q, limit: SEARCH_LIMIT });
+}
+
+/** The whole registry, by name: the external chat picks from it, where the screens search. */
+export function getIngredientRegistry(db: Db): Promise<Ingredient[]> {
+  return listIngredients(db);
 }
 
 /** `input.name` is canonical already (`createIngredientSchema` normalizes it); a taken name is a `ConflictError`. */
