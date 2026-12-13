@@ -9,6 +9,7 @@ import {
   type RecipeNormalizeInput,
   type RecipeNormalizeOutput,
   type RecipeNormalizeSource,
+  withoutSameServingsComponents,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
 import {
@@ -164,7 +165,7 @@ export function createRecipeImportStore(): ContractRequestStore<
 
     async onDone(tx, request, output, prepared) {
       if (output.recipe) {
-        const { recipe } = output;
+        const recipe = withoutSameServingsComponents(output.recipe);
         const { steps, dropped } = await stepsWithPhotos(
           tx,
           stepsOfAll(recipe),
