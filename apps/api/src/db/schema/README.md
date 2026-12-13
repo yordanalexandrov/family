@@ -15,7 +15,7 @@
 - `food.ts:ingredient, recipe, recipeComponent, recipeIngredient, recipeLink` – `ingredient`, `recipe`, `recipe_component`, `recipe_ingredient`, `recipe_link` (Свързана рецепта, ADR-0019).
 - `food.ts:recipeSuggestionRequest, recipeImportRequest, recipeSuggestion, recipeRefineRequest, recipeRevisionRequest, cookingQuestionRequest` – `recipe_suggestion_request`, `recipe_import_request`, `recipe_suggestion`, `recipe_refine_request`, `recipe_revision_request`, `cooking_question_request`.
 - `menu.ts:mealPlan, meal, mealExtra, mealVote, mealComment, mealChange, menuProposalRequest, mealReplaceRequest, menuReworkRequest` – `meal_plan`, `meal`, `meal_extra` (Допълнение към ястие, ADR-0019), `meal_vote`, `meal_comment`, `meal_removal`, `menu_proposal_request`, `meal_replace_request`, `menu_rework_request`.
-- `notifications.ts:pushSubscription, notificationSetting, notificationLog, menuActivity, inboxItem` – `push_subscription`, `notification_setting`, `notification_log`, `menu_activity`, `inbox_item` (Входяща кутия, ADR-0015).
+- `notifications.ts:pushSubscription, notificationSetting, notificationLog, menuActivity, MENU_ACTIVITY_KINDS, inboxItem` – `push_subscription`, `notification_setting`, `notification_log`, `menu_activity`, `inbox_item` (Входяща кутия, ADR-0015).
 - `pantry.ts:pantryItem` – `pantry_item`.
 - `shopping.ts:shoppingList, shoppingItem, shoppingMeal` – `shopping_list`, `shopping_item`, `shopping_meal`.
 - `step-photo.ts:stepPhoto` – `step_photo` (байтовете са `columns.ts:bytea`).

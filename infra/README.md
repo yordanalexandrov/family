@@ -47,6 +47,13 @@ curl -si http://127.0.0.1:18098/api/me | head -1           # винаги 404
 docker compose -p family logs api | grep 'mcp tool'        # кой инструмент, как е завършил, id на рецептата или уреда
 ```
 
+### Свързване на клиент
+
+Адресът е `https://mcp.yo-po.eu/mcp`, входът е OAuth без Client ID и secret, с имейл от policy-то на приложението. Стъпките са проверени на 2026-12-13.
+
+- **Claude:** в web Settings → Connectors → Add custom connector. Телефонът ползва конектора от същия акаунт.
+- **ChatGPT:** в web `chatgpt.com/plugins` → „+“ → Add custom MCP server, Create as a plugin, после инсталиране. В чата се избира с „@“.
+
 ## Backup и възстановяване
 
 `backup` прави `pg_dump -Fc` всяка нощ в 03:00 (`TZ`) във `/srv/family/backups/family-YYYY-MM-DD.dump` и трие dump-овете на 15 и повече дни (`find -mtime +14`), така че остават около 15. Файловете са достъпни само за root.

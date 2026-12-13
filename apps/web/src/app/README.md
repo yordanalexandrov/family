@@ -6,6 +6,7 @@
 ## Interface
 - `App.tsx:App` — корен: `QueryClientProvider`, `ServerEvents` (`useServerEvents`, `useAppBadge`, `usePushFollowsActingUser`, `useRecipesAtHand`), `TimersProvider` над `RouterProvider`
 - `router.tsx:createAppRouter`, `router.tsx:AppRouter` — router-ът и типът му; пътища `/`, `/calendar`, `/settings`, `/who`, `/device`, `/recipes`, `/recipes/new`, `/recipes/$id`, `/recipes/$id/edit`, `/recipes/$id/cook`, `/menu`, `/shopping`, `/pantry`, `/recipes/suggest`, `/recipes/suggest/$requestId`, `/recipes/suggest/$requestId/$suggestionId`, `/recipes/import`, `/recipes/import/$requestId` и само в dev `/dev/glass`
+- `navigation-route.ts:isAppNavigation`, `NAVIGATION_DENYLIST` — дали навигация се отговаря от service worker-а с `index.html`
 - `query-client.ts:createQueryClient` — `QueryClient` с `QueryCache.onError` и подаваем `retry`
 - `stored-setting.ts:storedSetting` — фабрика `{read, write, notify, subscribe}` за настройка в localStorage, за `useSyncExternalStore`
 - `device-mode.ts:DeviceMode`, `DEVICE_MODES`, `parseDeviceMode`, `isPersonalDevice`, `isInteractiveDevice`, `readDeviceMode`, `useDeviceMode` — режим на устройството `phone | browser | kiosk | tv`
