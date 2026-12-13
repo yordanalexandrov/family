@@ -31,8 +31,9 @@ import { isRecord, withoutNulls } from './strict-mode.js';
 
 /**
  * AI contract `recipe.normalize` (GLOSSARY: Внасяне на рецепта): a foreign recipe (pasted text, a page the api
- * fetched by its link, or a photo sent next to the JSON as an image) and the whole ingredient registry in → exactly one normalized recipe with its lines linked to the
- * registry and its sauce, marinade or side separated as parts, or none and the reason in `noResults`. Everything the agent writes is in Bulgarian.
+ * fetched by its link, or a photo sent next to the JSON as an image) and the whole ingredient registry in → exactly one
+ * normalized recipe with its lines linked to the registry and its sauce, marinade or side separated as parts, or none
+ * and the reason in `noResults`. Everything the agent writes is in Bulgarian.
  */
 
 /** Longest pasted text of an import. */
@@ -272,8 +273,8 @@ const normalizedRecipeFields = {
   ingredients: z.array(importedIngredientSchema).min(1),
   ...methodFields,
   /**
-   * GLOSSARY: Компонент — a part written for other servings or made as a batch that keeps (pesto, dough for two
-   * pizzas), at most 3; `[]` (or absent) when there is none. Its lines point to it with `component`.
+   * GLOSSARY: Компонент — what stays in the recipe but is written for other servings or made as its own batch (dough
+   * for two pizzas), at most 3; `[]` (or absent) when there is none. Its lines point to it with `component`.
    */
   components: recipeComponentsSchema,
   /** The parts separated from it, in the source's order; `[]` (or absent) when there is none. */
@@ -361,8 +362,7 @@ const recipeNormalizeWireSchema = z.object({
 /**
  * JSON Schema of the output for `response_format: { type: 'json_schema', strict: true }`. The rules across fields
  * (one of `ingredientId`/`newProduct`, ids from the registry, a pinch without quantity, a photo on one step only, recipe
- * or `noResults`) are not
- * expressible there; the API still parses with {@link recipeNormalize}'s `outputSchema`.
+ * or `noResults`) are not expressible there; the API still parses with {@link recipeNormalize}'s `outputSchema`.
  */
 const RECIPE_NORMALIZE_RESPONSE_JSON_SCHEMA = z.toJSONSchema(
   recipeNormalizeWireSchema,
