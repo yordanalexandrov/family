@@ -323,13 +323,96 @@ describe('unmergePart', () => {
     expect(stepTexts(onlySide)[0]).toBe('Изпечи картофите.');
     expect(lines(onlySide).map(([name]) => name)).toEqual(['пиле', 'картоф']);
     // Фурната на останалата част не си отива с другата.
-    expect(preparationOf(onlySide)).toEqual([
-      ['other', 'фурна 200° · с вентилатор'],
-    ]);
+    expect(preparationOf(onlySide)).toEqual([['oven', '200']]);
     const onlySauce = unmergePart(both, 'side');
     expect(componentsOf(onlySauce)).toEqual([['Чимичури', '6']]);
     expect(preparationOf(onlySauce)).toEqual([['oven', '200']]);
     expect(unmergePart(onlySide, 'side')).toEqual(main);
     expect(unmergePart(onlySauce, 'sauce')).toEqual(main);
+  });
+
+  describe('фурната на оставащата част, станала текст заради фурната на върнатата', () => {
+    const sauce = part({ preparation: [oven('180')] });
+    const side = part(
+      { title: 'Картофи', preparation: [oven('200'), prep()] },
+      'side',
+    );
+    const both = merged(main, sauce, side);
+    const withSideOven = (
+      change: (
+        item: PreparationItemValues,
+      ) => RecipeFormValues['preparation'][number][],
+    ): RecipeFormValues => ({
+      ...both,
+      preparation: both.preparation.flatMap((item) =>
+        item.text.startsWith('фурна') ? change(item) : [item],
+      ),
+    });
+
+    it('става пак фурна на мястото си и си отива с частта си', () => {
+      expect(preparationOf(both)).toEqual([
+        ['oven', '180'],
+        ['other', 'фурна 200° · с вентилатор'],
+        ['other', 'извади тавата'],
+      ]);
+
+      const onlySide = unmergePart(both, 'sauce');
+
+      expect(preparationOf(onlySide)).toEqual([
+        ['oven', '200'],
+        ['other', 'извади тавата'],
+      ]);
+      expect(preparationOf(merged(onlySide, sauce))).toEqual([
+        ['oven', '200'],
+        ['other', 'извади тавата'],
+        ['other', 'фурна 180° · с вентилатор'],
+      ]);
+      expect(unmergePart(onlySide, 'side')).toEqual(main);
+    });
+
+    it('редактирана остава, както е написана, а махната не се връща', () => {
+      const edited = withSideOven((item) => [
+        { ...item, text: 'загрей фурната на 200' },
+      ]);
+      const timed = withSideOven((item) => [{ ...item, minutesBefore: 30 }]);
+      const removed = withSideOven(() => []);
+
+      expect(preparationOf(unmergePart(edited, 'sauce'))[0]).toEqual([
+        'other',
+        'загрей фурната на 200',
+      ]);
+      expect(preparationOf(unmergePart(timed, 'sauce'))[0]).toEqual([
+        'other',
+        'фурна 200° · с вентилатор',
+      ]);
+      expect(preparationOf(unmergePart(removed, 'sauce'))).toEqual([
+        ['other', 'извади тавата'],
+      ]);
+    });
+
+    it('при още една такава част фурна става само първата', () => {
+      const third = part(
+        { title: 'Гъби', preparation: [oven('220')] },
+        'mushrooms',
+      );
+
+      expect(preparationOf(unmergePart(merged(both, third), 'sauce'))).toEqual([
+        ['oven', '200'],
+        ['other', 'извади тавата'],
+        ['other', 'фурна 220° · с вентилатор'],
+      ]);
+    });
+
+    it('остава текст, докато основната има своя фурна', () => {
+      const baked = form({ ...main, preparation: [oven('250')] });
+
+      expect(
+        preparationOf(unmergePart(merged(baked, sauce, side), 'sauce')),
+      ).toEqual([
+        ['oven', '250'],
+        ['other', 'фурна 200° · с вентилатор'],
+        ['other', 'извади тавата'],
+      ]);
+    });
   });
 });

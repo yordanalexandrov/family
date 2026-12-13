@@ -1,4 +1,4 @@
-import type { Ingredient } from '@family/shared';
+import { type Ingredient, tagsOfKind } from '@family/shared';
 import { useId, useState } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { formatServings } from '../../lib/format';
@@ -7,6 +7,7 @@ import { KindBadge } from '../recipes/KindBadge';
 import { LinkedRecipePicker } from '../recipes/LinkedRecipePicker';
 import { RecipeForm } from '../recipes/RecipeForm';
 import {
+  hasNutrition,
   ingredientLineName,
   type RecipeFormValues,
 } from '../recipes/recipe-form-values';
@@ -14,6 +15,7 @@ import { DuplicateWarning } from './DuplicateWarning';
 import {
   type CheckedPart,
   type PartChoice,
+  type PartEdit,
   type PartReview,
   partTitle,
 } from './part-review';
@@ -28,8 +30,8 @@ interface ImportPartsProps {
   mergeProblem: (part: PartReview) => string | undefined;
   /** Нов избор за част; „Остави в рецептата“ идва само без `mergeProblem`. */
   onChoose: (id: string, next: PartChoice) => void;
-  /** Промяна на полетата на една част, от сегашното ѝ състояние. */
-  onChange: (id: string, change: (part: PartReview) => PartReview) => void;
+  /** Редактирани полета на частта или „Създай въпреки това“. */
+  onEdit: (part: PartReview, change: PartEdit) => void;
   /** Предложен нов продукт е създаден или свързан в част. */
   onNewProductLinked: (name: string, ingredient: Ingredient) => void;
 }
@@ -45,7 +47,7 @@ export function ImportParts({
   showMissing,
   mergeProblem,
   onChoose,
-  onChange,
+  onEdit,
   onNewProductLinked,
 }: ImportPartsProps) {
   const headingId = useId();
@@ -70,7 +72,7 @@ export function ImportParts({
           mergeProblem={mergeProblem}
           onChoose={(next) => onChoose(part.id, next)}
           onAcceptDuplicate={(acceptedDuplicate) =>
-            onChange(part.id, (current) => ({ ...current, acceptedDuplicate }))
+            onEdit(part, { acceptedDuplicate })
           }
           onEdit={() => setEditingId(part.id)}
         />
@@ -80,11 +82,7 @@ export function ImportParts({
           <RecipeForm
             controlled={{
               values: editing.values,
-              onChange: (next) =>
-                onChange(editing.id, (part) => ({
-                  ...part,
-                  values: typeof next === 'function' ? next(part.values) : next,
-                })),
+              onChange: (values) => onEdit(editing, { values }),
             }}
             requireResolvedIngredients
             onNewProductLinked={onNewProductLinked}
@@ -277,6 +275,8 @@ function MergedPart({ part: { values, revised } }: { part: CheckedPart }) {
     ...(values.yieldText.trim() ? ['добивът'] : []),
     ...(values.tips.trim() ? ['съветите'] : []),
     ...(values.appliance ? ['уредът'] : []),
+    ...(tagsOfKind(values.kind, values.tags).length > 0 ? ['таговете'] : []),
+    ...(hasNutrition(values.nutrition) ? ['хранителната стойност'] : []),
     ...(values.linkedRecipes.length > 0 ? ['„Върви с“'] : []),
   ];
   return (

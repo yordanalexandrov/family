@@ -79,7 +79,16 @@ async function review({
   const approved: ApproveSuggestionInput[] = [];
   const created: Ingredient[] = [];
   const registry = () => [chicken, salt, ...created];
+  const api = {
+    /** Рецептите със заглавие на част, както ги дава следващото четене на внасянето. */
+    partDuplicates,
+    /** Следващите четения на внасянето чакат това. */
+    hold: Promise.resolve(),
+  };
   server.use(
+    http.get('/api/recipe-imports', () =>
+      HttpResponse.json({ requests: [doneImport] }),
+    ),
     http.get('/api/recipes', ({ request }) => {
       const search = new URL(request.url).searchParams;
       const q = (search.get('q') ?? '').toLocaleLowerCase('bg');
@@ -89,17 +98,18 @@ async function review({
           .map(toSummary),
       });
     }),
-    http.get(`/api/recipe-imports/${importId}`, () =>
-      HttpResponse.json({
+    http.get(`/api/recipe-imports/${importId}`, async () => {
+      await api.hold;
+      return HttpResponse.json({
         request: doneImport,
         suggestion: {
           ...importedSuggestion,
           payload: { ...payload, ingredients, parts },
-          ...(partDuplicates ? { partDuplicates } : {}),
+          ...(api.partDuplicates ? { partDuplicates: api.partDuplicates } : {}),
         },
         ingredients: [chicken, salt],
-      } satisfies RecipeImportDetail),
-    ),
+      } satisfies RecipeImportDetail);
+    }),
     http.get('/api/ingredients', ({ request }) => {
       const q = new URL(request.url).searchParams.get('q') ?? '';
       return HttpResponse.json({
@@ -139,7 +149,7 @@ async function review({
   setUpDevice('phone', dani.id);
   renderApp(`/recipes/import/${importId}`);
   await screen.findByRole('button', { name: 'Одобри' });
-  return { approved, created, user: userEvent.setup() };
+  return { approved, created, api, user: userEvent.setup() };
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -148,6 +158,17 @@ const part = (name: string) => within(screen.getByRole('article', { name }));
 
 const approve = (user: User) =>
   user.click(screen.getByRole('button', { name: 'Одобри' }));
+
+/** Излиза от прегледа към „Внеси рецепта“ и го отваря пак от „Последни“: първо е от кеша, после се чете наново. */
+async function reopen(user: User, whileAway: () => void) {
+  await user.click(screen.getByRole('link', { name: '← Внеси рецепта' }));
+  const link = await screen.findByRole('link', {
+    name: new RegExp(payload.title),
+  });
+  whileAway();
+  await user.click(link);
+  await screen.findByRole('button', { name: 'Одобри' });
+}
 
 /** Отваря частта за редакция; връща листа ѝ. */
 async function edit(user: User, name: string) {
@@ -327,6 +348,61 @@ describe('Отделените части при преглед на внася�
         recipeId: chimichurri.id,
       },
     ]);
+  });
+
+  it('рецепта със същото име, записана след първото отваряне, се избира и при преглед от кеша', async () => {
+    const { approved, api, user } = await review({
+      parts: [ricePart],
+      recipes: [riceSide],
+    });
+    const radio = (name: string) =>
+      part('Ориз с масло').getByRole('radio', { name });
+    expect(radio('Нова рецепта')).toBeChecked();
+
+    await reopen(user, () => {
+      api.partDuplicates = {
+        [ricePart.id]: { id: riceSide.id, title: ricePart.title },
+      };
+    });
+
+    await waitFor(() => expect(radio('Ползвай моята…')).toBeChecked());
+    await approve(user);
+    await waitFor(() => expect(approved).toHaveLength(1));
+    expect(approved[0]?.parts).toEqual([
+      { partId: ricePart.id, choice: 'existing', recipeId: riceSide.id },
+    ]);
+  });
+
+  it('вече редактирана нова част остава нова, но рецептата, записана междувременно, предупреждава и спира', async () => {
+    const { approved, api, user } = await review({
+      parts: [ricePart],
+      recipes: [riceSide],
+    });
+    let answer = () => {};
+    await reopen(user, () => {
+      api.partDuplicates = {
+        [ricePart.id]: { id: riceSide.id, title: ricePart.title },
+      };
+      api.hold = new Promise((resolve) => {
+        answer = resolve;
+      });
+    });
+    const sheet = await edit(user, 'Ориз с масло');
+    await user.type(sheet.getByRole('textbox', { name: 'Добив' }), 'една купа');
+    await user.click(sheet.getByRole('button', { name: 'Готово' }));
+    answer();
+
+    const card = part('Ориз с масло');
+    expect(
+      await card.findByText('Има рецепта със същото заглавие'),
+    ).toBeInTheDocument();
+    expect(card.getByRole('radio', { name: 'Нова рецепта' })).toBeChecked();
+    expect(card.getByText(/една купа/)).toBeInTheDocument();
+    await approve(user);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '„Ориз с масло“: има рецепта със същото заглавие',
+    );
+    expect(approved).toEqual([]);
   });
 
   it('„Ползвай моята…“ търси в регистъра; изборът и редакцията се пазят при смяна напред-назад', async () => {
@@ -825,5 +901,74 @@ describe('Отделените части при преглед на внася�
     expect(
       part('Ориз с масло').getByRole('radio', { name: 'Нова рецепта' }),
     ).toBeChecked();
+  });
+
+  it('част, слята докато поправката чака, се връща към избора отпреди сливането, и с ръчно избраната рецепта', async () => {
+    const saucePart = {
+      ...ricePart,
+      id: chimichurriPart.id,
+      title: 'Чимичури',
+    };
+    const { approved, user } = await review({
+      parts: [ricePart, saucePart],
+      partDuplicates: {
+        [saucePart.id]: { id: chimichurri.id, title: chimichurri.title },
+      },
+      recipes: [riceSide, chimichurri],
+    });
+    const radio = (name: string, choice: string) =>
+      part(name).getByRole('radio', { name: choice });
+    // И двете са различни от избора по подразбиране.
+    await user.click(radio('Ориз с масло', 'Ползвай моята…'));
+    await user.click(
+      await within(screen.getByRole('dialog')).findByRole('button', {
+        name: /Бял ориз/,
+      }),
+    );
+    await user.click(radio('Чимичури', 'Нова рецепта'));
+    const { instruction } = answerRevision();
+    const revise = await askRevision(user, instruction);
+    await revise.findByRole('button', { name: 'Приеми' });
+    await user.keyboard('{Escape}');
+    await user.click(radio('Ориз с масло', keep));
+    await user.click(radio('Чимичури', keep));
+
+    await user.click(screen.getByRole('button', { name: '✏️ Поправи с AI' }));
+    await user.click(
+      await within(
+        screen.getByRole('dialog', { name: 'Поправи с AI' }),
+      ).findByRole('button', { name: 'Приеми' }),
+    );
+
+    expect(radio('Ориз с масло', 'Ползвай моята…')).toBeChecked();
+    expect(
+      part('Ориз с масло').getByText('Ползва се „Бял ориз“'),
+    ).toBeInTheDocument();
+    expect(radio('Чимичури', 'Нова рецепта')).toBeChecked();
+    expect(approved).toEqual([]);
+  });
+
+  it('„Не влизат“ назовава и таговете, и хранителната стойност, добавени в частта', async () => {
+    const { user } = await review({ parts: [ricePart] });
+    await user.click(part('Ориз с масло').getByRole('radio', { name: keep }));
+    expect(part('Ориз с масло').getByText(/^Не влизат/)).toHaveTextContent(
+      'Не влизат: времето.',
+    );
+
+    await user.click(
+      part('Ориз с масло').getByRole('radio', { name: 'Нова рецепта' }),
+    );
+    const sheet = await edit(user, 'Ориз с масло');
+    await user.click(sheet.getByRole('button', { name: 'бързо' }));
+    await user.type(
+      sheet.getByRole('textbox', { name: 'Енергия (kcal)', hidden: true }),
+      '120',
+    );
+    await user.click(sheet.getByRole('button', { name: 'Готово' }));
+    await user.click(part('Ориз с масло').getByRole('radio', { name: keep }));
+
+    expect(part('Ориз с масло').getByText(/^Не влизат/)).toHaveTextContent(
+      'Не влизат: времето, таговете, хранителната стойност.',
+    );
   });
 });

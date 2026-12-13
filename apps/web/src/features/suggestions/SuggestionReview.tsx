@@ -32,8 +32,12 @@ import { ImportParts, showPart } from './ImportParts';
 import { mergePart, unmergePart } from './merge-part';
 import {
   checkPart,
+  choosePart,
+  editPart,
+  initialParts,
   linkLimitText,
   type PartChoice,
+  type PartEdit,
   type PartReview,
   partBlocker,
   partDecisions,
@@ -243,8 +247,12 @@ export function ReviewSuggestion({
       (current) =>
         current && (typeof next === 'function' ? next(current) : next),
     );
-  const [parts, setParts] = useState(() =>
-    suggestion.origin === 'import' ? partReviews(suggestion, linked) : [],
+  const [partStates, setPartStates] = useState(() =>
+    suggestion.origin === 'import' ? initialParts(suggestion, linked) : [],
+  );
+  const parts = partReviews(
+    partStates,
+    suggestion.origin === 'import' ? suggestion.partDuplicates : undefined,
   );
   /** Защо частта не може да остане в рецептата, с полетата, както са сега; `undefined`, ако може. */
   const mergeProblem = (part: PartReview) => {
@@ -252,7 +260,7 @@ export function ReviewSuggestion({
     return result && !result.ok ? result.reason : undefined;
   };
   /** „Остави в рецептата“ влива частта в основната, а друг избор за слята част я вади оттам. */
-  const choosePart = (id: string, next: PartChoice) => {
+  const onChoosePart = (id: string, next: PartChoice) => {
     const part = parts.find((candidate) => candidate.id === id);
     if (!values || !part) {
       return;
@@ -266,12 +274,18 @@ export function ReviewSuggestion({
     } else if (part.choice === 'merged') {
       setValues(unmergePart(values, id));
     }
-    setParts((current) =>
-      current.map((candidate) =>
-        candidate.id === id ? { ...candidate, ...next } : candidate,
+    setPartStates((current) =>
+      current.map((state) =>
+        state.id === id ? choosePart(state, part, next) : state,
       ),
     );
   };
+  const onEditPart = (shown: PartReview, change: PartEdit) =>
+    setPartStates((current) =>
+      current.map((state) =>
+        state.id === shown.id ? editPart(state, shown, change) : state,
+      ),
+    );
   /** „Одобри“ е спряно от част: оттук нататък прегледът показва какво липсва, докато не се оправи. */
   const [attempted, setAttempted] = useState(false);
   /** Новите продукти, вече свързани в прегледа, по предложеното име: поправка, която ги връща, не ги иска пак. */
@@ -286,7 +300,7 @@ export function ReviewSuggestion({
       ingredients: linkNewProduct(form.ingredients, name, ingredient),
     });
     changeValues(link);
-    setParts((current) =>
+    setPartStates((current) =>
       current.map((part) => ({
         ...part,
         values: link(part.values),
@@ -513,12 +527,8 @@ export function ReviewSuggestion({
             showMissing={attempted}
             onNewProductLinked={linkProduct}
             mergeProblem={mergeProblem}
-            onChoose={choosePart}
-            onChange={(id, change) =>
-              setParts((current) =>
-                current.map((part) => (part.id === id ? change(part) : part)),
-              )
-            }
+            onChoose={onChoosePart}
+            onEdit={onEditPart}
           />
         </RecipeForm>
       )}
@@ -537,7 +547,7 @@ export function ReviewSuggestion({
               }
               return { ...next, ingredients: rows };
             });
-            setParts((current) =>
+            setPartStates((current) =>
               partsAfterRevision(current, snapshot.mergedParts),
             );
             setAcceptedRevision(accepted);

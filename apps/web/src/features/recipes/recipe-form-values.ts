@@ -45,6 +45,13 @@ export interface FromPart {
   partId?: string | undefined;
 }
 
+/**
+ * Елемент от подготовката във формата. `ovenAsText` е фурната на отделена част, влята като текст, защото рецептата вече е
+ * имала фурна: `unmergePart` я връща като фурна, когато мястото се освободи.
+ */
+export type FormPreparationItem = PreparationItemValues &
+  FromPart & { ovenAsText?: PreparationItemValues };
+
 /** Стъпка във формата: текстът и снимката ѝ. */
 export type StepValues = RecipeStep & FromPart;
 
@@ -172,7 +179,7 @@ export interface RecipeFormValues {
   /** Стъпките с текста им и снимката им, ако има: при местене и махане снимката върви със стъпката. */
   steps: StepValues[];
   /** GLOSSARY: Подготовка. Елементите в реда им, като в полетата. */
-  preparation: (PreparationItemValues & FromPart)[];
+  preparation: FormPreparationItem[];
   /** GLOSSARY: Компонент. В реда им; редовете им са в `ingredients` с техния `key`. */
   components: ComponentValues[];
   ingredients: IngredientRowValues[];
@@ -313,9 +320,14 @@ export function parseNumber(text: string): number | undefined {
   return trimmed === '' ? undefined : Number(trimmed.replace(',', '.'));
 }
 
+/** Попълнено ли е поне едно поле на хранителната стойност. */
+export function hasNutrition(values: NutritionValues): boolean {
+  return NUTRITION_KEYS.some((key) => values[key].trim() !== '');
+}
+
 /** Всички полета празни = без стойност; иначе празно поле е `NaN` и schema-та го спира. */
 function valuesToNutrition(values: NutritionValues): Nutrition | undefined {
-  if (NUTRITION_KEYS.every((key) => values[key].trim() === '')) {
+  if (!hasNutrition(values)) {
     return undefined;
   }
   return Object.fromEntries(

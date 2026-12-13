@@ -40,6 +40,7 @@ import {
   type ComponentValues,
   emptyIngredientRow,
   emptyRecipeFormValues,
+  hasNutrition,
   type IngredientRowValues,
   ingredientLineName,
   ingredientLineText,
@@ -407,9 +408,7 @@ export function RecipeForm({
     added: boolean;
   } | null>(null);
   /** Хранителната стойност е разгъната отначало, ако рецептата идва с такава. */
-  const [hasNutrition] = useState(() =>
-    Object.values(values.nutrition).some((value) => value.trim() !== ''),
-  );
+  const [nutritionOpen] = useState(() => hasNutrition(values.nutrition));
   const nutritionRef = useRef<HTMLDetailsElement>(null);
   const errorIdPrefix = useId();
   const formId = useId();
@@ -964,7 +963,7 @@ export function RecipeForm({
           className="recipe-form__section recipe-form__wide recipe-form__more"
           ref={nutritionRef}
           // Само началното състояние: после е на човека, а запис с грешка тук само разгъва.
-          open={hasNutrition}
+          open={nutritionOpen}
         >
           <summary className="recipe-form__more-summary">
             Хранителна стойност

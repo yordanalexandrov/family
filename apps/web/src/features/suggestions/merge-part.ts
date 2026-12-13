@@ -14,6 +14,8 @@ import {
 import {
   type ComponentValues,
   componentErrors,
+  type FormPreparationItem,
+  type FromPart,
   type IngredientRowValues,
   parseNumber,
   type RecipeFormValues,
@@ -142,23 +144,24 @@ export function mergePart(
 
 /**
  * Връща „Остави в рецептата“: маха редовете, стъпките, подготовката и компонентите, дошли от частта, дори редактирани или
- * разместени. Ред на основната, преместен в компонент на частта, остава като главен.
+ * разместени. Ред на основната, преместен в компонент на частта, остава като главен. Ако рецептата остане без фурна, фурната
+ * на друга слята част, станала текст, пак е фурна (`withOvenBack`).
  */
 export function unmergePart(
   main: RecipeFormValues,
   partId: string,
 ): RecipeFormValues {
-  const own = (item: { partId?: string | undefined }) => item.partId !== partId;
+  const notFromPart = (item: FromPart) => item.partId !== partId;
   const removed = new Set(
-    main.components.filter((item) => !own(item)).map(({ key }) => key),
+    main.components.filter((item) => !notFromPart(item)).map(({ key }) => key),
   );
   return {
     ...main,
-    steps: main.steps.filter(own),
-    preparation: main.preparation.filter(own),
-    components: main.components.filter(own),
+    steps: main.steps.filter(notFromPart),
+    preparation: withOvenBack(main.preparation.filter(notFromPart)),
+    components: main.components.filter(notFromPart),
     ingredients: main.ingredients
-      .filter(own)
+      .filter(notFromPart)
       .map((row) =>
         row.component !== undefined && removed.has(row.component)
           ? { ...row, component: undefined }
@@ -194,18 +197,49 @@ function scaled(
 function addedPreparation(
   main: RecipeFormValues,
   items: readonly PreparationItemValues[],
-): PreparationItemValues[] {
+): FormPreparationItem[] {
   const taken = main.preparation.find(({ kind }) => kind === 'oven');
-  return items.flatMap((item) => {
+  return items.flatMap((item): FormPreparationItem[] => {
     if (item.kind === null) {
       return [];
     }
     if (item.kind !== 'oven' || !taken) {
       return [item];
     }
-    const label = preparationValuesLabel(item);
-    return taken.partId === undefined && preparationValuesLabel(taken) === label
+    return taken.partId === undefined &&
+      preparationValuesLabel(taken) === preparationValuesLabel(item)
       ? []
-      : [{ ...emptyPreparationItem(), kind: 'other', text: `фурна ${label}` }];
+      : [
+          {
+            ...emptyPreparationItem(),
+            kind: 'other',
+            text: ovenText(item),
+            ovenAsText: item,
+          },
+        ];
   });
+}
+
+/** Фурната на част като текст, когато рецептата вече има фурна: „фурна 200° · с вентилатор“. */
+function ovenText(oven: PreparationItemValues): string {
+  return `фурна ${preparationValuesLabel(oven)}`;
+}
+
+/** Подготовка без фурна: първата, станала текст (`addedPreparation`) и нередактирана оттогава, пак е фурна, на мястото си. */
+function withOvenBack(items: FormPreparationItem[]): FormPreparationItem[] {
+  if (items.some(({ kind }) => kind === 'oven')) {
+    return items;
+  }
+  const index = items.findIndex(
+    ({ ovenAsText, kind, text, minutesBefore }) =>
+      ovenAsText !== undefined &&
+      kind === 'other' &&
+      text === ovenText(ovenAsText) &&
+      minutesBefore === null,
+  );
+  return items.map((item, at) =>
+    at === index && item.ovenAsText
+      ? { ...item.ovenAsText, partId: item.partId }
+      : item,
+  );
 }

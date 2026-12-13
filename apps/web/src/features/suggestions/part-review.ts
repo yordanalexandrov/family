@@ -1,5 +1,6 @@
 import {
   canonicalTitle,
+  countLinkedRecipes,
   type DuplicateOf,
   type ImportedSuggestion,
   type Ingredient,
@@ -8,6 +9,7 @@ import {
   type PartDecision,
   type RecipeSummary,
 } from '@family/shared';
+import type { SetStateAction } from 'react';
 import {
   type RecipeFormValues,
   toRecipeInput,
@@ -23,22 +25,38 @@ export interface SuggestedTitle {
 }
 
 /**
- * Отделена част в прегледа: изборът за нея и редактираните ѝ полета. Полетата остават и докато е избрано друго, за да ги
- * намери човекът, ако се върне на „Нова рецепта“.
+ * Отделена част, както прегледът я пази: само каквото е направил човекът. Рецептата със същото име и изборът по подразбиране
+ * не са тук, а се смятат наново от последно прочетеното предложение (`partReviews`).
  */
-export interface PartReview {
+export interface PartState {
   /** Id-то на частта в предложението (`ImportPart.id`). */
   id: string;
-  /** `merged` = „Остави в рецептата“: продуктите и стъпките ѝ са във формата на основната (`mergePart`). */
-  choice: 'new' | 'existing' | 'merged';
+  /** Заглавието от агента. */
+  suggestedTitle: string;
+  /** Редактираните полета. Остават и докато е избрано друго, за да ги намери човекът, ако се върне на „Нова рецепта“. */
   values: RecipeFormValues;
-  /** Рецептата от регистъра за „Ползвай моята…“: последно избраната или тази със същото име; остава и при „Нова рецепта“. */
-  existing?: DuplicateOf | undefined;
-  suggested: SuggestedTitle;
+  /**
+   * Изборът на човека; без него важи този по подразбиране. `merged` = „Остави в рецептата“: продуктите и стъпките ѝ са
+   * във формата на основната (`mergePart`).
+   */
+  picked?: 'new' | 'existing' | 'merged' | undefined;
+  /** `picked` преди „Остави в рецептата“. */
+  pickedBeforeMerge?: PartState['picked'];
+  /** Последно избраната рецепта за „Ползвай моята…“; остава и при друг избор. */
+  pickedRecipe?: DuplicateOf | undefined;
   /** Рецептата със същото заглавие, до която човекът е избрал „Създай въпреки това“. */
   acceptedDuplicate?: string;
   /** Слятата част мина през приета поправка: кои редове са нейни вече не се знае и изборът не се връща. */
   revised?: true;
+}
+
+/** Отделена част в прегледа, както се вижда сега: действащият избор, полетата ѝ и рецептата за „Ползвай моята…“. */
+export interface PartReview
+  extends Pick<PartState, 'id' | 'values' | 'acceptedDuplicate' | 'revised'> {
+  choice: NonNullable<PartState['picked']>;
+  /** Последно избраната рецепта, иначе тази със същото име. */
+  existing?: DuplicateOf | undefined;
+  suggested: SuggestedTitle;
 }
 
 /** Нов избор за част; `existing` — рецептата, избрана с „Ползвай моята…“. */
@@ -46,41 +64,96 @@ export type PartChoice = Pick<PartReview, 'choice'> & {
   existing?: DuplicateOf;
 };
 
-/** Частите на внасяне в началото на прегледа: „Нова рецепта“, а при рецепта със същото име — тя. */
-export function partReviews(
-  suggestion: ImportedSuggestion,
-  linked: readonly Ingredient[],
-): PartReview[] {
-  return suggestion.payload.parts.map((part) => {
-    const existing = suggestion.partDuplicates?.[part.id];
-    return {
-      id: part.id,
-      choice: defaultChoice(existing),
-      values: partToFormValues(part, linked),
-      existing,
-      suggested: { title: part.title, duplicateOf: existing },
-    };
-  });
+/** Промяна на една част от човека: нови полета или приета рецепта със същото заглавие. */
+export interface PartEdit {
+  values?: SetStateAction<RecipeFormValues>;
+  acceptedDuplicate?: string;
 }
 
-function defaultChoice(sameTitle: DuplicateOf | undefined) {
-  return sameTitle ? 'existing' : 'new';
+/** Частите на внасяне в началото на прегледа, още без избор. */
+export function initialParts(
+  suggestion: ImportedSuggestion,
+  linked: readonly Ingredient[],
+): PartState[] {
+  return suggestion.payload.parts.map((part) => ({
+    id: part.id,
+    suggestedTitle: part.title,
+    values: partToFormValues(part, linked),
+  }));
+}
+
+/**
+ * Частите, както са сега: без избор на човека „Нова рецепта“, а при рецепта със същото име — тя. `sameTitle` е
+ * `partDuplicates` от последното четене на предложението: прегледът може да е отворен от кеша, преди то да е дошло.
+ */
+export function partReviews(
+  parts: readonly PartState[],
+  sameTitle: ImportedSuggestion['partDuplicates'],
+): PartReview[] {
+  return parts.map(
+    ({ suggestedTitle, picked, pickedRecipe, pickedBeforeMerge, ...part }) => {
+      const duplicateOf = sameTitle?.[part.id];
+      return {
+        ...part,
+        choice: picked ?? (duplicateOf ? 'existing' : 'new'),
+        existing: pickedRecipe ?? duplicateOf,
+        suggested: { title: suggestedTitle, duplicateOf },
+      };
+    },
+  );
+}
+
+/** Частта с избора `next`; `shown` е тя, както се вижда сега: „Ползвай моята…“ без рецепта избира показаната. */
+export function choosePart(
+  part: PartState,
+  shown: PartReview,
+  next: PartChoice,
+): PartState {
+  return {
+    ...part,
+    picked: next.choice,
+    ...(next.choice === 'existing'
+      ? { pickedRecipe: next.existing ?? shown.existing }
+      : {}),
+    ...(next.choice === 'merged' ? { pickedBeforeMerge: part.picked } : {}),
+  };
+}
+
+/**
+ * Частта с редактирани полета или „Създай въпреки това“. Това потвърждава показания избор: рецепта със същото име, дошла
+ * по-късно, само предупреждава, вместо да скрие редакцията.
+ */
+export function editPart(
+  part: PartState,
+  shown: PartReview,
+  change: PartEdit,
+): PartState {
+  const { values, acceptedDuplicate } = change;
+  return {
+    ...(part.picked ? part : choosePart(part, shown, shown)),
+    ...(values
+      ? {
+          values: typeof values === 'function' ? values(part.values) : values,
+        }
+      : {}),
+    ...(acceptedDuplicate ? { acceptedDuplicate } : {}),
+  };
 }
 
 /**
  * Частите след приета поправка на основната: тя сменя цялата рецепта, затова изборът следва рецептата, от която е
  * направена. `inRecipe` са частите, слети в нея тогава: остават слети, без връщане. Слята по-късно вече я няма в
- * рецептата и пак е отделна.
+ * рецептата и пак е с избора си отпреди сливането.
  */
 export function partsAfterRevision(
-  parts: readonly PartReview[],
+  parts: readonly PartState[],
   inRecipe: readonly string[],
-): PartReview[] {
+): PartState[] {
   return parts.map((part) =>
     inRecipe.includes(part.id)
-      ? { ...part, choice: 'merged', revised: true }
-      : part.choice === 'merged'
-        ? { ...part, choice: defaultChoice(part.suggested.duplicateOf) }
+      ? { ...part, picked: 'merged', revised: true }
+      : part.picked === 'merged'
+        ? { ...part, picked: part.pickedBeforeMerge }
         : part,
   );
 }
@@ -167,16 +240,13 @@ export function linkLimitText(
   linkedRecipes: readonly LinkedRecipe[],
   parts: readonly PartReview[],
 ): string | undefined {
-  const linked = new Set(linkedRecipes.map(({ id }) => id));
-  let created = 0;
-  for (const { choice, existing } of parts) {
-    if (choice === 'new') {
-      created += 1;
-    } else if (choice === 'existing' && existing) {
-      linked.add(existing.id);
-    }
-  }
-  const count = linked.size + created;
+  const used = parts.flatMap(({ choice, existing }) =>
+    choice === 'existing' && existing ? [existing] : [],
+  );
+  const count = countLinkedRecipes(
+    [...linkedRecipes, ...used].map(({ id }) => id),
+    parts.filter(({ choice }) => choice === 'new').length,
+  );
   return count > LINKED_RECIPES_MAX
     ? `Една рецепта върви най-много с ${LINKED_RECIPES_MAX} други, а с отделените стават ${count}. Махни някоя от „Върви с“ или остави част в рецептата.`
     : undefined;
