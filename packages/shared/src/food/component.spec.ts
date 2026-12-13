@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { linesByComponent } from './component.js';
+import {
+  linesByComponent,
+  withoutSameServingsComponents,
+} from './component.js';
 
 describe('linesByComponent', () => {
   it('splits the lines into the main ones and each component’s, in their order', () => {
@@ -24,5 +27,42 @@ describe('linesByComponent', () => {
       main: lines,
       components: [[]],
     });
+  });
+});
+
+describe('withoutSameServingsComponents', () => {
+  it('a component for the recipe’s own servings goes, its lines become main ones, the others keep their lines', () => {
+    const recipe = {
+      servings: 2,
+      components: [
+        { name: 'Плънка', servings: 2 },
+        { name: 'Тесто', servings: 4 },
+      ],
+      ingredients: [
+        { name: 'моцарела', component: 0 },
+        { name: 'брашно', component: 1 },
+        { name: 'зехтин', component: null },
+      ],
+    };
+
+    expect(withoutSameServingsComponents(recipe)).toEqual({
+      servings: 2,
+      components: [{ name: 'Тесто', servings: 4 }],
+      ingredients: [
+        { name: 'моцарела', component: null },
+        { name: 'брашно', component: 0 },
+        { name: 'зехтин', component: null },
+      ],
+    });
+  });
+
+  it('a recipe whose components are all for other servings stays the same', () => {
+    const recipe = {
+      servings: 1,
+      components: [{ name: 'Тесто', servings: 4 }],
+      ingredients: [{ component: 0 }],
+    };
+
+    expect(withoutSameServingsComponents(recipe)).toBe(recipe);
   });
 });

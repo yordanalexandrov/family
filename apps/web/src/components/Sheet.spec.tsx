@@ -384,6 +384,21 @@ describe('Sheet: затваряне', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('лист над лист: Escape затваря само горния', async () => {
+    const user = userEvent.setup();
+    render(<StackedScreen />);
+    await user.click(screen.getByRole('button', { name: 'Още' }));
+
+    await user.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('dialog', { name: 'Горен' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Долен' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('плъзгане надолу с над четвърт от височината затваря листа', async () => {
     const onClose = vi.fn();
     const panel = await openTallSheet(onClose);
@@ -392,6 +407,23 @@ describe('Sheet: затваряне', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(panel).not.toBeInTheDocument();
+  });
+
+  it('лист над лист: плъзгането затваря само горния', async () => {
+    const user = userEvent.setup();
+    render(<StackedScreen />);
+    await user.click(screen.getByRole('button', { name: 'Още' }));
+    for (const name of ['Горен', 'Долен']) {
+      const panel = screen.getByRole('dialog', { name });
+      Object.defineProperty(panel, 'offsetHeight', { value: 400 });
+    }
+
+    drag(screen.getByText('Над долния'), 100, 220);
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Горен' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Долен' })).toBeInTheDocument();
   });
 
   it('късо бавно плъзгане връща листа на мястото му', async () => {

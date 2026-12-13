@@ -163,3 +163,34 @@ export function linesByComponent<Line>(
   }
   return { main, components };
 }
+
+/**
+ * A recipe-shaped object without the components made for exactly the recipe's own servings: that is not a batch of its
+ * own (GLOSSARY: Компонент), so their lines become main lines, in place, and the other components keep their order. For
+ * an agent's answer, which makes the base and the cream of a cake components; a person's own components stay.
+ */
+export function withoutSameServingsComponents<
+  Line extends { component: number | null },
+  R extends {
+    servings: number;
+    components: readonly RecipeComponent[];
+    ingredients: readonly Line[];
+  },
+>(recipe: R): R {
+  const kept = recipe.components.filter(
+    (component) => component.servings !== recipe.servings,
+  );
+  if (kept.length === recipe.components.length) {
+    return recipe;
+  }
+  return {
+    ...recipe,
+    components: kept,
+    ingredients: recipe.ingredients.map((line) => {
+      const component =
+        line.component === null ? undefined : recipe.components[line.component];
+      const index = component ? kept.indexOf(component) : -1;
+      return { ...line, component: index === -1 ? null : index };
+    }),
+  };
+}

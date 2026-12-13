@@ -1,14 +1,11 @@
 import {
   type AnyRecipeSuggestion,
-  canonicalTitle,
-  type DuplicateOf,
   type Ingredient,
   normalizeIngredientName,
-  type RecipeSummary,
 } from '@family/shared';
 import { useQueries } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { type SetStateAction, useState } from 'react';
 import { ActionBar } from '../../components/ActionBar';
 import { ErrorBox } from '../../components/ErrorBox';
 import { useNeedsConnection } from '../../components/NeedsConnection';
@@ -19,13 +16,35 @@ import { ingredientSearchQuery, useRecipes } from '../recipes/queries';
 import { type AiReplacement, RecipeForm } from '../recipes/RecipeForm';
 import { RecipeSource, SourcePhotoThumbnails } from '../recipes/RecipeSource';
 import { ReviseSheet } from '../recipes/ReviseSheet';
-import { toRevisableRecipe } from '../recipes/recipe-form-values';
+import {
+  linkNewProduct,
+  type RecipeFormValues,
+  toRevisableRecipe,
+} from '../recipes/recipe-form-values';
 import {
   type RevisionBase,
   type RevisionTarget,
   revisionBaseOf,
   revisionReplacement,
 } from '../recipes/revisions';
+import { DuplicateWarning } from './DuplicateWarning';
+import { ImportParts, showPart } from './ImportParts';
+import { mergePart, unmergePart } from './merge-part';
+import {
+  checkPart,
+  choosePart,
+  editPart,
+  initialParts,
+  linkLimitText,
+  type PartChoice,
+  type PartEdit,
+  type PartReview,
+  partBlocker,
+  partDecisions,
+  partReviews,
+  partsAfterRevision,
+  sameTitleRecipe,
+} from './part-review';
 import {
   useApproveSuggestion,
   useRejectSuggestion,
@@ -171,7 +190,7 @@ function useResolvedIngredients(suggestion: AnyRecipeSuggestion) {
 
 interface ReviewSuggestionProps {
   suggestion: AnyRecipeSuggestion;
-  /** Внасяне: продуктите от регистъра, с които са свързани редовете му. */
+  /** Внасяне: продуктите от регистъра, с които са свързани редовете му и тези на отделените му части. */
   linked?: readonly Ingredient[];
   /** Внасяне: линкът към източника от заявката (предложението от `recipe.suggest` носи своя). */
   sourceUrl?: string | undefined;
@@ -186,72 +205,12 @@ interface ReviewSuggestionProps {
 }
 
 /**
- * Рецепта със същото заглавие вече е в регистъра: „Отвори“ води към нея, „Внеси въпреки това“ (при внасяне) или
- * „Одобри въпреки това“ (при предложение от заявка) връща „Одобри“.
- */
-function DuplicateWarning({
-  duplicate,
-  anywayLabel,
-  onAnyway,
-}: {
-  duplicate: DuplicateOf;
-  anywayLabel: string;
-  onAnyway: () => void;
-}) {
-  const labelId = useId();
-  return (
-    <section
-      className="suggestion-note suggestion-note--warning suggestion-duplicate"
-      aria-labelledby={labelId}
-    >
-      <p id={labelId} className="suggestion-note__label">
-        Има рецепта със същото заглавие
-      </p>
-      <p className="suggestion-duplicate__title">{duplicate.title}</p>
-      <div className="recipes__actions">
-        <Link
-          to="/recipes/$id"
-          params={{ id: duplicate.id }}
-          className="button"
-        >
-          Отвори
-        </Link>
-        <button
-          type="button"
-          className="button button--quiet"
-          onClick={onAnyway}
-        >
-          {anywayLabel}
-        </button>
-      </div>
-    </section>
-  );
-}
-
-/**
- * Рецептата в регистъра със заглавието от формата (канонично). Докато то е това на агента, отговорът е `duplicateOf`
- * от api-то; иначе се търси в списъка на рецептите (без архивираните).
- */
-function duplicateOf(
-  title: string,
-  suggestion: AnyRecipeSuggestion,
-  registry: readonly RecipeSummary[] | undefined,
-): DuplicateOf | undefined {
-  const key = canonicalTitle(title);
-  if (key === canonicalTitle(suggestion.payload.title)) {
-    return suggestion.duplicateOf;
-  }
-  const recipe =
-    key === ''
-      ? undefined
-      : registry?.find((r) => canonicalTitle(r.title) === key);
-  return recipe && { id: recipe.id, title: recipe.title };
-}
-
-/**
  * Преглед, редакция и одобрение на едно предложение за рецепта, от заявка за предложения или от внасяне. На мястото на
  * „защо“ при внасянето са допусканията на агента; новите продукти се свързват или създават в листа на реда, преди „Одобри“.
  * „✏️ Поправи с AI“ поправя рецептата от формата, както е сега; „Приеми“ я сменя, а „Одобри“ маркира поправката приета.
+ * Отделените части на внасянето са под формата (`ImportParts`), всяка с избор и свои полета; „Одобри“ праща решение за
+ * всяка, а непълна част или твърде много свързани рецепти го спират. Част с „Остави в рецептата“ се влива във формата на
+ * основната (`mergePart`) и излиза оттам при друг избор, докато поправка с AI не е сменила редовете.
  */
 export function ReviewSuggestion({
   suggestion,
@@ -274,26 +233,114 @@ export function ReviewSuggestion({
   const text = imported ? sourceText : undefined;
   const photos = (imported && sourcePhotos) || [];
   const hasPhotos = photos.length > 0;
-  // Значката следва избора в „Уред“ във формата; до първата смяна е уредът на предложението.
-  const [chosenAppliance, setChosenAppliance] = useState<string>();
+  /** Полетата на основната; `undefined`, докато продуктите на предложението се търсят. */
+  const [values, setValues] = useState<RecipeFormValues>();
+  if (values === undefined && !isPending) {
+    setValues(
+      suggestion.origin === 'import'
+        ? importToFormValues(suggestion.payload, linked, sourceUrl)
+        : suggestionToFormValues(suggestion.payload, resolved),
+    );
+  }
+  const changeValues = (next: SetStateAction<RecipeFormValues>) =>
+    setValues(
+      (current) =>
+        current && (typeof next === 'function' ? next(current) : next),
+    );
+  const [partStates, setPartStates] = useState(() =>
+    suggestion.origin === 'import' ? initialParts(suggestion, linked) : [],
+  );
+  const parts = partReviews(
+    partStates,
+    suggestion.origin === 'import' ? suggestion.partDuplicates : undefined,
+  );
+  /** Защо частта не може да остане в рецептата, с полетата, както са сега; `undefined`, ако може. */
+  const mergeProblem = (part: PartReview) => {
+    const result = values && mergePart(values, part);
+    return result && !result.ok ? result.reason : undefined;
+  };
+  /** „Остави в рецептата“ влива частта в основната, а друг избор за слята част я вади оттам. */
+  const onChoosePart = (id: string, next: PartChoice) => {
+    const part = parts.find((candidate) => candidate.id === id);
+    if (!values || !part) {
+      return;
+    }
+    if (next.choice === 'merged') {
+      const result = mergePart(values, part);
+      if (!result.ok) {
+        return;
+      }
+      setValues(result.values);
+    } else if (part.choice === 'merged') {
+      setValues(unmergePart(values, id));
+    }
+    setPartStates((current) =>
+      current.map((state) =>
+        state.id === id ? choosePart(state, part, next) : state,
+      ),
+    );
+  };
+  const onEditPart = (shown: PartReview, change: PartEdit) =>
+    setPartStates((current) =>
+      current.map((state) =>
+        state.id === shown.id ? editPart(state, shown, change) : state,
+      ),
+    );
+  /** „Одобри“ е спряно от част: оттук нататък прегледът показва какво липсва, докато не се оправи. */
+  const [attempted, setAttempted] = useState(false);
+  /** Новите продукти, вече свързани в прегледа, по предложеното име: поправка, която ги връща, не ги иска пак. */
+  const [linkedProducts, setLinkedProducts] = useState<
+    ReadonlyMap<string, Ingredient>
+  >(new Map());
+  /** Нов продукт, създаден или свързан в основната или в част, се свързва във всички форми на прегледа. */
+  const linkProduct = (name: string, ingredient: Ingredient) => {
+    setLinkedProducts((current) => new Map(current).set(name, ingredient));
+    const link = (form: RecipeFormValues) => ({
+      ...form,
+      ingredients: linkNewProduct(form.ingredients, name, ingredient),
+    });
+    changeValues(link);
+    setPartStates((current) =>
+      current.map((part) => ({
+        ...part,
+        values: link(part.values),
+      })),
+    );
+  };
+  // Значката следва избора в „Уред“ във формата; до нея е уредът на предложението.
   const appliance = imported
     ? undefined
-    : chosenAppliance === undefined
-      ? suggestion.payload.appliance
-      : chosenAppliance || undefined;
+    : values
+      ? values.appliance || undefined
+      : suggestion.payload.appliance;
   const navigate = useNavigate();
   // Като при линк, който вече е в регистъра: „Отвори“, докато човекът не избере „… въпреки това“ за тази рецепта.
-  const [title, setTitle] = useState(suggestion.payload.title);
+  const title = values?.title ?? suggestion.payload.title;
   const registry = useRecipes({});
   const [importedAnyway, setImportedAnyway] = useState<string>();
-  const sameTitle = duplicateOf(title, suggestion, registry.data);
+  const sameTitle = sameTitleRecipe(
+    title,
+    {
+      title: suggestion.payload.title,
+      duplicateOf: suggestion.duplicateOf,
+    },
+    registry.data,
+  );
   const duplicate = sameTitle?.id === importedAnyway ? undefined : sameTitle;
+  const checkedParts = parts.map((part) => checkPart(part, registry.data));
+  const blockers = checkedParts.flatMap((part) => partBlocker(part) ?? []);
+  const limitText = linkLimitText(values?.linkedRecipes ?? [], parts);
+  if (limitText) {
+    blockers.push(limitText);
+  }
   const connection = useNeedsConnection(useOnline(), 'recipe-form__hint');
   const [revising, setRevising] = useState(false);
   /** Рецептата от формата, която листът „Поправи с AI“ поправя и с която сравнява; взета при отваряне без поправка. */
   const [snapshot, setSnapshot] = useState<{
     base: RevisionBase;
     target: RevisionTarget;
+    /** Частите, слети в нея. */
+    mergedParts: readonly string[];
   }>();
   /** Поправката, която още чака или не е решена: затвореният и отворен пак лист продължава нея, със същата рецепта. */
   const [revisionId, setRevisionId] = useState<string>();
@@ -313,11 +360,22 @@ export function ReviewSuggestion({
   return (
     <>
       {duplicate && (
-        <DuplicateWarning
-          duplicate={duplicate}
-          anywayLabel={imported ? 'Внеси въпреки това' : 'Одобри въпреки това'}
-          onAnyway={() => setImportedAnyway(duplicate.id)}
-        />
+        <DuplicateWarning duplicate={duplicate}>
+          <Link
+            to="/recipes/$id"
+            params={{ id: duplicate.id }}
+            className="button"
+          >
+            Отвори
+          </Link>
+          <button
+            type="button"
+            className="button button--quiet"
+            onClick={() => setImportedAnyway(duplicate.id)}
+          >
+            {imported ? 'Внеси въпреки това' : 'Одобри въпреки това'}
+          </button>
+        </DuplicateWarning>
       )}
       {(hasPhotos || appliance || note || source || text) && (
         <section className="suggestions__section">
@@ -354,7 +412,7 @@ export function ReviewSuggestion({
           )}
         </section>
       )}
-      {isPending ? (
+      {values === undefined ? (
         <>
           <Spinner />
           {/* Отхвърлянето не чака продуктите; одобрението чака формата. */}
@@ -368,18 +426,36 @@ export function ReviewSuggestion({
       ) : (
         <RecipeForm
           key={suggestion.id}
-          initialValues={
-            suggestion.origin === 'import'
-              ? importToFormValues(suggestion.payload, linked, sourceUrl)
-              : suggestionToFormValues(suggestion.payload, resolved)
-          }
+          controlled={{ values, onChange: changeValues }}
+          onNewProductLinked={linkProduct}
           submitLabel="Одобри"
+          blocked={
+            attempted && blockers.length > 0
+              ? // Една причина: на нисък екран лентата не бива да закрие картата. Другите са в картите си.
+                [
+                  blockers[0],
+                  ...(blockers.length > 1
+                    ? [`и\u00a0още\u00a0${blockers.length - 1}`]
+                    : []),
+                ].join(' · ')
+              : undefined
+          }
           requireResolvedIngredients
           isSubmitting={approve.isPending}
           // Грешката от „Одобри“ или „Отхвърли“: и двете са в лентата, а всяко нулира другото.
           submitError={reject.error ?? approve.error}
           onSubmit={(input) => {
             reject.reset();
+            if (blockers.length > 0) {
+              approve.reset();
+              setAttempted(true);
+              const stopped = checkedParts.find(partBlocker);
+              if (stopped) {
+                showPart(stopped.id);
+              }
+              return;
+            }
+            const decisions = partDecisions(parts);
             approve.mutate(
               // „Без уред“ е `null`: без поле API-то би взело уреда на предложението.
               {
@@ -388,6 +464,7 @@ export function ReviewSuggestion({
                   ...input,
                   appliance: input.appliance ?? null,
                   ...(acceptedRevision ? { revisionId: acceptedRevision } : {}),
+                  ...(decisions.length > 0 ? { parts: decisions } : {}),
                 },
               },
               { onSuccess: ({ recipe }) => onApproved(recipe.id) },
@@ -405,8 +482,6 @@ export function ReviewSuggestion({
             }
           }
           extraActions={[rejectAction]}
-          onTitleChange={setTitle}
-          onApplianceChange={setChosenAppliance}
           aiReplacement={replacement}
           aiActions={(values) => {
             const revisable = toRevisableRecipe(values);
@@ -431,6 +506,9 @@ export function ReviewSuggestion({
                           suggestionId: suggestion.id,
                           recipe: revisable.recipe,
                         },
+                        mergedParts: parts
+                          .filter(({ choice }) => choice === 'merged')
+                          .map(({ id }) => id),
                       });
                     }
                     setRevising(true);
@@ -442,7 +520,17 @@ export function ReviewSuggestion({
               </div>
             );
           }}
-        />
+        >
+          <ImportParts
+            parts={checkedParts}
+            limitText={limitText}
+            showMissing={attempted}
+            onNewProductLinked={linkProduct}
+            mergeProblem={mergeProblem}
+            onChoose={onChoosePart}
+            onEdit={onEditPart}
+          />
+        </RecipeForm>
       )}
       {revising && snapshot && (
         <ReviseSheet
@@ -451,7 +539,17 @@ export function ReviewSuggestion({
           requestId={revisionId}
           onRequested={setRevisionId}
           onAccept={(accepted, revision) => {
-            setReplacement((current) => revisionReplacement(revision, current));
+            setReplacement((current) => {
+              const next = revisionReplacement(revision, current);
+              let rows = next.ingredients ?? [];
+              for (const [name, ingredient] of linkedProducts) {
+                rows = linkNewProduct(rows, name, ingredient);
+              }
+              return { ...next, ingredients: rows };
+            });
+            setPartStates((current) =>
+              partsAfterRevision(current, snapshot.mergedParts),
+            );
             setAcceptedRevision(accepted);
             setRevisionId(undefined);
             setRevising(false);

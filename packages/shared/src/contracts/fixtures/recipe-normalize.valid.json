@@ -11,7 +11,12 @@
     "nutritionPer100g": null,
     "components": [],
     "preparation": [
-      { "kind": "oven", "degrees": 200, "fan": "conventional", "rack": null }
+      {
+        "kind": "oven",
+        "degrees": 200,
+        "fan": "conventional",
+        "rack": null
+      }
     ],
     "ingredients": [
       {
@@ -72,12 +77,16 @@
         "text": "Нарежете пилето на хапки и го овкусете със сол и сумак.",
         "image": null
       },
-      { "text": "Запечете го за 10 минути.", "image": null },
+      {
+        "text": "Запечете го за 10 минути.",
+        "image": null
+      },
       {
         "text": "Добавете ориза и чесъна, залейте с 2 чаши вода и печете още 30 минути на 200 градуса.",
         "image": null
       }
-    ]
+    ],
+    "parts": []
   },
   "noResults": null
 }

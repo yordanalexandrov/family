@@ -12,10 +12,13 @@ import {
   tagsOfKind,
 } from '@family/shared';
 import {
+  type Dispatch,
   type FormEvent,
   type ReactNode,
+  type SetStateAction,
   useCallback,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,14 +40,19 @@ import {
   type ComponentValues,
   emptyIngredientRow,
   emptyRecipeFormValues,
+  hasNutrition,
   type IngredientRowValues,
   ingredientLineName,
   ingredientLineText,
   ingredientRowErrors,
+  linkNewProduct,
   newRowKey,
   type RecipeFormErrors,
   type RecipeFormValues,
+  selectedProduct,
   toRecipeInput,
+  unresolvedRows,
+  waitingText,
 } from './recipe-form-values';
 import { StepSheet } from './StepSheet';
 import { TagChips } from './TagChips';
@@ -143,10 +151,18 @@ function SourcePhotosField({
 export interface RecipeFormProps {
   /** Начални стойности: празна рецепта по подразбиране, `recipeToFormValues(recipe)` за редакция. */
   initialValues?: RecipeFormValues;
+  /** Стойностите са у родителя (преглед на предложение): той ги чете и сменя отвън; `initialValues` не се ползва. */
+  controlled?: {
+    values: RecipeFormValues;
+    onChange: Dispatch<SetStateAction<RecipeFormValues>>;
+  };
   /** Рецептата, която се редактира: „Върви с“ не я предлага към самата нея. */
   recipeId?: string;
-  /** Вика се само с валиден `RecipeInput` (по `recipeInputSchema`). */
-  onSubmit: (input: RecipeInput) => void;
+  /**
+   * Вика се само с валиден `RecipeInput` (по `recipeInputSchema`). Без него формата е без лентата с действия: стойностите
+   * са у родителя и записът е негов (отделена част в лист, докато лентата на екрана е на основната).
+   */
+  onSubmit?: (input: RecipeInput) => void;
   submitLabel?: string;
   isSubmitting?: boolean;
   /** Грешка от записа (api), показва се над бутоните. */
@@ -161,10 +177,14 @@ export interface RecipeFormProps {
   extraActions?: readonly Action[];
   /** Основното действие на лентата на мястото на записа, напр. „Отвори“ при рецепта със същото заглавие. */
   primaryAction?: Action | undefined;
-  /** Заглавието при всяка промяна, напр. за проверката за рецепта със същото заглавие при преглед. */
-  onTitleChange?: (title: string) => void;
-  /** Изборът в „Уред“ се смени (`''` = „Без уред“), напр. за значката над формата при преглед. */
-  onApplianceChange?: (appliance: string) => void;
+  /** Съобщение в лентата, докато нещо извън формата спира записа, напр. непълна отделена част. */
+  blocked?: ReactNode;
+  /** Предложеният нов продукт `name` е създаден или свързан с `ingredient` тук, напр. за другите форми на прегледа. */
+  onNewProductLinked?: (name: string, ingredient: Ingredient) => void;
+  /** Отваря се с отбелязани грешки, напр. частта, която спря одобрението. */
+  showErrors?: boolean;
+  /** Без „Източник (линк)“: отделената част взима източника на основната. */
+  withoutSource?: boolean;
   /**
    * AI действията под заглавието „Стъпки“, напр. „✨ Подобри рецептата“ и „✏️ Поправи с AI“ в редакцията; като функция
    * получава полетата, както са сега (напр. „✏️ Поправи с AI“ при преглед праща незаписаната форма).
@@ -176,6 +196,11 @@ export interface RecipeFormProps {
    * другите полета, и незапазените промени в тях, остават. Рецептата се променя при „Запази“.
    */
   aiReplacement?: AiReplacement | undefined;
+  /**
+   * Съдържание под полетата и над лентата с действията, напр. отделените части при преглед на внасяне. Извън `<form>`
+   * е, затова може да носи своя форма.
+   */
+  children?: ReactNode;
 }
 
 /**
@@ -202,16 +227,6 @@ function isNutritionPath(path: string): boolean {
 }
 
 const INGREDIENT_ID_PATH = /^ingredients\.\d+\.ingredientId$/;
-
-/** Името на предложения нов продукт на реда, за сравнение без значение от главни букви. */
-function newProductKey(row: IngredientRowValues): string | undefined {
-  return row.newProduct?.name.trim().toLocaleLowerCase('bg');
-}
-
-/** „1 продукт за свързване“, „2 продукта за свързване“. */
-function waitingText(count: number): string {
-  return `${count} ${count === 1 ? 'продукт' : 'продукта'} за свързване`;
-}
 
 const NUTRITION_FIELDS = [
   ['kcal', 'Енергия (kcal)'],
@@ -299,6 +314,7 @@ function afterRemoving(removed: number) {
 /** Формата за нова рецепта и за редакция; без библиотека, валидация с `recipeInputSchema`. */
 export function RecipeForm({
   initialValues,
+  controlled,
   recipeId,
   onSubmit,
   submitLabel = 'Запази',
@@ -308,21 +324,30 @@ export function RecipeForm({
   requireResolvedIngredients = false,
   extraActions = [],
   primaryAction,
-  onTitleChange,
-  onApplianceChange,
+  blocked,
+  onNewProductLinked,
+  showErrors = false,
+  withoutSource = false,
   aiActions,
   aiReplacement,
+  children,
 }: RecipeFormProps) {
-  const [values, setValues] = useState<RecipeFormValues>(
+  const [ownValues, setOwnValues] = useState<RecipeFormValues>(
     () => initialValues ?? emptyRecipeFormValues(),
   );
-  const [replacedKey, setReplacedKey] = useState(aiReplacement?.key);
+  const values = controlled?.values ?? ownValues;
+  const setValues = controlled?.onChange ?? setOwnValues;
+  const replacedKey = useRef(aiReplacement?.key);
   /** GLOSSARY: Добив. Порциите, за които е написан добивът: заредените или тези при последната му редакция. */
   const [yieldServings, setYieldServings] = useState(values.servings);
   /** Последната приета поправка е за други порции от тези на добива; редакцията на добива го нулира. */
   const [yieldOutdated, setYieldOutdated] = useState(false);
-  if (aiReplacement && aiReplacement.key !== replacedKey) {
-    setReplacedKey(aiReplacement.key);
+  // Ефект, а не при изобразяване: стойностите може да са на родителя. Преди да се види, значи без примигване.
+  useLayoutEffect(() => {
+    if (!aiReplacement || aiReplacement.key === replacedKey.current) {
+      return;
+    }
+    replacedKey.current = aiReplacement.key;
     if (aiReplacement.servings !== undefined) {
       setYieldOutdated(
         values.yieldText.trim() !== '' &&
@@ -348,12 +373,15 @@ export function RecipeForm({
         ? {}
         : { components: aiReplacement.components }),
     }));
-  }
+  });
   /**
    * Грешките на клиентската проверка от последното „Запази“ (тази от сървъра е `submitError`); показват се само докато
    * полето им още не минава проверката.
    */
-  const [flagged, setFlagged] = useState<RecipeFormErrors>({});
+  const [flagged, setFlagged] = useState<RecipeFormErrors>(() => {
+    const result = showErrors ? toRecipeInput(values) : undefined;
+    return result && !result.ok ? result.errors : {};
+  });
   const errors = useMemo(
     () => stillFailing(flagged, values),
     [flagged, values],
@@ -380,9 +408,7 @@ export function RecipeForm({
     added: boolean;
   } | null>(null);
   /** Хранителната стойност е разгъната отначало, ако рецептата идва с такава. */
-  const [hasNutrition] = useState(() =>
-    Object.values(values.nutrition).some((value) => value.trim() !== ''),
-  );
+  const [nutritionOpen] = useState(() => hasNutrition(values.nutrition));
   const nutritionRef = useRef<HTMLDetailsElement>(null);
   const errorIdPrefix = useId();
   const formId = useId();
@@ -404,7 +430,7 @@ export function RecipeForm({
       );
     }
     setEditingStep(null);
-  }, []);
+  }, [setValues]);
   const closeEditing = useCallback(() => {
     if (editing?.added) {
       setValues((current) => ({
@@ -419,7 +445,7 @@ export function RecipeForm({
       }));
     }
     setEditing(null);
-  }, [editing]);
+  }, [editing, setValues]);
 
   function set<K extends keyof RecipeFormValues>(
     key: K,
@@ -443,38 +469,19 @@ export function RecipeForm({
     }));
   }
 
-  /** Избран продукт в реда; основната единица на продукта, освен ако вече има въведено количество. */
-  function selected(
-    row: IngredientRowValues,
-    ingredient: Ingredient,
-  ): Partial<IngredientRowValues> {
-    return {
-      ingredient,
-      query: ingredient.name,
-      ...(row.quantity.trim() === '' && row.unit !== 'pinch'
-        ? { unit: ingredient.unit }
-        : {}),
-    };
-  }
-
   /**
-   * Продукт, създаден от един ред, свързва и другите несвързани редове със същия предложен нов продукт (напр. за блат
-   * и крем).
+   * Избран или създаден продукт за реда. Ако редът предлага нов продукт, свързва и другите несвързани редове със същото
+   * предложение (напр. за блат и крем).
    */
-  function linkSameNewProduct(key: string, ingredient: Ingredient) {
-    const source = values.ingredients.find((row) => row.key === key);
-    const name = source && newProductKey(source);
-    if (name === undefined) {
-      return;
-    }
-    for (const row of values.ingredients) {
-      if (
-        row.key !== key &&
-        row.ingredient === null &&
-        newProductKey(row) === name
-      ) {
-        updateRowByKey(row.key, selected(row, ingredient));
-      }
+  function selectProduct(row: IngredientRowValues, ingredient: Ingredient) {
+    updateRowByKey(row.key, selectedProduct(row, ingredient));
+    const name = row.newProduct?.name;
+    if (name !== undefined) {
+      setValues((current) => ({
+        ...current,
+        ingredients: linkNewProduct(current.ingredients, name, ingredient),
+      }));
+      onNewProductLinked?.(name, ingredient);
     }
   }
 
@@ -607,7 +614,7 @@ export function RecipeForm({
       return;
     }
     setFlagged({});
-    onSubmit(result.input);
+    onSubmit?.(result.input);
   }
 
   const componentAt = new Map(
@@ -624,9 +631,7 @@ export function RecipeForm({
     ...group.filter(({ row }) => row.ingredient === null),
     ...group.filter(({ row }) => row.ingredient !== null),
   ];
-  const waiting = requireResolvedIngredients
-    ? values.ingredients.filter((row) => row.ingredient === null)
-    : [];
+  const waiting = requireResolvedIngredients ? unresolvedRows(values) : [];
   // Несвързаните редове се свързват в листа си; полетата с грешки остават за алармата.
   const fieldAlert = Object.keys(errors).some(
     (path) => !requireResolvedIngredients || !INGREDIENT_ID_PATH.test(path),
@@ -708,10 +713,7 @@ export function RecipeForm({
                 {...props}
                 className="field__input"
                 value={values.title}
-                onChange={(event) => {
-                  set('title', event.target.value);
-                  onTitleChange?.(event.target.value);
-                }}
+                onChange={(event) => set('title', event.target.value)}
               />
             )}
           </Field>
@@ -772,17 +774,19 @@ export function RecipeForm({
               />
             )}
           </Field>
-          <Field label="Източник (линк)" error={errors.sourceUrl}>
-            {(props) => (
-              <input
-                {...props}
-                type="url"
-                className="field__input"
-                value={values.sourceUrl}
-                onChange={(event) => set('sourceUrl', event.target.value)}
-              />
-            )}
-          </Field>
+          {!withoutSource && (
+            <Field label="Източник (линк)" error={errors.sourceUrl}>
+              {(props) => (
+                <input
+                  {...props}
+                  type="url"
+                  className="field__input"
+                  value={values.sourceUrl}
+                  onChange={(event) => set('sourceUrl', event.target.value)}
+                />
+              )}
+            </Field>
+          )}
           {values.sourceText !== null && (
             <SourceTextField
               text={values.sourceText}
@@ -803,10 +807,7 @@ export function RecipeForm({
                 {...props}
                 className="field__input"
                 value={values.appliance}
-                onChange={(event) => {
-                  set('appliance', event.target.value);
-                  onApplianceChange?.(event.target.value);
-                }}
+                onChange={(event) => set('appliance', event.target.value)}
               >
                 <option value="">Без уред</option>
                 {applianceNames.map((name) => (
@@ -962,7 +963,7 @@ export function RecipeForm({
           className="recipe-form__section recipe-form__wide recipe-form__more"
           ref={nutritionRef}
           // Само началното състояние: после е на човека, а запис с грешка тук само разгъва.
-          open={hasNutrition}
+          open={nutritionOpen}
         >
           <summary className="recipe-form__more-summary">
             Хранителна стойност
@@ -994,45 +995,48 @@ export function RecipeForm({
           </div>
         </details>
       </form>
-      <ActionBar
-        text={
-          !primaryAction && waiting.length > 0
-            ? waitingText(waiting.length)
-            : undefined
-        }
-        primary={
-          primaryAction ?? {
-            label: submitLabel,
-            form: formId,
-            disabled: isSubmitting,
+      {children}
+      {onSubmit && (
+        <ActionBar
+          text={
+            !primaryAction && waiting.length > 0
+              ? waitingText(waiting.length)
+              : undefined
           }
-        }
-        secondary={[
-          ...extraActions,
-          ...(onCancel ? [{ label: 'Откажи', onClick: onCancel }] : []),
-        ]}
-      >
-        {fieldAlert && (
-          <p className="field__error" role="alert">
-            Поправи отбелязаните полета.
-          </p>
-        )}
-        {submitError !== undefined && submitError !== null && (
-          <ErrorBox error={submitError} />
-        )}
-      </ActionBar>
+          primary={
+            primaryAction ?? {
+              label: submitLabel,
+              form: formId,
+              disabled: isSubmitting,
+            }
+          }
+          secondary={[
+            ...extraActions,
+            ...(onCancel ? [{ label: 'Откажи', onClick: onCancel }] : []),
+          ]}
+        >
+          {fieldAlert && (
+            <p className="field__error" role="alert">
+              Поправи отбелязаните полета.
+            </p>
+          )}
+          {blocked && (
+            <div className="field__error" role="alert">
+              {blocked}
+            </div>
+          )}
+          {submitError !== undefined && submitError !== null && (
+            <ErrorBox error={submitError} />
+          )}
+        </ActionBar>
+      )}
       {editing && editingRow && (
         <IngredientLineSheet
           row={editingRow}
           components={values.components}
           errors={ingredientRowErrors(errors, editingIndex)}
           onChange={(patch) => updateRowByKey(editingRow.key, patch)}
-          onSelect={(ingredient) =>
-            updateRowByKey(editingRow.key, selected(editingRow, ingredient))
-          }
-          onCreated={(ingredient) =>
-            linkSameNewProduct(editingRow.key, ingredient)
-          }
+          onSelect={(ingredient) => selectProduct(editingRow, ingredient)}
           onRemove={() => removeIngredient(editingRow.key)}
           onClose={closeEditing}
         />

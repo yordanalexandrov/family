@@ -22,6 +22,10 @@ import {
 import { cookTakenSchema, pushDisabledSchema } from './notifications.js';
 import { alreadyInPantrySchema, notStapleSchema } from './pantry.js';
 import { revisionOpenSchema, revisionStaleSchema } from './recipe-revision.js';
+import {
+  partProductsMissingSchema,
+  tooManyLinkedRecipesSchema,
+} from './recipe-suggestion.js';
 import { mealWithoutRecipeSchema } from './shopping.js';
 
 /**
@@ -51,6 +55,8 @@ export const refusalSchemas = {
   replacement_pending: replacementPendingSchema,
   nothing_to_rework: nothingToReworkSchema,
   no_rework: noReworkSchema,
+  part_products_missing: partProductsMissingSchema,
+  too_many_linked_recipes: tooManyLinkedRecipesSchema,
 } as const;
 
 export const refusalSchema = z.discriminatedUnion(

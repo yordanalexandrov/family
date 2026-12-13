@@ -9,6 +9,7 @@ import {
   MINUTES_BEFORE_MAX,
   type NewProduct,
   type Nutrition,
+  normalizeIngredientName,
   normalizeSourceUrl,
   OVEN_DEGREES_MAX,
   OVEN_DEGREES_MIN,
@@ -37,10 +38,28 @@ import {
 } from '../preparation/preparation-values';
 
 /**
+ * Ред, стъпка, подготовка или компонент, дошли от отделена част с „Остави в рецептата“: id-то ѝ. Редакцията и местенето
+ * го пазят, затова връщането намира точно тях; приетата поправка идва без него.
+ */
+export interface FromPart {
+  partId?: string | undefined;
+}
+
+/**
+ * Елемент от подготовката във формата. `ovenAsText` е фурната на отделена част, влята като текст, защото рецептата вече е
+ * имала фурна: `unmergePart` я връща като фурна, когато мястото се освободи.
+ */
+export type FormPreparationItem = PreparationItemValues &
+  FromPart & { ovenAsText?: PreparationItemValues };
+
+/** Стъпка във формата: текстът и снимката ѝ. */
+export type StepValues = RecipeStep & FromPart;
+
+/**
  * Един ред продукт във формата. `ingredient: null` е неразрешен ред: има само текст в `query`
  * (напр. име от предложение), докато потребителят не избере или създаде продукт.
  */
-export interface IngredientRowValues {
+export interface IngredientRowValues extends FromPart {
   key: string;
   ingredient: Ingredient | null;
   query: string;
@@ -56,7 +75,7 @@ export interface IngredientRowValues {
 }
 
 /** Един компонент (GLOSSARY: Компонент) във формата; редовете сочат към него с `key`. */
-export interface ComponentValues {
+export interface ComponentValues extends FromPart {
   key: string;
   name: string;
   servings: string;
@@ -65,6 +84,48 @@ export interface ComponentValues {
 /** Името на реда: продуктът от регистъра, иначе текстът, с който е дошъл. */
 export function ingredientLineName(row: IngredientRowValues): string {
   return row.ingredient?.name ?? (row.query.trim() || 'Продукт без име');
+}
+
+/** Редовете, които чакат продукт от регистъра. */
+export function unresolvedRows(
+  values: RecipeFormValues,
+): IngredientRowValues[] {
+  return values.ingredients.filter((row) => row.ingredient === null);
+}
+
+/** „1 продукт за свързване“, „2 продукта за свързване“. */
+export function waitingText(count: number): string {
+  return `${count} ${count === 1 ? 'продукт' : 'продукта'} за свързване`;
+}
+
+/** Избран продукт в реда; основната единица на продукта, освен ако вече има въведено количество. */
+export function selectedProduct(
+  row: IngredientRowValues,
+  ingredient: Ingredient,
+): Partial<IngredientRowValues> {
+  return {
+    ingredient,
+    query: ingredient.name,
+    ...(row.quantity.trim() === '' && row.unit !== 'pinch'
+      ? { unit: ingredient.unit }
+      : {}),
+  };
+}
+
+/** Свързва с `ingredient` несвързаните редове, които предлагат новия продукт `name` (сравнен канонично). */
+export function linkNewProduct(
+  rows: readonly IngredientRowValues[],
+  name: string,
+  ingredient: Ingredient,
+): IngredientRowValues[] {
+  const key = normalizeIngredientName(name);
+  return rows.map((row) =>
+    row.ingredient === null &&
+    row.newProduct !== undefined &&
+    normalizeIngredientName(row.newProduct.name) === key
+      ? { ...row, ...selectedProduct(row, ingredient) }
+      : row,
+  );
 }
 
 /** Редът като един ред текст: „пилешко бутче · 4 бр.“, „сол · по вкус“; без количество — само името. */
@@ -116,9 +177,9 @@ export interface RecipeFormValues {
   /** GLOSSARY: Съвети. Празно = без съвети. */
   tips: string;
   /** Стъпките с текста им и снимката им, ако има: при местене и махане снимката върви със стъпката. */
-  steps: RecipeStep[];
+  steps: StepValues[];
   /** GLOSSARY: Подготовка. Елементите в реда им, като в полетата. */
-  preparation: PreparationItemValues[];
+  preparation: FormPreparationItem[];
   /** GLOSSARY: Компонент. В реда им; редовете им са в `ingredients` с техния `key`. */
   components: ComponentValues[];
   ingredients: IngredientRowValues[];
@@ -254,14 +315,19 @@ export function recipeToFormValues(recipe: Recipe): RecipeFormValues {
 }
 
 /** Число от поле: празно е `undefined`, десетична запетая е позволена, нечисло е `NaN` (и schema-та го спира). */
-function parseNumber(text: string): number | undefined {
+export function parseNumber(text: string): number | undefined {
   const trimmed = text.trim();
   return trimmed === '' ? undefined : Number(trimmed.replace(',', '.'));
 }
 
+/** Попълнено ли е поне едно поле на хранителната стойност. */
+export function hasNutrition(values: NutritionValues): boolean {
+  return NUTRITION_KEYS.some((key) => values[key].trim() !== '');
+}
+
 /** Всички полета празни = без стойност; иначе празно поле е `NaN` и schema-та го спира. */
 function valuesToNutrition(values: NutritionValues): Nutrition | undefined {
-  if (NUTRITION_KEYS.every((key) => values[key].trim() === '')) {
+  if (!hasNutrition(values)) {
     return undefined;
   }
   return Object.fromEntries(

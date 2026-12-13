@@ -31,6 +31,13 @@ function isScrolled(target: EventTarget | null, panel: HTMLElement): boolean {
   return panel.scrollTop > 0;
 }
 
+/** Докосване в самия лист, а не в друг лист, отворен от съдържанието му. */
+function isOwnTouch(target: EventTarget | null, panel: HTMLElement): boolean {
+  return (
+    target instanceof Element && target.closest('[role="dialog"]') === panel
+  );
+}
+
 interface Sample {
   y: number;
   t: number;
@@ -80,6 +87,7 @@ export function useSheetDrag(
         event.touches.length !== 1 ||
         !touch ||
         isWindow() ||
+        !isOwnTouch(event.target, panel) ||
         isScrolled(event.target, panel)
       ) {
         return;

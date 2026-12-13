@@ -65,6 +65,8 @@ function ImportResult({ detail }: { detail: RecipeImportDetail }) {
     });
   return (
     <ReviewSuggestion
+      // Полетата и изборите в прегледа са за това предложение.
+      key={suggestion.id}
       suggestion={suggestion}
       sourcePhotos={detail.photos}
       linked={detail.ingredients}

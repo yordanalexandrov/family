@@ -196,7 +196,7 @@ export async function lockSuggestion(
   return row && toAnySuggestion(row);
 }
 
-/** Records the decision on a suggestion; returns it as stored. */
+/** Records the decision on a suggestion, with `payload` when given; returns it as stored. */
 export async function decideSuggestion(
   db: DbExecutor,
   id: string,
@@ -204,6 +204,7 @@ export async function decideSuggestion(
     status: Exclude<RecipeSuggestionStatus, 'proposed'>;
     recipeId: string | null;
     decidedBy: string;
+    payload?: ImportPayload;
   },
 ): Promise<AnyRecipeSuggestion> {
   const [row] = await db

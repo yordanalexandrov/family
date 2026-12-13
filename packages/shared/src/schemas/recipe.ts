@@ -88,6 +88,14 @@ function removableTextSchema(max: number) {
 /** At most this many linked recipes (GLOSSARY: Свързана рецепта) in one recipe. */
 export const LINKED_RECIPES_MAX = 5;
 
+/** How many recipes an approval links: those of the registry (`existingIds`), each once, and `created` new ones. */
+export function countLinkedRecipes(
+  existingIds: readonly string[],
+  created: number,
+): number {
+  return new Set(existingIds).size + created;
+}
+
 /** A link to another recipe of the registry as a client sends it; the title and the rest of a read link are ignored. */
 export const linkedRecipeInputSchema = z.object({ id: z.uuid() });
 

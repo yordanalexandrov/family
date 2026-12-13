@@ -17,8 +17,6 @@ interface IngredientLineSheetProps {
   errors: ReturnType<typeof ingredientRowErrors>;
   onChange: (patch: Partial<IngredientRowValues>) => void;
   onSelect: (ingredient: Ingredient) => void;
-  /** След `onSelect` за продукт, създаден тук с „Нов продукт“. */
-  onCreated: (ingredient: Ingredient) => void;
   onRemove: () => void;
   onClose: () => void;
 }
@@ -34,7 +32,6 @@ export function IngredientLineSheet({
   errors,
   onChange,
   onSelect,
-  onCreated,
   onRemove,
   onClose,
 }: IngredientLineSheetProps) {
@@ -54,7 +51,6 @@ export function IngredientLineSheet({
             newProduct={row.newProduct}
             onQueryChange={(query) => onChange({ query, ingredient: null })}
             onSelect={onSelect}
-            onCreated={onCreated}
           />
         )}
       </Field>

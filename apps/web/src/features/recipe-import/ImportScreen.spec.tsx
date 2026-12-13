@@ -814,6 +814,36 @@ describe('ImportScreen', () => {
     ]);
   });
 
+  it('внасяне без части няма „Отделени рецепти“ и се одобрява без решения за части', async () => {
+    const user = userEvent.setup();
+    const { approved } = serveImport({
+      ...DONE,
+      suggestion: {
+        ...importedSuggestion,
+        payload: {
+          ...importedSuggestion.payload,
+          ingredients: importedSuggestion.payload.ingredients.filter(
+            (line) => line.ingredientId !== null,
+          ),
+        },
+      },
+    });
+    setUpDevice('phone', dani.id);
+
+    renderApp(`/recipes/import/${importId}`);
+
+    expect(
+      await screen.findByRole('button', { name: 'Одобри' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Отделени рецепти' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Одобри' }));
+    await waitFor(() => expect(approved).toHaveLength(1));
+    expect(approved[0]).not.toHaveProperty('parts');
+  });
+
   it('един нов продукт на два реда: създаден от единия, свързва и другия', async () => {
     const user = userEvent.setup();
     setUpDevice('phone', dani.id);

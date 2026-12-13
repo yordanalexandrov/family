@@ -7,7 +7,7 @@
 - `queries.ts:recipeKeys`, `useRecipes`, `fetchRecipe`, `useRecipe`, `useSaveRecipe`, `useArchiveRecipe`, `useRateRecipe`, `storeRecipe` — регистър, детайл, запис, архив, оценка
 - `queries.ts:ingredientSearchQuery`, `useIngredientSearch`, `useCreateIngredient` — търсене и „Нов продукт“
 - `recipe-form-values.ts:toRecipeInput`, `recipeToFormValues`, `emptyRecipeFormValues`, `toRevisableRecipe`, `RecipeFormValues` — стойности на формата
-- `recipe-form-values.ts:componentErrors`, `ingredientRowErrors`, `componentsToValues`, `lineComponent`, `emptyIngredientRow`, `newRowKey`, `nutritionToValues`, `baseUnitFor`, `ingredientLineName`, `ingredientLineText` — редове, компоненти и грешки на листовете
+- `recipe-form-values.ts:componentErrors`, `ingredientRowErrors`, `componentsToValues`, `lineComponent`, `emptyIngredientRow`, `newRowKey`, `nutritionToValues`, `baseUnitFor`, `linkNewProduct`, `selectedProduct`, `unresolvedRows`, `waitingText`, `ingredientLineName`, `ingredientLineText` — редове, компоненти и грешки на листовете
 - `RecipeForm.tsx:RecipeForm`, `RecipeForm.tsx:AiReplacement` — контролираната форма и приетите AI промени
 - `RecipeEditor.tsx:NewRecipeScreen`, `EditRecipeScreen`, `parseEditRecipeSearch` — `/recipes/new` и `/recipes/$id/edit` (`?revise`)
 - `RecipeList.tsx:RecipeList`, `RecipeView.tsx:RecipeView`, `RecipeFiltersSheet.tsx:RecipeFiltersSheet`, `RecipeFilters`, `NO_FILTERS`, `clearedFilters`, `countFilters` — регистър, рецепта, филтри
@@ -27,6 +27,9 @@
 - `queries.ts:useCreateIngredient` — 409 се връща като `{status: 'exists'}`
 - `recipe-form-values.ts:toRecipeInput` — проверка с `recipeInputSchema`; празните незадължителни полета се пропускат; втора фурна дава „Фурната е само една“; текстът на източника не се праща, освен махането му (`sourceText: null`); видът се праща винаги, а слот таговете — само при „Ястие“ (`tagsOfKind`); добивът и съветите се пращат винаги, празните като `null` (маха ги)
 - `RecipeForm.tsx:submit` — с `requireResolvedIngredients` не праща, докато има несвързан ред, а отваря листа на първия такъв
+- `RecipeForm.tsx:RecipeForm` — `children` са между полетата и `ActionBar`, извън `<form>`: там са отделените части при преглед на внасяне
+- `RecipeForm.tsx:RecipeForm` — с `controlled` стойностите са у родителя; без `onSubmit` няма `ActionBar` (отделена част в лист: лентата е по една на екран)
+- `RecipeForm.tsx:selectProduct` — продукт, избран или създаден за ред с предложен нов продукт, свързва и другите редове със същото предложение (`recipe-form-values.ts:linkNewProduct`)
 - `RecipeForm.tsx:RecipeForm` — `aiReplacement` се прилага веднъж за нов `key` (`replacedKey`)
 - `RecipeForm.tsx:RecipeForm` — слот таговете се показват само при вид „Ястие“; избраните преди смяната остават във формата, докато не се запише
 - `RecipeForm.tsx:RecipeForm` — поправка, сменила порциите, показва до „Добив“, че е за старото количество; подсещането не спира записа и го няма, щом добивът се редактира или порциите се върнат

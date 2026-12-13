@@ -10,7 +10,7 @@
 - `menu-smoke.ts` (`menu:smoke -- [--hint] [--save]`) – `menu.propose` през `family-menu` по fixture `menu-propose.input.json`.
 - `meal-smoke.ts` (`meal:smoke -- [--comment] [--save]`) – `meal.replace` през `family-meal` по fixture `meal-replace.input.json`.
 - `rework-smoke.ts` (`rework:smoke -- [--case …] [--repeat N] [--hint | --no-hint] [--week YYYY-MM-DD [--today YYYY-MM-DD]] [--input] [--save]`) – `menu.rework` през `family-menu-rework`: вградени случаи от fixture `menu-rework.input.json`, истинска седмица от базата (`--week`, само чете, входът е от `createMenuReworkStore().buildInput`) или записан вход.
-- `import-smoke.ts` (`import:smoke -- [--case …] [--repeat N] [--kind …] [--text-file] [--source-url] [--url] [--photo] [--save]`) – `recipe.normalize` през `family-import`: вградени текстове, страници по линк (през `src/services/recipe-page`) и снимки.
+- `import-smoke.ts` (`import:smoke -- [--case …] [--repeat N] [--kind …] [--parts …] [--text-file] [--source-url] [--url] [--photo] [--save]`) – `recipe.normalize` през `family-import`: вградени текстове, страници по линк (през `src/services/recipe-page`) и снимки.
 - `refine-smoke.ts` (`refine:smoke -- [--recipe] [--url] [--no-source] [--repeat N] [--save]`) – `recipe.refine` през `family-refine`.
 - `revise-smoke.ts` (`revise:smoke -- [--case …] [--recipe --instruction] [--repeat N] [--save]`) – `recipe.revise` през `family-revise`.
 - `ask-smoke.ts` (`ask:smoke -- [--recipe] [--servings N] [--components] [--step N] [--question …] [--expect] [--chain] [--repeat N] [--save]`) – `cooking.ask` през `family-cook`; входът се строи с `src/services/cooking-questions.ts:cookingAskInput`.

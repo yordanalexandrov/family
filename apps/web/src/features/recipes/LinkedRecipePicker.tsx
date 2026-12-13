@@ -4,14 +4,17 @@ import { Sheet } from '../../components/Sheet';
 import { RecipeSearch } from './RecipeSearch';
 
 interface LinkedRecipePickerProps {
+  /** Заглавието на листа; по подразбиране „Добави към „Върви с““. */
+  title?: string;
   /** Рецептите, които не се предлагат: самата рецепта и вече избраните. */
   excluded: ReadonlySet<string>;
   onPick: (recipe: LinkedRecipe) => void;
   onClose: () => void;
 }
 
-/** Лист „Добави към „Върви с““ във формата: търсенето на `RecipeSearch`. */
+/** Лист за избор на рецепта от регистъра („Върви с“ във формата, „Ползвай моята…“ за отделена част): `RecipeSearch`. */
 export function LinkedRecipePicker({
+  title = 'Добави към „Върви с“',
   excluded,
   onPick,
   onClose,
@@ -20,7 +23,7 @@ export function LinkedRecipePicker({
 
   return (
     <Sheet
-      title="Добави към „Върви с“"
+      title={title}
       onClose={onClose}
       closeLabel="Затвори"
       focusRef={searchRef}
