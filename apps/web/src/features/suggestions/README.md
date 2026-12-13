@@ -8,6 +8,7 @@
 - `SuggestionRequestView.tsx:SuggestionRequestView` — `/recipes/suggest/$requestId`
 - `SuggestionReview.tsx:SuggestionReview`, `ReviewSuggestion`, `Decided` — `/recipes/suggest/$requestId/$suggestionId` и общият преглед
 - `SuggestForm.tsx:SuggestForm`, `SuggestionCard.tsx:SuggestionCard`, `RecentRequests.tsx:RecentRequests`, `DecisionToast.tsx:DecisionToast` — форма, карта, последни заявки, toast след решение
+- `ImportParts.tsx:ImportParts` — отделените части на внасяне (сос, марината, гарнитура) под формата на основната, само за четене; без части не показва нищо
 - `queries.ts:suggestionKeys`, `paramsOf`, `useRecentRequests`, `useRequestSuggestions`, `useSuggestionRequest`, `useApproveSuggestion`, `useRejectSuggestion`, `useRestoreSuggestion` — слой за данни
 - `request-search.ts:parseRequestSearch`, `searchId`, `RequestSearch`; `messages.ts:requestLabel`, `slotLabel`, `searchedLabel`, `REQUEST_STATUS_LABELS`; `suggestion-form-values.ts:suggestionToFormValues`, `importToFormValues` — search, надписи, стойности на формата
 
