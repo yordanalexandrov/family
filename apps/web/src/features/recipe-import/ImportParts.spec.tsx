@@ -571,11 +571,17 @@ describe('Отделените части при преглед на внася�
     expect(alert).toHaveTextContent(
       '„Ориз с масло“: Порциите са цяло число, поне 1',
     );
-    expect(alert).toHaveTextContent('„Чимичури“: 1 продукт за свързване');
+    // Лентата назовава първата и брои другите: на нисък екран не бива да закрие картата.
+    expect(alert).toHaveTextContent('и още 1');
+    expect(
+      part('Чимичури').getByText('1 продукт за свързване'),
+    ).toBeInTheDocument();
     expect(
       part('Ориз с масло').getByText('Порциите са цяло число, поне 1'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('article', { name: 'Ориз с масло' })).toHaveFocus();
+    expect(
+      screen.getByRole('button', { name: 'Редактирай „Ориз с масло“' }),
+    ).toHaveFocus();
     expect(approved).toEqual([]);
 
     // Листът се отваря с отбелязаното поле.
@@ -584,7 +590,9 @@ describe('Отделените части при преглед на внася�
     expect(servings).toBeInvalid();
     await user.type(servings, '4');
     await user.click(again.getByRole('button', { name: 'Готово' }));
-    expect(screen.getByRole('alert')).not.toHaveTextContent('Ориз с масло');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /^„Чимичури“: 1 продукт за свързване$/,
+    );
 
     const sauce = await edit(user, 'Чимичури');
     await createProduct(user, sauce, 'винен оцет');

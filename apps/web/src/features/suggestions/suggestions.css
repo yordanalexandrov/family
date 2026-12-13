@@ -257,6 +257,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Формата на частта в листа: той е тесен и на широк екран. */
+.import-parts .sheet .recipe-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .import-part__products,
 .import-part__existing,
 .import-part__missing {

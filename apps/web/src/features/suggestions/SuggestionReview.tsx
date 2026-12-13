@@ -28,7 +28,7 @@ import {
   revisionReplacement,
 } from '../recipes/revisions';
 import { DuplicateWarning } from './DuplicateWarning';
-import { ImportParts, partCardId } from './ImportParts';
+import { ImportParts, showPart } from './ImportParts';
 import {
   checkPart,
   linkLimitText,
@@ -384,7 +384,13 @@ export function ReviewSuggestion({
           submitLabel="Одобри"
           blocked={
             attempted && blockers.length > 0
-              ? blockers.map((text) => <p key={text}>{text}</p>)
+              ? // Една причина: на нисък екран лентата не бива да закрие картата. Другите са в картите си.
+                [
+                  blockers[0],
+                  ...(blockers.length > 1
+                    ? [`и\u00a0още\u00a0${blockers.length - 1}`]
+                    : []),
+                ].join(' · ')
               : undefined
           }
           requireResolvedIngredients
@@ -398,7 +404,7 @@ export function ReviewSuggestion({
               setAttempted(true);
               const stopped = checkedParts.find(partBlocker);
               if (stopped) {
-                document.getElementById(partCardId(stopped.id))?.focus();
+                showPart(stopped.id);
               }
               return;
             }

@@ -81,9 +81,15 @@ export function ImportParts({
   );
 }
 
-/** Картата на частта, за да отиде фокусът при нея, когато тя спре „Одобри“. */
-export function partCardId(partId: string): string {
-  return `import-part-${partId}`;
+function editButtonId(partId: string): string {
+  return `edit-part-${partId}`;
+}
+
+/** Показва частта, която спря „Одобри“: „Редактирай“ ѝ идва в средата на екрана, над лентата, и получава фокуса. */
+export function showPart(partId: string): void {
+  const button = document.getElementById(editButtonId(partId));
+  button?.focus({ preventScroll: true });
+  button?.scrollIntoView({ block: 'center' });
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -104,12 +110,7 @@ function PartCard({
   const title = partTitle(part);
   const { duplicate, existing, missing } = part;
   return (
-    <article
-      id={partCardId(part.id)}
-      className="import-part"
-      aria-labelledby={id}
-      tabIndex={-1}
-    >
+    <article className="import-part" aria-labelledby={id}>
       <h3 id={id} className="import-part__title">
         {title}
       </h3>
@@ -183,8 +184,9 @@ function PartCard({
           )}
           <div className="recipes__actions">
             <button
+              id={editButtonId(part.id)}
               type="button"
-              className="button"
+              className="button button--quiet"
               aria-label={`Редактирай „${title}“`}
               onClick={onEdit}
             >
@@ -199,7 +201,7 @@ function PartCard({
           <div className="recipes__actions">
             <button
               type="button"
-              className="button"
+              className="button button--quiet"
               onClick={() => setPicking(true)}
             >
               Смени
