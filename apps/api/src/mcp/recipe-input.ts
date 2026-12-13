@@ -1,6 +1,4 @@
 import {
-  AISLES,
-  baseUnitSchema,
   COMPONENTS_MAX,
   createIngredientSchema,
   nutritionSchema,
@@ -17,7 +15,7 @@ import {
   unitSchema,
 } from '@family/shared';
 import { z } from 'zod';
-import { legend } from './legend.js';
+import { AISLE_LEGEND, BASE_UNIT_LEGEND, legend } from './legend.js';
 
 const shared = recipeInputFieldsSchema.shape;
 
@@ -120,5 +118,5 @@ export const newIngredientsField = z
   .array(z.strictObject(createIngredientSchema.shape))
   .default([])
   .describe(
-    `Продукти от ingredients, които ги няма в list_ingredients и не се купуват под друго име оттам. name е родово, с малки букви, в единствено число, без марка; unit е основната единица (${baseUnitSchema.options.join(', ')}); aisle е щандът (${AISLES.map(({ key, labelBg }) => `${key} = ${labelBg}`).join(', ')}).`,
+    `Продукти от ingredients, които ги няма в list_ingredients и не се купуват под друго име оттам. name е родово, с малки букви, в единствено число, без марка; unit е основната единица (${BASE_UNIT_LEGEND}); aisle е щандът (${AISLE_LEGEND}).`,
   );

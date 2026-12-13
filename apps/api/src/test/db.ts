@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
+import { expect, vi } from 'vitest';
 import { closeDb, createDb, type Db } from '../db/client.js';
 import { dataMigrations } from '../db/seed/migrations.js';
 
@@ -99,4 +100,20 @@ export async function rerunMigration(db: Db, nameEnd: string): Promise<void> {
   for (const statement of text.split('--> statement-breakpoint')) {
     await db.execute(sql.raw(statement));
   }
+}
+
+/**
+ * Until exactly `count` queries on this worker's database wait for a lock: a spec that holds a row knows then that the
+ * calls it started are under way together, instead of hoping that they overlap.
+ */
+export function waitingForLock(db: Db, count: number): Promise<void> {
+  return vi.waitFor(
+    async () => {
+      const { rows } = await db.execute(sql`
+        select 1 from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`);
+      expect(rows).toHaveLength(count);
+    },
+    { timeout: 3_000, interval: 20 },
+  );
 }

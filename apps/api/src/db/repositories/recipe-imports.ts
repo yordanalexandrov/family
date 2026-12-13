@@ -213,6 +213,16 @@ export interface SameRecipe {
 }
 
 /**
+ * Serializes the creating of recipes by the external chat until the transaction ends, so that {@link findSameRecipes}
+ * still holds when the row is inserted. One lock for all: a title and a link can each match another recipe.
+ */
+export async function lockRecipeCreation(db: DbExecutor): Promise<void> {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtext('recipe_creation'))`,
+  );
+}
+
+/**
  * The recipes, the archived too, with the canonical title of `title` or the source link `sourceUrl` (compared as in
  * {@link findSourceUrlMatches}, so a separated part never matches by its link): the active first, then the oldest.
  */

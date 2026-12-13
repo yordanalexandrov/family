@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { updateNamedRecipe } from '../../services/named-recipes.js';
 import { chatRecipe, writtenRecipe } from '../chat-recipe.js';
-import { known, recipeIdField } from '../known-recipe.js';
+import { knownRecipe, recipeIdField } from '../known-id.js';
 import { newIngredientsField, recipeFields } from '../recipe-input.js';
 import { defineTool, WRITES } from '../tool.js';
 
@@ -55,7 +55,7 @@ export const updateRecipeTool = defineTool({
     { recipeId, updatedAt, newIngredients, removePhotoIds, ...change },
   ) => {
     about({ recipeId });
-    const updated = await known(
+    const updated = await knownRecipe(
       updateNamedRecipe(db, recipeId, change, {
         updatedAt,
         newIngredients,

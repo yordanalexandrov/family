@@ -1,4 +1,5 @@
 import {
+  type Appliance,
   type CreateIngredient,
   type Ingredient,
   normalizeIngredientName,
@@ -9,9 +10,13 @@ import {
   type Unit,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
-import { listEnabledApplianceNames } from '../db/repositories/appliances.js';
+import {
+  holdApplianceByName,
+  listEnabledApplianceNames,
+} from '../db/repositories/appliances.js';
 import {
   findSameRecipes,
+  lockRecipeCreation,
   type SameRecipe,
 } from '../db/repositories/recipe-imports.js';
 import { existingRecipeIds } from '../db/repositories/recipes.js';
@@ -70,6 +75,7 @@ export function createNamedRecipe(
   }: { newIngredients: CreateIngredient[]; allowDuplicate: boolean },
 ): Promise<{ recipe: Recipe; newIngredients: Ingredient[] }> {
   return db.transaction(async (tx) => {
+    await lockRecipeCreation(tx);
     if (!allowDuplicate) {
       refuseSameRecipes(await findSameRecipes(tx, recipe));
     }
@@ -106,6 +112,10 @@ export function updateNamedRecipe(
   newIngredients: Ingredient[];
 }> {
   return db.transaction(async (tx) => {
+    // The appliance before the recipe, the order in which renaming one locks them; the other way they could deadlock.
+    const held = change.appliance
+      ? await holdApplianceByName(tx, change.appliance)
+      : undefined;
     const previous = await getLockedRecipe(tx, id);
     // Both to the millisecond: `previous.updatedAt` has lost the microseconds that archiving stores.
     if (Date.parse(updatedAt) !== Date.parse(previous.updatedAt)) {
@@ -145,6 +155,7 @@ export function updateNamedRecipe(
         tx,
         previous.appliance,
         change.appliance,
+        held,
       ),
       components: lines.components,
       ingredients: lines.ingredients,
@@ -179,13 +190,14 @@ async function changedAppliance(
   tx: DbExecutor,
   stored: string | undefined,
   given: string | null | undefined,
+  held: Appliance | undefined,
 ): Promise<string | undefined> {
   if (given === null) {
     return undefined;
   }
   return given === undefined || given.toLowerCase() === stored?.toLowerCase()
     ? stored
-    : enabledAppliance(tx, given);
+    : enabledAppliance(tx, given, held);
 }
 
 /** The lines and components after the change: both given, or both as they are stored. */
@@ -303,7 +315,11 @@ async function resolveNamedRecipe(
   declared: readonly CreateIngredient[],
 ): Promise<{ input: RecipeInput; newIngredients: Ingredient[] }> {
   const appliance = recipe.appliance
-    ? await enabledAppliance(tx, recipe.appliance)
+    ? await enabledAppliance(
+        tx,
+        recipe.appliance,
+        await holdApplianceByName(tx, recipe.appliance),
+      )
     : undefined;
   await checkLinkedRecipes(tx, recipe.linkedRecipes ?? []);
   const { ingredients, newIngredients } = await resolveLines(
@@ -408,13 +424,17 @@ function canonicalComponent(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** The name of an enabled appliance (GLOSSARY: Уред) as the household wrote it; any other is refused with those it has. */
-async function enabledAppliance(tx: DbExecutor, name: string): Promise<string> {
-  const enabled = await listEnabledApplianceNames(tx);
-  const found = enabled.find(
-    (other) => other.toLowerCase() === name.toLowerCase(),
-  );
-  if (found === undefined) {
+/**
+ * The name of an enabled appliance (GLOSSARY: Уред) as the household wrote it; `held` is the one called `name`, locked
+ * by the caller. Any other is refused with those it has.
+ */
+async function enabledAppliance(
+  tx: DbExecutor,
+  name: string,
+  held: Appliance | undefined,
+): Promise<string> {
+  if (!held?.enabled) {
+    const enabled = await listEnabledApplianceNames(tx);
     throw new InvalidReferenceError(
       `Няма включен уред „${name}“. ${
         enabled.length === 0
@@ -423,7 +443,7 @@ async function enabledAppliance(tx: DbExecutor, name: string): Promise<string> {
       }`,
     );
   }
-  return found;
+  return held.name;
 }
 
 /** Refuses the linked recipes (GLOSSARY: Свързана рецепта) that are not in the registry, all at once. */

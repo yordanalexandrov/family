@@ -8,7 +8,8 @@ import {
   getAppliances,
   removeAppliance,
 } from '../../services/appliances.js';
-import { ConflictError, NotFoundError } from '../../services/errors.js';
+import { ConflictError } from '../../services/errors.js';
+import { withKnownId } from '../known-id.js';
 import { defineTool, READ_ONLY, type ToolGroup, WRITES } from '../tool.js';
 
 const { name: applianceName, enabled: applianceEnabled } =
@@ -16,18 +17,12 @@ const { name: applianceName, enabled: applianceEnabled } =
 
 const applianceId = z.uuid().describe('id от list_appliances');
 
-/** Runs a write to one appliance; when there is none, the refusal says where the ids are. */
-async function withKnownId<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (error) {
-    if (error instanceof NotFoundError) {
-      throw new NotFoundError(
-        'Няма уред с това id. Вземи уредите с list_appliances и подай id оттам.',
-      );
-    }
-    throw error;
-  }
+/** A write to one appliance; when there is none, the refusal says where the ids are. */
+function knownAppliance<T>(result: Promise<T>): Promise<T> {
+  return withKnownId(
+    result,
+    'Няма уред с това id. Вземи уредите с list_appliances и подай id оттам.',
+  );
 }
 
 /** Runs a write of `name`; when the household has it already, the refusal names that appliance. */
@@ -54,7 +49,7 @@ async function withFreeName<T>(
 /** GLOSSARY: Уред. */
 export const applianceTools: ToolGroup = {
   topic: 'Уреди',
-  instructions: `Уредите са специалната техника вкъщи. Рецепта се пише само за включен уред (\`enabled: true\`); изключеният е записан, но сега не се ползва.
+  instructions: `Това са специалните кухненски уреди вкъщи. Рецепта се пише само за включен уред (\`enabled: true\`); изключеният сега не се ползва.
 
 Името е „вид (модел) — какво може / ограничение“, напр. „мултикукър (Ninja OL750) — готвене под налягане, на пара“; моделът и останалото са по избор. Фурната, котлонът и обикновените съдове не са уреди.
 
@@ -112,7 +107,7 @@ export const applianceTools: ToolGroup = {
       run: ({ db, about }, { applianceId, ...change }) => {
         about({ applianceId });
         const write = () =>
-          withKnownId(() => changeAppliance(db, applianceId, change));
+          knownAppliance(changeAppliance(db, applianceId, change));
         return change.name === undefined
           ? write()
           : withFreeName(db, change.name, write);
@@ -128,7 +123,7 @@ export const applianceTools: ToolGroup = {
       run: async ({ db, about }, { applianceId }) => {
         about({ applianceId });
         return {
-          deleted: await withKnownId(() => removeAppliance(db, applianceId)),
+          deleted: await knownAppliance(removeAppliance(db, applianceId)),
         };
       },
     }),

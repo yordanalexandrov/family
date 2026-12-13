@@ -1,10 +1,15 @@
-import { type Recipe, recipeResponseSchema } from '@family/shared';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestApp, MCP_AUTH } from '../../test/app.js';
-import { callTool, connectChat, readTool } from '../../test/mcp.js';
+import { waitingForLock } from '../../test/db.js';
+import {
+  callTool,
+  connectChat,
+  readTool,
+  recipeInApp,
+} from '../../test/mcp.js';
 import { DANI } from '../../test/users.js';
 
 let app: FastifyInstance;
@@ -83,16 +88,6 @@ async function product(name: string): Promise<NamedProduct | undefined> {
   return ingredients.find((ingredient) => ingredient.name === name);
 }
 
-/** The recipe as the app reads it. */
-async function inApp(id: string): Promise<Recipe> {
-  const response = await app.inject({
-    method: 'GET',
-    url: `/api/recipes/${id}`,
-    headers: { 'x-acting-user': DANI.id },
-  });
-  return recipeResponseSchema.parse(response.json()).recipe;
-}
-
 async function addAppliance(name: string, enabled: boolean): Promise<void> {
   await readTool(chat, 'add_appliance', { name, enabled });
 }
@@ -167,7 +162,7 @@ describe('create_recipe', () => {
     expect(newIngredients).toEqual([xanthan]);
     expect(await product('ксантан')).toEqual(xanthan);
     expect(
-      (await inApp(recipe.id)).ingredients.map(
+      (await recipeInApp(app, recipe.id)).ingredients.map(
         ({ ingredient }) => ingredient.name,
       ),
     ).toEqual(['ксантан', 'ксантан']);
@@ -220,9 +215,9 @@ describe('create_recipe', () => {
       title: 'Патладжан със сос',
       linkedRecipes: read.linkedRecipes,
     });
-    expect((await inApp(copy.recipe.id)).linkedRecipes).toMatchObject([
-      { title: 'Чеснов сос' },
-    ]);
+    expect(
+      (await recipeInApp(app, copy.recipe.id)).linkedRecipes,
+    ).toMatchObject([{ title: 'Чеснов сос' }]);
 
     const text = await refusal({
       linkedRecipes: [{ id: UNKNOWN_ID }, { id: sauce.recipe.id }],
@@ -387,6 +382,28 @@ describe('a recipe that is already in the registry', () => {
     expect(await titles()).toEqual(['Мусака', 'Сос']);
   });
 
+  it('is found also when the same call comes twice at the same time', async () => {
+    const { recipe: sauce } = await create({ title: 'Сос', kind: 'sauce' });
+    const again = recipe({
+      title: 'Мусака',
+      linkedRecipes: [{ id: sauce.id }],
+    });
+
+    // Holds the linked recipe, so neither call can finish before the other has started.
+    const calls = await app.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from recipe where id = ${sauce.id} for update`,
+      );
+      const started = [1, 2].map(() => callTool(chat, 'create_recipe', again));
+      await waitingForLock(app.db, 2);
+      return started;
+    });
+    const answers = await Promise.all(calls);
+
+    expect(answers.map(({ refused }) => refused).sort()).toEqual([false, true]);
+    expect(await titles()).toEqual(['Мусака', 'Сос']);
+  });
+
   it('is offered back when it is archived', async () => {
     const { recipe: existing } = await create({ title: 'Мусака' });
     await readTool(chat, 'archive_recipe', { recipeId: existing.id });
@@ -417,6 +434,7 @@ it('the instructions say when to store, and what becomes of a sauce', () => {
     /`create_recipe` без въпрос.*иначе първо я покажи/,
   );
   expect(instructions).toMatch(/питай дали да е отделна рецепта/);
+  expect(instructions).toMatch(/без нея няма ястие \(болонезе\): остава/);
   // Clients may cut them at about 2 KB; the rest of the rules are in the descriptions.
   expect(instructions?.length).toBeLessThan(2048);
 });

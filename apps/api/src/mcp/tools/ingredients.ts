@@ -1,14 +1,7 @@
-import { AISLES, baseUnitSchema, UNIT_LABELS_BG } from '@family/shared';
 import { z } from 'zod';
 import { getIngredientRegistry } from '../../services/ingredients.js';
+import { AISLE_LEGEND, BASE_UNIT_LEGEND } from '../legend.js';
 import { defineTool, READ_ONLY, type ToolGroup } from '../tool.js';
-
-const UNITS = baseUnitSchema.options
-  .map((unit) => `${unit} = ${UNIT_LABELS_BG[unit]}`)
-  .join(', ');
-const AISLE_LABELS = AISLES.map(
-  ({ key, labelBg }) => `${key} = ${labelBg}`,
-).join(', ');
 
 /** GLOSSARY: Продукт. */
 export const ingredientTools: ToolGroup = {
@@ -19,7 +12,7 @@ export const ingredientTools: ToolGroup = {
     defineTool({
       name: 'list_ingredients',
       title: 'Продукти',
-      description: `Целият списък с продукти, по име. \`unit\` е основната единица (${UNITS}), \`aisle\` е щандът (${AISLE_LABELS}).`,
+      description: `Целият списък с продукти, по име. \`unit\` е основната единица (${BASE_UNIT_LEGEND}), \`aisle\` е щандът (${AISLE_LEGEND}).`,
       input: z.strictObject({}),
       annotations: READ_ONLY,
       run: async ({ db }) => ({

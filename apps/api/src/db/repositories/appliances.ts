@@ -44,6 +44,22 @@ export async function findApplianceByName(
   return row;
 }
 
+/**
+ * {@link findApplianceByName} with the row locked `FOR SHARE` until the transaction ends: a recipe that takes the name
+ * is written before a rename ({@link lockAppliance}), which then renames it there too, or sees the new name.
+ */
+export async function holdApplianceByName(
+  db: DbExecutor,
+  name: string,
+): Promise<Appliance | undefined> {
+  const [row] = await db
+    .select(columns)
+    .from(appliance)
+    .where(eq(sql`lower(${appliance.name})`, sql`lower(${name})`))
+    .for('share');
+  return row;
+}
+
 export async function insertAppliance(
   db: DbExecutor,
   values: CreateAppliance,

@@ -1,8 +1,10 @@
+import { type Recipe, recipeResponseSchema } from '@family/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { FastifyInstance } from 'fastify';
+import { DANI } from './users.js';
 
 /** What a tool answered, as a chat reads it. */
 export interface ToolAnswer {
@@ -58,6 +60,19 @@ export async function readTool<T = unknown>(
     throw new Error(`${name} refused: ${text}`);
   }
   return JSON.parse(text) as T;
+}
+
+/** The recipe as the app reads it, with what the chat does not see. */
+export async function recipeInApp(
+  app: FastifyInstance,
+  id: string,
+): Promise<Recipe> {
+  const response = await app.inject({
+    method: 'GET',
+    url: `/api/recipes/${id}`,
+    headers: { 'x-acting-user': DANI.id },
+  });
+  return recipeResponseSchema.parse(response.json()).recipe;
 }
 
 function injectFetch(app: FastifyInstance): FetchLike {

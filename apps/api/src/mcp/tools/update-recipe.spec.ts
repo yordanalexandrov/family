@@ -1,14 +1,16 @@
-import {
-  type Recipe,
-  type RecipeInputBody,
-  recipeResponseSchema,
-} from '@family/shared';
+import { type RecipeInputBody, recipeResponseSchema } from '@family/shared';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestApp, MCP_AUTH } from '../../test/app.js';
-import { callTool, connectChat, readTool } from '../../test/mcp.js';
+import { waitingForLock } from '../../test/db.js';
+import {
+  callTool,
+  connectChat,
+  readTool,
+  recipeInApp,
+} from '../../test/mcp.js';
 import { storedStepPhoto } from '../../test/photos.js';
 import { DANI } from '../../test/users.js';
 
@@ -89,16 +91,6 @@ async function refusal(
   return text;
 }
 
-/** The recipe as the app reads it, with what the chat does not see. */
-async function inApp(id: string): Promise<Recipe> {
-  const response = await app.inject({
-    method: 'GET',
-    url: `/api/recipes/${id}`,
-    headers,
-  });
-  return recipeResponseSchema.parse(response.json()).recipe;
-}
-
 async function products(): Promise<string[]> {
   const { ingredients } = await readTool<{ ingredients: { name: string }[] }>(
     chat,
@@ -160,7 +152,7 @@ describe('update_recipe', () => {
 
     await update(before, { title: 'Тиквички' });
 
-    expect(await inApp(before.id)).toMatchObject({
+    expect(await recipeInApp(app, before.id)).toMatchObject({
       title: 'Тиквички',
       sourceText: 'Текстът от книгата',
       sourcePhotos: [photo],
@@ -345,14 +337,15 @@ describe('the products of a changed recipe', () => {
       servings: 2,
       steps: [{ text: 'Сглоби.' }],
       tags: [],
-      ingredients: (await inApp((await stored()).id)).ingredients.flatMap(
-        ({ ingredientId }) =>
-          [0, 1].map((component) => ({
-            ingredientId,
-            quantity: 100,
-            unit: 'g' as const,
-            component,
-          })),
+      ingredients: (
+        await recipeInApp(app, (await stored()).id)
+      ).ingredients.flatMap(({ ingredientId }) =>
+        [0, 1].map((component) => ({
+          ingredientId,
+          quantity: 100,
+          unit: 'g' as const,
+          component,
+        })),
       ),
       components: [cream, cream],
     };
@@ -366,7 +359,7 @@ describe('the products of a changed recipe', () => {
 
     await update(await read(id), { title: 'Торта с крем' });
 
-    expect((await inApp(id)).components).toEqual([cream, cream]);
+    expect((await recipeInApp(app, id)).components).toEqual([cream, cream]);
   });
 });
 
@@ -480,6 +473,82 @@ describe('the appliance of a changed recipe', () => {
 
     await update(before, { appliance: 'мултикукър (ПРОБА)' });
     expect((await read(before.id)).appliance).toBe('Мултикукър (проба)');
+  });
+});
+
+describe('an appliance renamed while a recipe for it is being written', () => {
+  const OLD = 'Грил (проба)';
+  const NEW = 'Грил (нов)';
+
+  /**
+   * Starts `write`, then the rename, while the row of recipe `heldId` is held, so that both are under way together;
+   * answers when both are done.
+   */
+  async function renamedDuring(
+    applianceId: string,
+    heldId: string,
+    write: () => Promise<unknown>,
+  ): Promise<void> {
+    const running = await app.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select 1 from recipe where id = ${heldId} for update`,
+      );
+      const writing = write();
+      await waitingForLock(app.db, 1);
+      const renaming = readTool(chat, 'update_appliance', {
+        applianceId,
+        name: NEW,
+      });
+      await Promise.race([renaming, waitingForLock(app.db, 2)]);
+      return [writing, renaming];
+    });
+    await Promise.all(running);
+  }
+
+  it('gives the new name to a new recipe', async () => {
+    const id = await addAppliance(OLD);
+    const sauce = await stored({ title: 'Сос', kind: 'sauce' });
+
+    await renamedDuring(id, sauce.id, () =>
+      stored({
+        title: 'Пиле на грил',
+        appliance: OLD,
+        linkedRecipes: [{ id: sauce.id }],
+      }),
+    );
+
+    const { recipes } = await readTool<{ recipes: Read[] }>(
+      chat,
+      'search_recipes',
+      { title: 'грил' },
+    );
+    expect((await read(recipes[0]?.id ?? '')).appliance).toBe(NEW);
+  });
+
+  it('gives the new name to a recipe that takes it', async () => {
+    const id = await addAppliance(OLD);
+    const sauce = await stored({ title: 'Сос', kind: 'sauce' });
+    const before = await stored();
+
+    await renamedDuring(id, sauce.id, () =>
+      update(before, { appliance: OLD, linkedRecipes: [{ id: sauce.id }] }),
+    );
+
+    expect((await read(before.id)).appliance).toBe(NEW);
+  });
+
+  it('does not deadlock with a change of a recipe that has it', async () => {
+    const id = await addAppliance(OLD);
+    const before = await stored({ appliance: OLD });
+
+    await renamedDuring(id, before.id, () =>
+      update(before, { title: 'На грил', appliance: OLD }),
+    );
+
+    expect(await read(before.id)).toMatchObject({
+      title: 'На грил',
+      appliance: NEW,
+    });
   });
 });
 

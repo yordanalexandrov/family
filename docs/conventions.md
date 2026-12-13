@@ -11,7 +11,7 @@
 3. Предпочитай разширяване на съществуващи services, routes, schemas и hooks пред въвеждане на паралелни модели.
 4. Споделен код между web и api се внася само през `@family/shared` (виж [architecture.md](architecture.md)).
 5. Без широки рефакторинги, ако задачата не ги изисква.
-6. Единственият писач в базата е `apps/api`. n8n, OpenClaw и PWA-то минават само през REST API-то.
+6. Единственият писач в базата е `apps/api`. n8n, OpenClaw и PWA-то минават само през REST API-то, а външният чат през `/mcp` в същото api ([ADR-0018](adr/0018-recipes-mcp-in-api-behind-own-access-app.md)).
 7. AI контрактите са фиксиран JSON вход → изход, валидиран в API-то със schema. Без свободен чат.
 8. При промяна на стилове — използвай design tokens (CSS custom properties) и провери светла и тъмна тема; дашбордът живее на TV и таблет.
 9. Без ad hoc `console.*` в api — логвай през logger-а на Fastify (pino). В web — през един общ `logger` модул.

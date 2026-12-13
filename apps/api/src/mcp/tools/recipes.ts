@@ -19,7 +19,7 @@ import {
   setRecipeArchived,
 } from '../../services/recipes.js';
 import { chatRecipe } from '../chat-recipe.js';
-import { known, recipeIdField } from '../known-recipe.js';
+import { knownRecipe, recipeIdField } from '../known-id.js';
 import { legend } from '../legend.js';
 import {
   defineTool,
@@ -39,8 +39,8 @@ export const recipeTools: ToolGroup = {
   instructions: `Нова рецепта записвай с \`create_recipe\` без въпрос, ако човекът я е видял цялата в чата и каже „запиши я“; иначе първо я покажи. Пиши на български, в метрични единици, а полетата попълни по описанията им.
 
 Сос, марината, гарнитура или заготовка в нея:
-- Става и за други ястия, със свои продукти и стъпки (песто, пюре): потърси я и предложи записаната, иначе питай дали да е отделна рецепта. Първо запиши нея, после основната с \`linkedRecipes\`.
-- Вплетена е в ястието (заливка на мусака, крем на торта): остава в рецептата.
+- Става и за други ястия, със свои продукти и стъпки, а основната и без нея е цяла рецепта (песто, пюре): потърси я и предложи записаната, иначе питай дали да е отделна рецепта. Първо запиши нея, после основната с \`linkedRecipes\`.
+- Вплетена е (заливка на мусака, крем на торта) или без нея няма ястие (болонезе): остава в рецептата.
 - Остава, но е за друг брой порции (тесто за две пици): компонент.
 
 „Какво имаме с …“: \`search_recipes\` с \`ingredients\`; покажи намереното накратко.
@@ -115,7 +115,9 @@ export const recipeTools: ToolGroup = {
       annotations: READ_ONLY,
       run: async ({ db, about }, { recipeId }) => {
         about({ recipeId });
-        return { recipe: chatRecipe(await known(getRecipe(db, recipeId))) };
+        return {
+          recipe: chatRecipe(await knownRecipe(getRecipe(db, recipeId))),
+        };
       },
     }),
     createRecipeTool,
@@ -148,7 +150,9 @@ function archiveTool({
     annotations: { ...WRITES, idempotentHint: true },
     run: async ({ db, about }, { recipeId }) => {
       about({ recipeId });
-      const { title } = await known(setRecipeArchived(db, recipeId, archived));
+      const { title } = await knownRecipe(
+        setRecipeArchived(db, recipeId, archived),
+      );
       return { recipe: { id: recipeId, title, archived } };
     },
   });
