@@ -47,7 +47,7 @@ export async function existingStepPhotoIds(
 
 /**
  * Deletes every photo uploaded before `uploadedBefore` that no step points at: neither of a recipe (archived ones too)
- * nor of a proposed suggestion's payload. Answers how many it deleted. A step's `photoId` is compared as text, so one
+ * nor of a proposed suggestion's payload or one of its separated parts. Answers how many it deleted. A step's `photoId` is compared as text, so one
  * that is JSON `null` or not an id points at nothing and cannot stop the cleanup; case does not matter, as in a uuid.
  */
 export async function deleteOrphanStepPhotos(
@@ -66,6 +66,10 @@ export async function deleteOrphanStepPhotos(
         )`,
         sql`not exists (
           select 1 from recipe_suggestion, jsonb_array_elements(recipe_suggestion.payload->'steps') s
+            where recipe_suggestion.status = 'proposed' and lower(s->>'photoId') = ${photoId}
+        )`,
+        sql`not exists (
+          select 1 from recipe_suggestion, jsonb_path_query(recipe_suggestion.payload, '$.parts[*].steps[*]') s
             where recipe_suggestion.status = 'proposed' and lower(s->>'photoId') = ${photoId}
         )`,
       ),

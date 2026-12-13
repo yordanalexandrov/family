@@ -32,7 +32,7 @@ import { isRecord, withoutNulls } from './strict-mode.js';
 /**
  * AI contract `recipe.normalize` (GLOSSARY: Внасяне на рецепта): a foreign recipe (pasted text, a page the api
  * fetched by its link, or a photo sent next to the JSON as an image) and the whole ingredient registry in → exactly one normalized recipe with its lines linked to the
- * registry, or none and the reason in `noResults`. Everything the agent writes is in Bulgarian.
+ * registry and its sauce, marinade or side separated as parts, or none and the reason in `noResults`. Everything the agent writes is in Bulgarian.
  */
 
 /** Longest pasted text of an import. */
@@ -213,31 +213,71 @@ const normalizedStepSchema = z.object({
 
 export type NormalizedStep = z.infer<typeof normalizedStepSchema>;
 
-const normalizedRecipeFields = {
-  title: z.string().trim().min(1),
-  /** GLOSSARY: Вид на рецептата. One for the whole recipe: a dish with a sauce in it is a `dish`. */
-  kind: recipeKindSchema,
+const titleSchema = z.string().trim().min(1);
+
+/**
+ * What the recipe and each of its separated parts have alike, in two groups: strict structured outputs write the
+ * properties in the order of the schema, so the kind stays after the title and the steps after the products.
+ */
+const amountFields = {
   servings: z.int().min(1),
   /** GLOSSARY: Добив. In the source's words; `null` when it does not say how much it makes. */
   yieldText: z.string().trim().min(1).max(YIELD_TEXT_MAX).nullable(),
   /** GLOSSARY: Съвети. Only what the source says (keeping, uses); `null` when it says nothing. */
   tips: z.string().trim().min(1).max(TIPS_MAX).nullable(),
   prepMinutes: z.int().positive().nullable(),
-  tags: z.array(tagSchema),
-  /** What the agent assumed (servings of „4–6“, converted units); shown where a suggestion shows "why". May be empty. */
-  assumptions: z.string().trim(),
-  ingredients: z.array(importedIngredientSchema).min(1),
+};
+
+const methodFields = {
   steps: z.array(normalizedStepSchema).min(1),
   /**
    * GLOSSARY: Подготовка — what the source has done before the first step or alongside it (the oven with its first
    * temperature, soaking, marinating…), without rewriting the steps; empty when there is nothing. Always present.
    */
   preparation: preparationSchema,
+};
+
+/** At most this many parts separated from one imported recipe. */
+export const IMPORT_PARTS_MAX = 5;
+
+/** GLOSSARY: Вид на рецептата. A part goes with a dish and is never one itself. */
+const partKindSchema = recipeKindSchema.exclude(['dish'], {
+  error:
+    'Видът на част е side, sauce, marinade, spice_mix или other. Ястие (dish) не се отделя: остава в основната рецепта.',
+});
+
+/**
+ * A part separated from the recipe (GLOSSARY: Внасяне на рецепта, Свързана рецепта): its sauce, marinade or side with
+ * products and steps of its own, which goes with other recipes too. A whole recipe, but without components, tags and
+ * parts of its own; a product or a step is either in it or in the main recipe.
+ */
+export const normalizedPartSchema = z.object({
+  title: titleSchema,
+  kind: partKindSchema,
+  ...amountFields,
+  ingredients: z.array(normalizedIngredientSchema).min(1),
+  ...methodFields,
+});
+
+export type NormalizedPart = z.infer<typeof normalizedPartSchema>;
+
+const normalizedRecipeFields = {
+  title: titleSchema,
+  /** GLOSSARY: Вид на рецептата. Of the main recipe: what is left in it after its {@link normalizedPartSchema} parts. */
+  kind: recipeKindSchema,
+  ...amountFields,
+  tags: z.array(tagSchema),
+  /** What the agent assumed (servings of „4–6“, converted units); shown where a suggestion shows "why". May be empty. */
+  assumptions: z.string().trim(),
+  ingredients: z.array(importedIngredientSchema).min(1),
+  ...methodFields,
   /**
    * GLOSSARY: Компонент — a part written for other servings or made as a batch that keeps (pesto, dough for two
    * pizzas), at most 3; `[]` (or absent) when there is none. Its lines point to it with `component`.
    */
   components: recipeComponentsSchema,
+  /** The parts separated from it, in the source's order; `[]` (or absent) when there is none. */
+  parts: z.array(normalizedPartSchema).max(IMPORT_PARTS_MAX).default([]),
 };
 
 /** The one recipe of an import (GLOSSARY: Предложение за рецепта), as stored and shown for review. */
@@ -281,6 +321,12 @@ const recipeNormalizeOutputSchema = z
 
 export type RecipeNormalizeOutput = z.infer<typeof recipeNormalizeOutputSchema>;
 
+/** The steps and the preparation as the agent writes them under strict structured outputs. */
+const wireFields = {
+  steps: z.array(z.object({ text: z.string(), image: z.string().nullable() })),
+  preparation: preparationStrictSchema,
+};
+
 /**
  * The output as the agent writes it under strict structured outputs: every property required, an optional one sent as
  * `null`. Only for the JSON Schema below.
@@ -296,11 +342,17 @@ const recipeNormalizeWireSchema = z.object({
         }),
       ),
       components: recipeComponentsWireSchema,
-      steps: z.array(
-        z.object({ text: z.string(), image: z.string().nullable() }),
-      ),
+      ...wireFields,
       nutritionPer100g: nutritionSchema.nullable(),
-      preparation: preparationStrictSchema,
+      parts: z
+        .array(
+          z.object({
+            ...normalizedPartSchema.shape,
+            ingredients: z.array(z.object(normalizedIngredientFields)),
+            ...wireFields,
+          }),
+        )
+        .max(IMPORT_PARTS_MAX),
     })
     .nullable(),
   noResults: z.string().nullable(),
@@ -308,7 +360,8 @@ const recipeNormalizeWireSchema = z.object({
 
 /**
  * JSON Schema of the output for `response_format: { type: 'json_schema', strict: true }`. The rules across fields
- * (one of `ingredientId`/`newProduct`, ids from the registry, a pinch without quantity, recipe or `noResults`) are not
+ * (one of `ingredientId`/`newProduct`, ids from the registry, a pinch without quantity, a photo on one step only, recipe
+ * or `noResults`) are not
  * expressible there; the API still parses with {@link recipeNormalize}'s `outputSchema`.
  */
 const RECIPE_NORMALIZE_RESPONSE_JSON_SCHEMA = z.toJSONSchema(
@@ -318,34 +371,88 @@ const RECIPE_NORMALIZE_RESPONSE_JSON_SCHEMA = z.toJSONSchema(
 
 /**
  * How strict mode says "none" becomes absent: `recipe.nutritionPer100g: null`, and `rack: null` and
- * `minutesBefore: null` of the preparation items. Anything else is left for the contract.
+ * `minutesBefore: null` of the preparation items, of the recipe and of its parts. Anything else is left for the contract.
  */
 function fromStrictMode(value: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.recipe)) {
     return value;
   }
+  const { parts } = value.recipe;
   return {
     ...value,
     recipe: {
       ...withoutNulls(value.recipe, ['nutritionPer100g']),
       preparation: preparationFromStrict(value.recipe.preparation),
+      ...(Array.isArray(parts)
+        ? {
+            parts: parts.map((part) =>
+              isRecord(part)
+                ? {
+                    ...part,
+                    preparation: preparationFromStrict(part.preparation),
+                  }
+                : part,
+            ),
+          }
+        : {}),
     },
   };
+}
+
+/** The recipe of an answer and its parts, each with its path in the answer; none for an answer without a recipe. */
+function withPaths({ recipe }: RecipeNormalizeOutput): {
+  recipe: NormalizedRecipe | NormalizedPart;
+  path: (string | number)[];
+}[] {
+  return recipe
+    ? [
+        { recipe, path: ['recipe'] },
+        ...recipe.parts.map((part, index) => ({
+          recipe: part,
+          path: ['recipe', 'parts', index],
+        })),
+      ]
+    : [];
+}
+
+/** Each photo of the page is on at most one step in the whole answer: of the recipe or of one of its parts. */
+function checkStepImages(
+  output: RecipeNormalizeOutput,
+  ctx: z.RefinementCtx,
+): void {
+  const given = new Set<StepImageRef>();
+  for (const { recipe, path } of withPaths(output)) {
+    recipe.steps.forEach(({ image }, index) => {
+      if (image === null) {
+        return;
+      }
+      if (given.has(image)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, 'steps', index, 'image'],
+          message: `Снимка ${image} вече е на друга стъпка: всяка снимка е най-много на една стъпка в целия изход (и в частите), на другите image е null.`,
+        });
+      }
+      given.add(image);
+    });
+  }
 }
 
 /** Every `ingredientId` is one of the registry ingredients of the input. */
 function checkRegistryIds(input: RecipeNormalizeInput) {
   const ids = new Set(input.ingredients.map((ingredient) => ingredient.id));
   return (output: RecipeNormalizeOutput, ctx: z.RefinementCtx): void => {
-    output.recipe?.ingredients.forEach((line, index) => {
-      if (line.ingredientId !== null && !ids.has(line.ingredientId)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['recipe', 'ingredients', index, 'ingredientId'],
-          message: `Продукт ${line.ingredientId} не е от ingredients във входа: свържи с id от там или предложи newProduct.`,
-        });
-      }
-    });
+    for (const { recipe, path } of withPaths(output)) {
+      recipe.ingredients.forEach((line, index) => {
+        if (line.ingredientId !== null && !ids.has(line.ingredientId)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [...path, 'ingredients', index, 'ingredientId'],
+            message: `Продукт ${line.ingredientId} не е от ingredients във входа: свържи с id от там или предложи newProduct.`,
+          });
+        }
+      });
+    }
   };
 }
 
@@ -365,6 +472,7 @@ export const recipeNormalize: AiContract<
       fromStrictMode,
       recipeNormalizeOutputSchema
         .superRefine(checkRecipeComponents)
+        .superRefine(checkStepImages)
         .superRefine(checkRegistryIds(input)),
     ),
   responseFormat: {

@@ -1,5 +1,6 @@
 import type {
   ImportedSuggestion,
+  ImportPart,
   Ingredient,
   RecipeImportRequest,
 } from '@family/shared';
@@ -80,7 +81,43 @@ export const importedSuggestion: ImportedSuggestion = {
     steps: [{ text: 'Овкусете пилето.' }, { text: 'Изпечете го 30 минути.' }],
     preparation: [],
     components: [],
+    parts: [],
   },
+};
+
+/** Отделена част (#397): сос със свързан и нов продукт, подготовка, добив, съвети и снимка на втората стъпка. */
+export const chimichurriPart: ImportPart = {
+  id: 'dddddddd-0000-4000-8000-000000000021',
+  title: 'Чимичури',
+  kind: 'sauce',
+  servings: 6,
+  yieldText: 'около 250 мл',
+  tips: 'Пази се до 4 дни в хладилник.',
+  prepMinutes: 15,
+  preparation: [{ kind: 'fridge', text: 'извади зехтина' }],
+  ingredients: [
+    {
+      ingredientId: salt.id,
+      newProduct: null,
+      quantity: null,
+      unit: 'pinch',
+      note: null,
+    },
+    {
+      ingredientId: null,
+      newProduct: { name: 'винен оцет', unit: 'ml', aisle: 'spices' },
+      quantity: 3,
+      unit: 'tbsp',
+      note: 'червен',
+    },
+  ],
+  steps: [
+    { text: 'Накълцайте магданоза.' },
+    {
+      text: 'Разбъркайте всичко.',
+      photoId: 'ffffffff-0000-4000-8000-000000000021',
+    },
+  ],
 };
 
 export const doneImport: RecipeImportRequest = {

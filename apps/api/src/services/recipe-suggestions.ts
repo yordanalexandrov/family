@@ -3,6 +3,7 @@ import {
   type ApproveSuggestionInput,
   canonicalTitle,
   type Recipe,
+  type RecipeStep,
   type RecipeSuggestInput,
   type RecipeSuggestMeal,
   type RecipeSuggestOutput,
@@ -324,24 +325,38 @@ export function createRecipeSuggestionsService({
 }
 
 /**
- * The payload of a rejected suggestion without the step photos the nightly cleanup removed while it was rejected (its
- * photos were orphans then), or `undefined` when all are still there. Restored, it shows and approves without them.
+ * The payload of a rejected suggestion without the step photos, those of its separated parts too, that the nightly
+ * cleanup removed while it was rejected (its photos were orphans then), or `undefined` when all are still there.
+ * Restored, it shows and approves without them.
  */
 async function withoutRemovedPhotos<P extends AnyRecipeSuggestion['payload']>(
   db: DbExecutor,
   payload: P,
 ): Promise<P | undefined> {
-  const photoIds = stepPhotoIds(payload.steps);
+  const parts = 'parts' in payload ? payload.parts : [];
+  const photoIds = stepPhotoIds(
+    [payload, ...parts].flatMap(({ steps }) => steps),
+  );
   const existing = await existingStepPhotoIds(db, photoIds);
   if (existing.size === photoIds.length) {
     return undefined;
   }
-  return {
-    ...payload,
-    steps: payload.steps.map((step) =>
+  const withExisting = (steps: RecipeStep[]) =>
+    steps.map((step) =>
       step.photoId === undefined || existing.has(step.photoId)
         ? step
         : { text: step.text },
-    ),
+    );
+  return {
+    ...payload,
+    steps: withExisting(payload.steps),
+    ...('parts' in payload
+      ? {
+          parts: parts.map((part) => ({
+            ...part,
+            steps: withExisting(part.steps),
+          })),
+        }
+      : {}),
   };
 }

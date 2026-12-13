@@ -6,6 +6,12 @@ import type {
 import normalizeInput from '@family/shared/fixtures/recipe-normalize.input.json' with {
   type: 'json',
 };
+import normalizePartsInput from '@family/shared/fixtures/recipe-normalize.parts.input.json' with {
+  type: 'json',
+};
+import normalizePartsFixture from '@family/shared/fixtures/recipe-normalize.parts.valid.json' with {
+  type: 'json',
+};
 import normalizeFixture from '@family/shared/fixtures/recipe-normalize.valid.json' with {
   type: 'json',
 };
@@ -45,6 +51,25 @@ export function suggestFixture(): typeof fixture {
   return structuredClone(fixture);
 }
 
+/** Swaps each `ingredientId` of `lines` for the id of the same name in `input.ingredients`. */
+function linkLines(
+  lines: { ingredientId: string | null }[],
+  fixtureRegistry: { id: string; name: string }[],
+  input: RecipeNormalizeInput,
+): void {
+  const names = new Map(fixtureRegistry.map((i) => [i.id, i.name]));
+  const ids = new Map(input.ingredients.map((i) => [i.name, i.id]));
+  for (const line of lines) {
+    if (line.ingredientId !== null) {
+      const id = ids.get(names.get(line.ingredientId) ?? '');
+      if (!id) {
+        throw new Error(`no registry ingredient for ${line.ingredientId}`);
+      }
+      line.ingredientId = id;
+    }
+  }
+}
+
 /**
  * The recorded `recipe.normalize` answer from `packages/shared` for `input`: its lines are linked to the fixture's
  * registry, so each `ingredientId` is swapped for the id of the same name in `input.ingredients` (the seed products of
@@ -57,16 +82,22 @@ export function normalizeAnswer(input: RecipeNormalizeInput) {
     } | null;
     noResults: string | null;
   };
-  const names = new Map(normalizeInput.ingredients.map((i) => [i.id, i.name]));
-  const ids = new Map(input.ingredients.map((i) => [i.name, i.id]));
-  for (const line of answer.recipe?.ingredients ?? []) {
-    if (line.ingredientId !== null) {
-      const id = ids.get(names.get(line.ingredientId) ?? '');
-      if (!id) {
-        throw new Error(`no registry ingredient for ${line.ingredientId}`);
-      }
-      line.ingredientId = id;
-    }
+  linkLines(
+    answer.recipe?.ingredients ?? [],
+    normalizeInput.ingredients,
+    input,
+  );
+  return answer;
+}
+
+/**
+ * The recorded `recipe.normalize` answer with a separated part („Пилешко с ориз и чимичури“), linked as
+ * {@link normalizeAnswer} links its lines, those of the part too.
+ */
+export function normalizePartsAnswer(input: RecipeNormalizeInput) {
+  const answer = structuredClone(normalizePartsFixture);
+  for (const { ingredients } of [answer.recipe, ...answer.recipe.parts]) {
+    linkLines(ingredients, normalizePartsInput.ingredients, input);
   }
   return answer;
 }

@@ -26,6 +26,7 @@ import {
   revisionBaseOf,
   revisionReplacement,
 } from '../recipes/revisions';
+import { ImportParts } from './ImportParts';
 import {
   useApproveSuggestion,
   useRejectSuggestion,
@@ -171,7 +172,7 @@ function useResolvedIngredients(suggestion: AnyRecipeSuggestion) {
 
 interface ReviewSuggestionProps {
   suggestion: AnyRecipeSuggestion;
-  /** Внасяне: продуктите от регистъра, с които са свързани редовете му. */
+  /** Внасяне: продуктите от регистъра, с които са свързани редовете му и тези на отделените му части. */
   linked?: readonly Ingredient[];
   /** Внасяне: линкът към източника от заявката (предложението от `recipe.suggest` носи своя). */
   sourceUrl?: string | undefined;
@@ -252,6 +253,7 @@ function duplicateOf(
  * Преглед, редакция и одобрение на едно предложение за рецепта, от заявка за предложения или от внасяне. На мястото на
  * „защо“ при внасянето са допусканията на агента; новите продукти се свързват или създават в листа на реда, преди „Одобри“.
  * „✏️ Поправи с AI“ поправя рецептата от формата, както е сега; „Приеми“ я сменя, а „Одобри“ маркира поправката приета.
+ * Отделените части на внасянето са под формата, само за четене (`ImportParts`).
  */
 export function ReviewSuggestion({
   suggestion,
@@ -442,7 +444,11 @@ export function ReviewSuggestion({
               </div>
             );
           }}
-        />
+        >
+          {suggestion.origin === 'import' && (
+            <ImportParts parts={suggestion.payload.parts} linked={linked} />
+          )}
+        </RecipeForm>
       )}
       {revising && snapshot && (
         <ReviseSheet

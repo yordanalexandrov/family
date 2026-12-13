@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { contractFailureSchema } from '../contracts/failure.js';
-import { normalizedRecipeSchema } from '../contracts/recipe-normalize.js';
+import {
+  IMPORT_PARTS_MAX,
+  normalizedPartSchema,
+  normalizedRecipeSchema,
+} from '../contracts/recipe-normalize.js';
 import { suggestionSchema } from '../contracts/recipe-suggest.js';
 import { contractRequestStatusSchema } from '../contracts/request.js';
 import { checkComponents } from '../food/component.js';
@@ -79,9 +83,22 @@ export const suggestionPayloadSchema = suggestionSchema.extend({
 export type SuggestionPayload = z.infer<typeof suggestionPayloadSchema>;
 
 /**
+ * A part separated from an imported recipe (its sauce, marinade or side) as the suggestion stores it: the contract's
+ * `NormalizedPart` with step objects, and an `id` the api gives it when it stores the suggestion. The `id` names the
+ * part within its suggestion and never changes; it is not the id of a recipe.
+ */
+export const importPartSchema = normalizedPartSchema.extend({
+  id: z.uuid(),
+  steps: z.array(recipeStepSchema).min(1),
+});
+
+export type ImportPart = z.infer<typeof importPartSchema>;
+
+/**
  * A `NormalizedRecipe` of `recipe.normalize` as an import's suggestion stores it: its steps are step objects (with a
  * place for a photo), not the contract's text. One stored before the preparation or the components reads with none, and
- * one stored before the kind, the yield and the tips (#385) as a `dish` without them.
+ * one stored before the kind, the yield and the tips (#385) as a `dish` without them. One stored before the separated parts
+ * (#397) reads with none.
  */
 export const importPayloadSchema = normalizedRecipeSchema.extend({
   steps: z.array(recipeStepSchema).min(1),
@@ -89,6 +106,7 @@ export const importPayloadSchema = normalizedRecipeSchema.extend({
   kind: normalizedRecipeSchema.shape.kind.default('dish'),
   yieldText: normalizedRecipeSchema.shape.yieldText.default(null),
   tips: normalizedRecipeSchema.shape.tips.default(null),
+  parts: z.array(importPartSchema).max(IMPORT_PARTS_MAX).default([]),
 });
 
 export type ImportPayload = z.infer<typeof importPayloadSchema>;

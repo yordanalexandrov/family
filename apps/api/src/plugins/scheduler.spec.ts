@@ -324,6 +324,8 @@ describe('scheduler', () => {
     async function importedSuggestionWithPhoto(
       photoId: string,
       status: 'proposed' | 'rejected',
+      /** The photo is on a step of a separated part, not of the recipe. */
+      inPart = false,
     ) {
       const [request] = await testDb()
         .insert(recipeImportRequest)
@@ -342,12 +344,17 @@ describe('scheduler', () => {
           status,
           payload: {
             title: `Внесена ${photoId}`,
-            steps: [{ text: 'Сготви.', photoId }],
+            ...(inPart
+              ? {
+                  steps: [{ text: 'Сготви.' }],
+                  parts: [{ steps: [{ text: 'Разбъркай.', photoId }] }],
+                }
+              : { steps: [{ text: 'Сготви.', photoId }] }),
           } as unknown as ImportPayload,
         });
     }
 
-    /** Six stored photos, every one uploaded on 1 November but `fresh` (the night of 4 to 5 November). */
+    /** The stored photos, every one uploaded on 1 November but `fresh` (the night of 4 to 5 November). */
     async function photos() {
       const uploader = buildTestApp();
       try {
@@ -356,6 +363,8 @@ describe('scheduler', () => {
           inArchivedRecipe: await storedStepPhoto(uploader),
           inProposed: await storedStepPhoto(uploader),
           inRejected: await storedStepPhoto(uploader),
+          inProposedPart: await storedStepPhoto(uploader),
+          inRejectedPart: await storedStepPhoto(uploader),
           ofDeletedRecipe: await storedStepPhoto(uploader),
           unsaved: await storedStepPhoto(uploader),
           fresh: await storedStepPhoto(uploader),
@@ -371,6 +380,8 @@ describe('scheduler', () => {
         await recipeWithPhoto(ids.inArchivedRecipe, true);
         await importedSuggestionWithPhoto(ids.inProposed, 'proposed');
         await importedSuggestionWithPhoto(ids.inRejected, 'rejected');
+        await importedSuggestionWithPhoto(ids.inProposedPart, 'proposed', true);
+        await importedSuggestionWithPhoto(ids.inRejectedPart, 'rejected', true);
         const deleted = await recipeWithPhoto(ids.ofDeletedRecipe);
         await testDb().delete(recipe).where(sql`${recipe.id} = ${deleted}`);
         return ids;
@@ -399,11 +410,13 @@ describe('scheduler', () => {
       expect(await photoStatus(ids.inRecipe)).toBe(200);
       expect(await photoStatus(ids.inArchivedRecipe)).toBe(200);
       expect(await photoStatus(ids.inProposed)).toBe(200);
+      expect(await photoStatus(ids.inProposedPart)).toBe(200);
+      expect(await photoStatus(ids.inRejectedPart)).toBe(404);
       // Uploaded two and a half hours ago: an edit under way, not yet saved.
       expect(await photoStatus(ids.fresh)).toBe(200);
       await vi.waitFor(() => {
         expect(log.lines).toContainEqual(
-          expect.objectContaining({ job: 'step-photo-orphans', removed: 3 }),
+          expect.objectContaining({ job: 'step-photo-orphans', removed: 4 }),
         );
       });
     });
@@ -433,7 +446,7 @@ describe('scheduler', () => {
 
       await vi.waitFor(() => {
         expect(log.lines).toContainEqual(
-          expect.objectContaining({ job: 'step-photo-orphans', removed: 3 }),
+          expect.objectContaining({ job: 'step-photo-orphans', removed: 4 }),
         );
       });
       expect(await photoStatus(ids.unsaved)).toBe(404);

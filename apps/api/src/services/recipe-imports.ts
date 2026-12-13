@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
+  type NormalizedRecipe,
+  type NormalizedStep,
   normalizeSourceUrl,
   type RecipeImportDetail,
   type RecipeImportParams,
@@ -90,7 +93,7 @@ export type RecipeImportRequests = ContractRequestHandle<
  * A page's step photos (GLOSSARY: Снимка на стъпка) go to the agent as references only. Their URLs stay with what the
  * run loaded (`load`), in memory; once the agent has answered, the photos it chose are downloaded and made ready
  * (`prepare`, outside the transaction) and stored with the suggestion, and the note of the suggestion says how many
- * were dropped.
+ * were dropped, those of its separated parts too. Each part is stored in the suggestion with an id of its own.
  */
 export function createRecipeImportStore(): ContractRequestStore<
   StoredImportParams,
@@ -155,21 +158,29 @@ export function createRecipeImportStore(): ContractRequestStore<
 
     async prepare(output, { stepImages }, signal) {
       return stepImages && output.recipe
-        ? prepareStepPhotos(stepImages, output.recipe.steps, signal)
+        ? prepareStepPhotos(stepImages, stepsOfAll(output.recipe), signal)
         : new Map();
     },
 
     async onDone(tx, request, output, prepared) {
       if (output.recipe) {
+        const { recipe } = output;
         const { steps, dropped } = await stepsWithPhotos(
           tx,
-          output.recipe.steps,
+          stepsOfAll(recipe),
           prepared,
         );
+        // In the order of `stepsOfAll`: each takes its own from the front.
+        const own = (count: number) => steps.splice(0, count);
         await insertImportedSuggestion(tx, request.id, {
-          ...output.recipe,
-          assumptions: withDroppedPhotos(output.recipe.assumptions, dropped),
-          steps,
+          ...recipe,
+          assumptions: withDroppedPhotos(recipe.assumptions, dropped),
+          steps: own(recipe.steps.length),
+          parts: recipe.parts.map((part) => ({
+            ...part,
+            id: randomUUID(),
+            steps: own(part.steps.length),
+          })),
         });
       }
     },
@@ -182,6 +193,11 @@ export function createRecipeImportStore(): ContractRequestStore<
       await setImportNoResults(tx, request.id, reason);
     },
   };
+}
+
+/** The steps of the recipe and of its separated parts, in their order: their photos are stored and counted together. */
+function stepsOfAll(recipe: NormalizedRecipe): NormalizedStep[] {
+  return [recipe, ...recipe.parts].flatMap(({ steps }) => steps);
 }
 
 /**
@@ -237,7 +253,7 @@ export interface RecipeImportsService {
     actingUserId: string,
   ): Promise<RecipeImportRequest>;
   listImports(limit: number): Promise<RecipeImportRequest[]>;
-  /** The import, its suggestion once done, and the registry ingredients the suggestion's lines are linked to. */
+  /** The import, its suggestion once done, and the registry ingredients its lines (and its parts') are linked to. */
   getImport(id: string): Promise<RecipeImportDetail>;
 }
 
@@ -273,9 +289,11 @@ export function createRecipeImportsService({
       }
       const found = await findImportedSuggestion(db, id);
       const [suggestion] = found ? await withDuplicateOf(db, [found]) : [];
-      const linked = suggestion?.payload.ingredients.flatMap((line) =>
-        line.ingredientId ? [line.ingredientId] : [],
-      );
+      const linked = suggestion
+        ? [suggestion.payload, ...suggestion.payload.parts]
+            .flatMap(({ ingredients }) => ingredients)
+            .flatMap((line) => line.ingredientId ?? [])
+        : [];
       const source = await findImportSource(db, id);
       return {
         request,

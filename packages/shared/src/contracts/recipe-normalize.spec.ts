@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import fixtureInput from './fixtures/recipe-normalize.input.json' with {
   type: 'json',
 };
+import partsInput from './fixtures/recipe-normalize.parts.input.json' with {
+  type: 'json',
+};
+import partsFixture from './fixtures/recipe-normalize.parts.valid.json' with {
+  type: 'json',
+};
 import fixture from './fixtures/recipe-normalize.valid.json' with {
   type: 'json',
 };
@@ -471,6 +477,110 @@ describe('recipeNormalize.outputSchema: kind, yield and tips', () => {
     expect(issuePaths(output).sort()).toEqual([
       'recipe.tips',
       'recipe.yieldText',
+    ]);
+  });
+});
+
+describe('recipeNormalize.outputSchema: separated parts', () => {
+  const partsSchema = recipeNormalize.outputSchema(
+    recipeNormalize.inputSchema.parse(partsInput),
+  );
+
+  /** The recorded answer whose chimichurri is a part; tests clone it before changing anything. */
+  function withChimichurri() {
+    // biome-ignore lint/suspicious/noExplicitAny: tests break the fixture on purpose
+    return JSON.parse(JSON.stringify(partsFixture)) as any;
+  }
+
+  it('keeps a separated part as a whole recipe of its own', () => {
+    const output = withChimichurri();
+    output.recipe.parts[0].preparation = [
+      { kind: 'fridge', text: 'извади магданоза', minutesBefore: null },
+    ];
+
+    const part = partsSchema.parse(output).recipe?.parts[0];
+
+    expect(part).toMatchObject({
+      title: 'Чимичури',
+      kind: 'sauce',
+      servings: 4,
+      yieldText: 'около 250 мл',
+      tips: 'Пази се до 4 дни в хладилник.',
+      prepMinutes: null,
+      preparation: [{ kind: 'fridge', text: 'извади магданоза' }],
+    });
+    expect(part?.preparation[0]).not.toHaveProperty('minutesBefore');
+    expect(part?.ingredients).toHaveLength(6);
+    expect(part?.steps).toHaveLength(2);
+  });
+
+  it('reads an answer without parts as a recipe with none', () => {
+    const output = validOutput();
+    delete output.recipe.parts;
+
+    expect(outputSchema.parse(output).recipe?.parts).toEqual([]);
+  });
+
+  it('refuses a part that is a dish, and more than 5 parts', () => {
+    const output = withChimichurri();
+    output.recipe.parts[0].kind = 'dish';
+    expect(issuePaths(output, partsSchema)).toEqual(['recipe.parts.0.kind']);
+
+    const [part] = withChimichurri().recipe.parts;
+    output.recipe.parts = Array.from({ length: 5 }, () => part);
+    expect(issuePaths(output, partsSchema)).toEqual([]);
+    output.recipe.parts.push(part);
+    expect(issuePaths(output, partsSchema)).toEqual(['recipe.parts']);
+  });
+
+  it('refuses a part without products, without steps or without a title', () => {
+    const output = withChimichurri();
+    Object.assign(output.recipe.parts[0], {
+      title: ' ',
+      ingredients: [],
+      steps: [],
+    });
+
+    expect(issuePaths(output, partsSchema).sort()).toEqual([
+      'recipe.parts.0.ingredients',
+      'recipe.parts.0.steps',
+      'recipe.parts.0.title',
+    ]);
+  });
+
+  it('holds the lines of a part to the rules of the main lines', () => {
+    const output = withChimichurri();
+    const { ingredients } = output.recipe.parts[0];
+    ingredients[1].newProduct = {
+      name: 'чесън',
+      unit: 'pcs',
+      aisle: 'produce',
+    };
+    ingredients[5].quantity = 1;
+    expect(issuePaths(output, partsSchema)).toEqual([
+      'recipe.parts.0.ingredients.1',
+      'recipe.parts.0.ingredients.5.quantity',
+    ]);
+
+    const foreign = withChimichurri();
+    foreign.recipe.parts[0].ingredients[0].ingredientId = FOREIGN;
+    expect(issuePaths(foreign, partsSchema)).toEqual([
+      'recipe.parts.0.ingredients.0.ingredientId',
+    ]);
+  });
+
+  it('refuses a step photo given twice, in the recipe, in a part or across them', () => {
+    const output = withChimichurri();
+    output.recipe.steps[0].image = 's1';
+    output.recipe.steps[1].image = 's2';
+    output.recipe.parts[0].steps[0].image = 's3';
+    expect(issuePaths(output, partsSchema)).toEqual([]);
+
+    output.recipe.steps[2].image = 's2';
+    output.recipe.parts[0].steps[0].image = 's1';
+    expect(issuePaths(output, partsSchema)).toEqual([
+      'recipe.steps.2.image',
+      'recipe.parts.0.steps.0.image',
     ]);
   });
 });

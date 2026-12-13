@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  chimichurriPart,
   doneImport,
   importedSuggestion,
   importId,
@@ -812,6 +813,81 @@ describe('ImportScreen', () => {
       { kind: 'oven', degrees: 200, fan: 'fan' },
       { kind: 'marinate', text: 'мариновай пилето', minutesBefore: 120 },
     ]);
+  });
+
+  it('отделената част е под основната, само за четене: вид, порции, подготовка, продукти, стъпки и съвети', async () => {
+    const user = userEvent.setup();
+    const { approved } = serveImport({
+      ...DONE,
+      ingredients: [chicken, salt, sumac],
+      suggestion: {
+        ...importedSuggestion,
+        payload: {
+          ...importedSuggestion.payload,
+          ingredients: importedSuggestion.payload.ingredients.filter(
+            (line) => line.ingredientId !== null,
+          ),
+          parts: [chimichurriPart],
+        },
+      },
+    });
+    setUpDevice('phone', dani.id);
+
+    renderApp(`/recipes/import/${importId}`);
+
+    const parts = await screen.findByRole('region', {
+      name: 'Отделени рецепти',
+    });
+    const part = within(parts).getByRole('article', { name: 'Чимичури' });
+    for (const text of [
+      'Сос',
+      '6 порции',
+      'Добив: около 250 мл',
+      '15 мин',
+      'Пази се до 4 дни в хладилник.',
+    ]) {
+      expect(within(part).getByText(text)).toBeInTheDocument();
+    }
+    const items = (name: string) =>
+      within(within(part).getByRole('list', { name }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    expect(items('Подготовка на „Чимичури“')).toEqual([
+      expect.stringContaining('извади зехтина'),
+    ]);
+    expect(items('Продукти на „Чимичури“')).toEqual([
+      'солпо вкус',
+      'винен оцет (червен) нов3 с.л.',
+    ]);
+    expect(items('Стъпки на „Чимичури“')).toEqual([
+      'Накълцайте магданоза.',
+      'Разбъркайте всичко.',
+    ]);
+    expect(
+      within(part).getByRole('button', {
+        name: 'Снимката на стъпка 2 на „Чимичури“ на цял екран',
+      }),
+    ).toBeInTheDocument();
+    expect(within(part).queryByRole('textbox')).not.toBeInTheDocument();
+
+    // Частите не са във формата: одобрението е на основната.
+    await user.click(screen.getByRole('button', { name: 'Одобри' }));
+    await waitFor(() => expect(approved).toHaveLength(1));
+    expect(approved[0]?.title).toBe('Пилешко филе със сумак');
+  });
+
+  it('внасяне без части няма „Отделени рецепти“', async () => {
+    serveImport(DONE);
+    setUpDevice('phone', dani.id);
+
+    renderApp(`/recipes/import/${importId}`);
+
+    expect(
+      await screen.findByRole('button', { name: 'Одобри' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Отделени рецепти' }),
+    ).not.toBeInTheDocument();
   });
 
   it('един нов продукт на два реда: създаден от единия, свързва и другия', async () => {

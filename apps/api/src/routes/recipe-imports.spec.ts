@@ -25,6 +25,7 @@ import {
   CHAT_COMPLETIONS_URL,
   completion,
   normalizeAnswer,
+  normalizePartsAnswer,
   openclaw,
 } from '../test/openclaw.js';
 import { hugePng } from '../test/photos.js';
@@ -809,7 +810,7 @@ describe('an import by link with photos of its steps', () => {
         { text: 'Направете 4 гнезда в соса.', image: 's3' },
         {
           text: 'Счупете по едно яйце във всяко, покрийте и гответе 6 минути.',
-          image: 's3',
+          image: null,
         },
         { text: 'Поръсете с фетата и сервирайте.', image: null },
       ]),
@@ -825,7 +826,7 @@ describe('an import by link with photos of its steps', () => {
     expect(await storedWidth(steps[0]?.photoId)).toBe(410);
     expect(await storedWidth(steps[1]?.photoId)).toBe(420);
     expect(await storedWidth(steps[2]?.photoId)).toBe(430);
-    expect(steps[3]?.photoId).toBe(steps[2]?.photoId);
+    expect(steps[3]).not.toHaveProperty('photoId');
     expect(steps[4]).not.toHaveProperty('photoId');
     expect(body.suggestion?.payload.assumptions).toBe(
       normalizeFixture.recipe.assumptions,
@@ -1009,6 +1010,146 @@ describe('an import by link with photos of its steps', () => {
       { text: 'Нарежете пилето.' },
     ]);
     expect(site.fetched).toEqual([]);
+  });
+});
+
+describe('an import whose sauce is separated as a part', () => {
+  /** The recorded answer with the page's photos on the steps given by index, of the recipe and of its chimichurri. */
+  function withPhotos(recipe: Record<number, string>, part: typeof recipe) {
+    return (input: RecipeNormalizeInput) => {
+      const answer = normalizePartsAnswer(input);
+      const put = (
+        steps: { image: string | null }[] | undefined,
+        images: typeof recipe,
+      ) =>
+        steps?.forEach((step, index) => {
+          step.image = images[index] ?? null;
+        });
+      put(answer.recipe.steps, recipe);
+      put(answer.recipe.parts[0]?.steps, part);
+      return answer;
+    };
+  }
+
+  function decide(id: string, action: 'reject' | 'restore') {
+    return app.inject({
+      method: 'POST',
+      url: `/api/recipe-suggestions/${id}/${action}`,
+      headers,
+    });
+  }
+
+  it('stores the part with the suggestion, with an id of its own, and gives the registry products of its lines', async () => {
+    answerInTurn(normalizePartsAnswer);
+
+    const body = await finished(
+      await imported({ kind: 'text', text: BLOG_TEXT }),
+    );
+
+    expect(body.suggestion?.payload.title).toBe('Пилешко с ориз и чимичури');
+    const parts = body.suggestion?.payload.parts ?? [];
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toMatchObject({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      title: 'Чимичури',
+      kind: 'sauce',
+      servings: 4,
+      yieldText: 'около 250 мл',
+      steps: [
+        { text: 'Накълцайте магданоза и чесъна на ситно.' },
+        {
+          text: 'Разбъркайте ги с ригана, зехтина, оцета и солта и оставете сместа 10 минути.',
+        },
+      ],
+    });
+    // Зехтин and сол are in both: each product once.
+    expect(body.ingredients.map((i) => i.name).sort()).toEqual([
+      'зехтин',
+      'магданоз',
+      'ориз',
+      'пилешко филе',
+      'риган',
+      'сол',
+      'чесън',
+    ]);
+    const again = (await getImport(body.request.id)).json();
+    expect(again.suggestion.payload.parts[0].id).toBe(parts[0]?.id);
+  });
+
+  it('a suggestion stored before the parts reads with none', async () => {
+    answerInTurn(normalizePartsAnswer);
+    const { request, suggestion } = await finished(
+      await imported({ kind: 'text', text: BLOG_TEXT }),
+    );
+    await app.db.execute(
+      sql`update recipe_suggestion set payload = payload - 'parts' where id = ${suggestion?.id}`,
+    );
+
+    const response = await getImport(request.id);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().suggestion.payload.parts).toEqual([]);
+  });
+
+  it('stores the photos of the steps of the part as those of the recipe, and the note counts the dropped of both', async () => {
+    serveShakshuka({
+      [STEP_PHOTO.s1]: () => imageResponse(410),
+      [STEP_PHOTO.s2]: () => new HttpResponse('Not found', { status: 404 }),
+      [STEP_PHOTO.s3]: () => imageResponse(430, 'webp'),
+    });
+    answerInTurn(withPhotos({ 0: 's1' }, { 0: 's2', 1: 's3' }));
+
+    const body = await finished(
+      await imported({ kind: 'url', url: SHAKSHUKA_URL }),
+    );
+
+    const payload = body.suggestion?.payload;
+    const part = payload?.parts[0];
+    expect(await storedWidth(payload?.steps[0]?.photoId)).toBe(410);
+    expect(part?.steps[0]).not.toHaveProperty('photoId');
+    expect(await storedWidth(part?.steps[1]?.photoId)).toBe(430);
+    expect(payload?.assumptions).toMatch(/ 1 снимка на стъпка не се свали\.$/);
+  });
+
+  it('fails with invalid_output after two answers with one photo on a step of the recipe and one of the part', async () => {
+    serveShakshuka({});
+    const calls = answerInTurn(withPhotos({ 0: 's1' }, { 0: 's1' }));
+
+    const body = await finished(
+      await imported({ kind: 'url', url: SHAKSHUKA_URL }),
+    );
+
+    expect(body.request).toMatchObject({
+      status: 'failed',
+      error: 'invalid_output',
+    });
+    expect(textOf(calls.bodies[1]?.messages.at(-1))).toContain('Снимка s1');
+  });
+
+  it('restores without a photo of the part the nightly cleanup removed while the suggestion was rejected', async () => {
+    serveShakshuka({
+      [STEP_PHOTO.s1]: () => imageResponse(410),
+      [STEP_PHOTO.s2]: () => imageResponse(420),
+      [STEP_PHOTO.s3]: () => imageResponse(430, 'webp'),
+    });
+    answerInTurn(withPhotos({ 0: 's1' }, { 0: 's2', 1: 's3' }));
+    const { suggestion } = await finished(
+      await imported({ kind: 'url', url: SHAKSHUKA_URL }),
+    );
+    const part = suggestion?.payload.parts[0];
+    await decide(suggestion?.id ?? '', 'reject');
+    await testDb().execute(
+      sql`delete from step_photo where id = ${part?.steps[0]?.photoId}`,
+    );
+
+    const response = await decide(suggestion?.id ?? '', 'restore');
+
+    expect(response.statusCode).toBe(200);
+    const { payload } = response.json().suggestion;
+    expect(payload.steps).toEqual(suggestion?.payload.steps);
+    expect(payload.parts).toEqual([
+      { ...part, steps: [{ text: part?.steps[0]?.text }, part?.steps[1]] },
+    ]);
   });
 });
 

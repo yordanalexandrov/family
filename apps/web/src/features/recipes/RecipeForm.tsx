@@ -176,6 +176,11 @@ export interface RecipeFormProps {
    * другите полета, и незапазените промени в тях, остават. Рецептата се променя при „Запази“.
    */
   aiReplacement?: AiReplacement | undefined;
+  /**
+   * Съдържание под полетата и над лентата с действията, напр. отделените части при преглед на внасяне. Извън `<form>`
+   * е, затова може да носи своя форма.
+   */
+  children?: ReactNode;
 }
 
 /**
@@ -312,6 +317,7 @@ export function RecipeForm({
   onApplianceChange,
   aiActions,
   aiReplacement,
+  children,
 }: RecipeFormProps) {
   const [values, setValues] = useState<RecipeFormValues>(
     () => initialValues ?? emptyRecipeFormValues(),
@@ -994,6 +1000,7 @@ export function RecipeForm({
           </div>
         </details>
       </form>
+      {children}
       <ActionBar
         text={
           !primaryAction && waiting.length > 0

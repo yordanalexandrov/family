@@ -1,0 +1,140 @@
+{
+  "recipe": {
+    "title": "Пилешко с ориз и чимичури",
+    "kind": "dish",
+    "servings": 4,
+    "yieldText": null,
+    "tips": null,
+    "prepMinutes": 50,
+    "tags": ["lunch", "dinner"],
+    "assumptions": "Чимичурито е отделено като сос: става и за други ястия. Порциите му не са дадени: взех 4, колкото на ястието. 1 връзка магданоз е 1 бр.",
+    "nutritionPer100g": null,
+    "components": [],
+    "preparation": [
+      {
+        "kind": "oven",
+        "degrees": 200,
+        "fan": "fan",
+        "rack": null
+      }
+    ],
+    "ingredients": [
+      {
+        "ingredientId": "e0000000-0000-4000-8000-000000000001",
+        "newProduct": null,
+        "quantity": 600,
+        "unit": "g",
+        "note": null,
+        "component": null
+      },
+      {
+        "ingredientId": "e0000000-0000-4000-8000-000000000002",
+        "newProduct": null,
+        "quantity": 200,
+        "unit": "g",
+        "note": null,
+        "component": null
+      },
+      {
+        "ingredientId": "e0000000-0000-4000-8000-000000000005",
+        "newProduct": null,
+        "quantity": 2,
+        "unit": "tbsp",
+        "note": null,
+        "component": null
+      },
+      {
+        "ingredientId": "e0000000-0000-4000-8000-000000000004",
+        "newProduct": null,
+        "quantity": null,
+        "unit": "pinch",
+        "note": null,
+        "component": null
+      }
+    ],
+    "steps": [
+      {
+        "text": "Овкусете пилето със сол и зехтин и го запечете за 10 минути на 200 градуса.",
+        "image": null
+      },
+      {
+        "text": "Добавете ориза, залейте с 400 мл вода и печете още 30 минути.",
+        "image": null
+      },
+      {
+        "text": "Нарежете пилето и го залейте с чимичурито.",
+        "image": null
+      }
+    ],
+    "parts": [
+      {
+        "title": "Чимичури",
+        "kind": "sauce",
+        "servings": 4,
+        "yieldText": "около 250 мл",
+        "tips": "Пази се до 4 дни в хладилник.",
+        "prepMinutes": null,
+        "preparation": [],
+        "ingredients": [
+          {
+            "ingredientId": "e0000000-0000-4000-8000-000000000006",
+            "newProduct": null,
+            "quantity": 1,
+            "unit": "pcs",
+            "note": "1 връзка"
+          },
+          {
+            "ingredientId": "e0000000-0000-4000-8000-000000000003",
+            "newProduct": null,
+            "quantity": 3,
+            "unit": "pcs",
+            "note": "3 скилидки"
+          },
+          {
+            "ingredientId": "e0000000-0000-4000-8000-000000000007",
+            "newProduct": null,
+            "quantity": 1,
+            "unit": "tsp",
+            "note": "сух"
+          },
+          {
+            "ingredientId": "e0000000-0000-4000-8000-000000000005",
+            "newProduct": null,
+            "quantity": 100,
+            "unit": "ml",
+            "note": null
+          },
+          {
+            "ingredientId": null,
+            "newProduct": {
+              "name": "винен оцет",
+              "unit": "ml",
+              "aisle": "spices"
+            },
+            "quantity": 3,
+            "unit": "tbsp",
+            "note": null
+          },
+          {
+            "ingredientId": "e0000000-0000-4000-8000-000000000004",
+            "newProduct": null,
+            "quantity": null,
+            "unit": "pinch",
+            "note": null
+          }
+        ],
+        "steps": [
+          {
+            "text": "Накълцайте магданоза и чесъна на ситно.",
+            "image": null
+          },
+          {
+            "text": "Разбъркайте ги с ригана, зехтина, оцета и солта и оставете сместа 10 минути.",
+            "image": null
+          }
+        ]
+      }
+    ]
+  },
+  "noResults": null
+}
