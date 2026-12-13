@@ -9,6 +9,7 @@
 - `CookingSteps.tsx:CookingSteps` — стъпката с навигация, размер на текста, снимка, таймери и плъзгане
 - `CookingChecklist.tsx:CookingChecklist`, `productsLabel`; `CookingIngredients.tsx:CookingIngredients`, `CookingIngredientsBody` — продуктите с отметки, „Използвани (N)“ и компоненти
 - `CookingPreparation.tsx:CookingPreparation`, `LOW_SCREEN_QUERY` — чипове „Подготовка“; на нисък екран един обобщен чип
+- `CookingLinkedRecipes.tsx:CookingLinkedRecipes` — „Върви с“: линкове към Готвене на свързаните рецепти; на широк екран под стъпката, на тесен до „Продукти (N)“
 - `ServingsStepper.tsx:ServingsStepper`, `AskButton.tsx:AskButton`, `CookingQuestionSheet.tsx:CookingQuestionSheet` — порции, „Питай“ и листът „Въпрос“
 - `ListeningControls.tsx:ListenButton`, `ReadAloudControls.tsx:ReadStepButton`, `ReadAloudControls.tsx:ReadStepsToggle` — бутоните за слушане и четене на глас
 - `cooking-memory.ts:useCookingProgress`, `rememberLastCooking`, `useRememberedQuestions`, `useAppliedChanges`, `useIngredientsOpen`, `useCookingTextSize`, `useReadSteps` — напредък и настройки на устройството
@@ -22,7 +23,8 @@
 - `cooking-memory.ts:useCookingProgress.finish` — „Готово“ трие напредъка, въпросите и промените и пази само `lastApplied`
 - `cooking-memory.ts:useRememberedList` — `update` смята от последния списък (`latest` ref), за да не се губят две промени подред
 - `CookingScreen.tsx:CookingScreen` — wake lock само на лично устройство (kiosk го държи `RootLayout`); излизането е `history.back` или replace към `/recipes/$id`, и двете с `ignoreBlocker`, през `leave` на `useLeaveCooking`: при активен таймер „Готово“/„Затвори“ първо искат потвърждение (`confirmation`), а `onLeave` (`finish`) се вика чак при самото излизане
-- `CookingView.tsx:CookingView` — порциите на екрана не се помнят; „Готово“ първо вика `rememberLastCooking`, а `finish` чак след затварянето на „Как мина?“ (`afterSheetClosed`); „Затвори“ не забравя напредъка
+- `CookingScreen.tsx:openLinked` — преди линка записва порциите на екрана в `?servings=` на текущия запис, после добавя нов със `state.cookingFrom` (id на рецептата, от която идваш): с него „Готово“/„Затвори“ връщат там без потвърждение, а линк обратно към нея е `history.back`; `CookingView` е с `key` по рецептата
+- `CookingView.tsx:CookingView` — порциите на екрана не се помнят на устройството; „Готово“ първо вика `rememberLastCooking`, а `finish` чак след затварянето на „Как мина?“ (`afterSheetClosed`); „Затвори“ не забравя напредъка
 - `use-cooking-changes.ts:useCookingChanges` — промяната важи само за това готвене: рецептата, менюто и списъкът за пазаруване не се пипат; `revert` връща и зависимите по-късни промени; отметките на сменените от „Промени“/„Върни“ редове се махат (`onLinesChanged` → `forgetUsed`)
 - `questions.ts:postKnown` — при отказ `no_applied_change` или `no_earlier_question` пита пак с по-малко данни, затова опитите свършват
 - `questions.ts:cookingQuestionQuery` — проверява на `POLL_INTERVAL_MS` само докато е `pending`; 404 значи изгубен въпрос (`isLostQuestion`)

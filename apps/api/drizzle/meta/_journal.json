@@ -365,6 +365,20 @@
       "when": 1797109127995,
       "tag": "0051_recipe_yield_tips",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797113767532,
+      "tag": "0052_recipe_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797114714190,
+      "tag": "0053_meal_extra",
+      "breakpoints": true
     }
   ]
 }

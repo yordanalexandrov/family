@@ -22,12 +22,15 @@ export const shoppingAmountSchema = z.object({
 export type ShoppingAmount = z.infer<typeof shoppingAmountSchema>;
 
 /**
- * A meal a computed item comes from: the day, the meal, the recipe's title and how much the meal wants, scaled to its
- * servings, one amount per unit (`amounts` is absent in a list cached offline before it was sent).
+ * A recipe of a meal a computed item comes from: the day, the meal, the recipe (the meal's own or that of an extra,
+ * GLOSSARY: Допълнение към ястие) with its title, and how much of the item it wants for the servings it is made for, one
+ * amount per unit. A meal has a source for each of its recipes that wants the item. `recipeId` and `amounts` are absent
+ * in a list cached offline before they were sent; without `recipeId` a meal has one source.
  */
 export const shoppingItemSourceSchema = z.object({
   date: dateKeySchema,
   mealId: z.uuid(),
+  recipeId: z.uuid().optional(),
   recipeTitle: z.string(),
   amounts: z.array(shoppingAmountSchema).optional(),
 });

@@ -21,7 +21,13 @@ import {
   vi,
 } from 'vitest';
 import { buildTestApp } from '../test/app.js';
-import { seedDinnerTaggedSauce, seedFixtureRecipes } from '../test/menu.js';
+import {
+  addProducts,
+  linkRecipes,
+  seedDinnerTaggedSauce,
+  seedFixtureRecipes,
+  seedRecipe,
+} from '../test/menu.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -129,6 +135,7 @@ interface TestMeal {
   cookUserId: string | null;
   servings: Record<string, number>;
   votes: { userId: string; value: string }[];
+  extras: { title: string }[];
 }
 
 async function createPlan(weekStart: string): Promise<TestMeal[]> {
@@ -340,6 +347,24 @@ describe('POST /api/menu/reworks', () => {
     });
   });
 
+  it('sends the products of a recipe’s linked recipes with its own', async () => {
+    const bodies = answerInTurn(JSON.stringify(reworkFixture));
+    const sauce = await seedRecipe('Чимичури', 'sauce');
+    await addProducts(sauce, ['магданоз']);
+    await linkRecipes(recipeId(2), [sauce]);
+    await fixtureWeek();
+
+    await finished((await rework()).id);
+
+    const input = JSON.parse(bodies[0]?.messages[0]?.content ?? '');
+    expect(input.recipes).toContainEqual(
+      expect.objectContaining({
+        id: recipeId(2),
+        ingredientNames: ['леща', 'лук', 'морков', 'домат', 'магданоз'],
+      }),
+    );
+  });
+
   it('sends the days as they were when the rework was asked for, also when it starts after midnight', async () => {
     const bodies = answerInTurn(JSON.stringify(reworkFixture));
     await fixtureWeek();
@@ -420,6 +445,28 @@ describe('POST /api/menu/reworks', () => {
     });
     const list = await inject('GET', `/api/shopping-lists/${WEEK}`);
     expect(list.json().list.listedMealIds).toEqual([thu]);
+  });
+
+  it('a changed day gets the extras of its new recipe, and a kept day keeps its own', async () => {
+    const bread = await seedRecipe('Питка', 'side');
+    const rice = await seedRecipe('Ориз', 'side');
+    // Wednesday's chicken is replaced, Thursday's mackerel is kept; both come with rice.
+    await linkRecipes(recipeId(1), [rice]);
+    await linkRecipes(recipeId(8), [rice]);
+    await fixtureWeek();
+    const before = (await plan()).meals;
+    expect(before[2]?.extras).toMatchObject([{ title: 'Ориз' }]);
+    await linkRecipes(WED_ANSWER?.recipeId ?? '', [bread]);
+    await linkRecipes(recipeId(8), [bread]);
+    answerInTurn(JSON.stringify(reworkFixture));
+
+    expect(await finished((await rework()).id)).toMatchObject({
+      status: 'done',
+    });
+
+    const after = (await plan()).meals;
+    expect(after[2]?.extras).toMatchObject([{ title: 'Питка' }]);
+    expect(after[3]?.extras).toMatchObject([{ title: 'Ориз' }]);
   });
 
   it('drops the „Предложи друго“ candidates of a changed day', async () => {

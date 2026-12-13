@@ -810,6 +810,58 @@ describe('ShoppingWeek', () => {
     ]);
   });
 
+  it('едно ястие с допълнение: по един източник за всяка рецепта, с нейното количество', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const user = userEvent.setup();
+    const list = shoppingList();
+    const monday = {
+      date: '2026-11-02',
+      mealId: tomatoes.sources[0]?.mealId ?? '',
+    };
+    serveShopping({
+      [thisWeek]: {
+        ...list,
+        aisles: [
+          {
+            aisle: 'produce',
+            items: [
+              {
+                ...onions,
+                sources: [
+                  {
+                    ...monday,
+                    recipeId: 'a0000000-0000-4000-8000-000000000001',
+                    recipeTitle: 'Пиле на фурна',
+                    amounts: [{ quantity: 2, unit: 'pcs' }],
+                  },
+                  {
+                    ...monday,
+                    recipeId: 'a0000000-0000-4000-8000-000000000002',
+                    recipeTitle: 'Чимичури',
+                    amounts: [{ quantity: 50, unit: 'g' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    renderApp('/shopping');
+    await user.click(await screen.findByRole('button', { name: 'Още за Лук' }));
+
+    const sources = within(
+      screen.getByRole('dialog', { name: 'Лук' }),
+    ).getAllByRole('listitem');
+    expect(sources.map((source) => source.textContent)).toEqual([
+      'понеделник, 2 ноември · Пиле на фурна · 2 бр.',
+      'понеделник, 2 ноември · Чимичури · 50 г',
+    ]);
+    // React казва повторен ключ само в конзолата.
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
   it('„Изтрий“ в листа на ръчен ред праща DELETE без потвърждение; „Върни“ го добавя пак', async () => {
     const user = userEvent.setup();
     const shopping = serveShopping({ [thisWeek]: shoppingList() });

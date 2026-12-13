@@ -22,6 +22,14 @@ export const RECIPE_KIND_LABELS_BG: Record<RecipeKind, string> = {
   other: 'Друга заготовка',
 };
 
+/**
+ * GLOSSARY: Заготовка. Whether a recipe of `kind` is a preparation: made in whole batches, not eaten by itself. A dish
+ * and a side are not.
+ */
+export function isPreparationKind(kind: RecipeKind): boolean {
+  return kind !== 'dish' && kind !== 'side';
+}
+
 /** The tags a recipe of `kind` may have: only a dish has slots (GLOSSARY: Слот), so any other kind drops them. */
 export function tagsOfKind(kind: RecipeKind, tags: readonly Tag[]): Tag[] {
   return tags.filter((tag) => kind === 'dish' || !isSlotTag(tag));

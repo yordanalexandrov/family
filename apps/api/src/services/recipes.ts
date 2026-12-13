@@ -11,12 +11,14 @@ import {
 import type { Db, DbExecutor } from '../db/client.js';
 import { existingIngredientIds } from '../db/repositories/ingredients.js';
 import {
+  existingRecipeIds,
   findRecipe,
   type ImportedSource,
   insertRecipe,
   listRecipes,
   lockRecipeKind,
   type RecipeOfKind,
+  replaceLinkedRecipes,
   replaceRecipeLines,
   setRecipeArchivedAt,
   setRecipeRating,
@@ -53,8 +55,8 @@ function ofKind(input: RecipeInput, kind: RecipeKind): RecipeOfKind {
 }
 
 /**
- * Adds a recipe to the registry, a `dish` unless the input names its kind; an unknown `ingredientId` or step `photoId`
- * is an `InvalidReferenceError`.
+ * Adds a recipe to the registry, a `dish` unless the input names its kind; an unknown `ingredientId`, step `photoId` or
+ * linked recipe is an `InvalidReferenceError`.
  */
 export function createRecipe(db: Db, input: RecipeInput): Promise<Recipe> {
   return db.transaction((tx) => addRecipe(tx, input));
@@ -72,13 +74,14 @@ export async function addRecipe(
   await checkReferencesExist(tx, input);
   const id = await insertRecipe(tx, ofKind(input, 'dish'), source);
   await replaceRecipeLines(tx, id, input);
+  await replaceLinkedRecipes(tx, id, input.linkedRecipes);
   return getRecipe(tx, id);
 }
 
 /**
  * Replaces the whole recipe, its components and ingredient list included. With `revisionId` the form held that
- * revision (GLOSSARY: Поправка на рецепта), which the save marks `accepted` by `actingUserId`. Without `kind` the recipe
- * keeps the one it has.
+ * revision (GLOSSARY: Поправка на рецепта), which the save marks `accepted` by `actingUserId`. Without `kind` or
+ * `linkedRecipes` the recipe keeps the ones it has; a link to itself is an `InvalidReferenceError`.
  */
 export function replaceRecipe(
   db: Db,
@@ -91,12 +94,16 @@ export function replaceRecipe(
       await acceptRevision(tx, revisionId, id, actingUserId);
     }
     await checkReferencesExist(tx, input);
+    if (input.linkedRecipes?.some((linked) => linked.id === id)) {
+      throw new InvalidReferenceError('Рецептата не може да върви със себе си');
+    }
     const kind = await lockRecipeKind(tx, id);
     if (kind === undefined) {
       throw new NotFoundError(NO_SUCH_RECIPE);
     }
     await updateRecipe(tx, id, ofKind(input, kind));
     await replaceRecipeLines(tx, id, input);
+    await replaceLinkedRecipes(tx, id, input.linkedRecipes);
     return getRecipe(tx, id);
   });
 }
@@ -148,5 +155,10 @@ async function checkReferencesExist(
     throw new InvalidReferenceError(
       'Стъпка сочи снимка, която я няма. Добави снимката пак.',
     );
+  }
+  const linkedIds = (input.linkedRecipes ?? []).map((linked) => linked.id);
+  const recipes = await existingRecipeIds(db, linkedIds);
+  if (linkedIds.some((id) => !recipes.has(id))) {
+    throw new InvalidReferenceError('„Върви с“ сочи непозната рецепта');
   }
 }

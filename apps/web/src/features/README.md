@@ -15,6 +15,7 @@
 - pantry: [./pantry/README.md](./pantry/README.md) - Килерът: постоянни и временни продукти, оптимистични промени, отложено изтриване.
 - preparation: [./preparation/README.md](./preparation/README.md) - „Подготовка“ на рецептата: поле във формата, изглед и преобразуване към `preparationSchema`.
 - recipe-import: [./recipe-import/README.md](./recipe-import/README.md) - Внасяне на рецепта от текст, линк, снимка и споделяне (share target, Cache API).
+- recipes-at-hand: [./recipes-at-hand/README.md](./recipes-at-hand/README.md) - „Рецепти под ръка“: рецептите на днешните и утрешните ястия и на допълненията към тях със снимките им, запазени на устройството за без мрежа.
 - recipes: [./recipes/README.md](./recipes/README.md) - Регистърът на рецептите, формата и AI потоците „Подобри“, „Поправи с AI“, „Как мина?“.
 - settings: [./settings/README.md](./settings/README.md) - „Настройки“ и Web Push абонаментът на устройството.
 - shopping: [./shopping/README.md](./shopping/README.md) - Списъкът за пазаруване с офлайн кеш и опашка от отметки в IndexedDB.

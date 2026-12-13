@@ -20,10 +20,12 @@ import { ErrorBox } from '../../components/ErrorBox';
 import { Sheet } from '../../components/Sheet';
 import { useSheetHistory } from '../../components/sheet-history';
 import { ACTION_DURATION_MS, Toast } from '../../components/Toast';
-import { formatDayLong } from '../../lib/format';
+import { formatDayLong, formatExtras } from '../../lib/format';
+import { AddMealExtra } from './AddMealExtra';
 import { ChangeTools, ReplaceMeal } from './ChangeTools';
+import { MealExtras } from './MealExtras';
 import { MealShopping } from './MealShopping';
-import { useRestoreMeal, useUpdateMeal } from './queries';
+import { useChangeMealExtra, useRestoreMeal, useUpdateMeal } from './queries';
 import { systemLineText, Thread } from './Thread';
 import { MyVote, OutcomeLabel, PersonVote, voteOf } from './Votes';
 
@@ -50,7 +52,13 @@ interface MealSheetProps {
 }
 
 /** Под-изгледите на листа: всеки се отваря от своя ред в прегледа и се връща с „‹ Назад“. */
-type MealView = 'thread' | 'cook' | 'servings' | 'change';
+type MealView =
+  | 'thread'
+  | 'cook'
+  | 'servings'
+  | 'extras'
+  | 'addExtra'
+  | 'change';
 
 /**
  * Потвърждението след смяна на ястието: какво е било (`null` на празен ден) и дали може да се върне („Върни“ има само
@@ -66,13 +74,16 @@ const VIEW_TITLES: Record<MealView, string> = {
   thread: 'Разговор',
   cook: 'Готвач',
   servings: 'Порции',
+  extras: 'Към ястието',
+  addExtra: 'Добави към ястието',
   change: 'Смени ястието',
 };
 
 /**
  * Листът на едно ястие като преглед от редове (спек #366): отгоре заглавието (връзка към рецептата) и „защо“, после
  * въпросът „Става ли за теб?“ (докато не съм гласувал) или редът „Гласове“, а под тях редовете Разговор, Готвач,
- * Порции, превключвателят за списъка за пазаруване и „↻ Смени ястието“. Редовете със „›“ отварят свой под-изглед в
+ * Порции, „Към ястието“ (допълненията и „Добави“, само за ястие с рецепта), превключвателят за списъка за пазаруване и
+ * „↻ Смени ястието“. Редовете със „›“ отварят свой под-изглед в
  * същия лист; той е запис в историята, затова „назад“ връща към прегледа. Минал ден пази ястието и бележката, а
  * готвачът и порциите се сменят; разговорът му се чете. В минала седмица (`readOnly`) не се сменят и те. Празен ден
  * (без рецепта и бележка) е без гласове: вместо тях е „Какво ще ядем?“. Махнатата рецепта отива в `onRecipeRemoved`.
@@ -91,7 +102,8 @@ export function MealSheet({
 }: MealSheetProps) {
   const update = useUpdateMeal(plan.weekStart);
   const restore = useRestoreMeal(plan.weekStart);
-  const [view, setView] = useState<MealView | null>(null);
+  const changeExtra = useChangeMealExtra(plan.weekStart);
+  const [openView, setView] = useState<MealView | null>(null);
   const [changed, setChanged] = useState<MealChanged | null>(null);
   const day = formatDayLong(meal.date);
   const title = mealTitle(meal);
@@ -102,7 +114,11 @@ export function MealSheet({
   const mine = voterId ? voteOf(meal, voterId) : undefined;
   const vote = onVote && ((value: VoteValue | null) => onVote(meal, value));
   const askVote = voterId !== undefined && vote && !past && !empty && !mine;
+  const extrasReadOnly = !canChange || !voterId;
+  // Търсенето се затваря само, ако междувременно AI почне преработка или денят мине.
+  const view = openView === 'addExtra' && extrasReadOnly ? 'extras' : openView;
   const showOverview = useCallback(() => setView(null), []);
+  const showExtras = useCallback(() => setView('extras'), []);
   const clearChanged = useCallback(() => setChanged(null), []);
   // `readOnly` е и седмица, която само устройството не сменя (kiosk): тогава без бележка.
   const note = readOnly
@@ -174,8 +190,12 @@ export function MealSheet({
     <Sheet title={day} onClose={onClose}>
       {update.isError && <ErrorBox error={update.error} />}
       {restore.isError && <ErrorBox error={restore.error} />}
+      {changeExtra.isError && <ErrorBox error={changeExtra.error} />}
       {view ? (
-        <SubView title={VIEW_TITLES[view]} onBack={showOverview}>
+        <SubView
+          title={VIEW_TITLES[view]}
+          onBack={view === 'addExtra' ? showExtras : showOverview}
+        >
           {view === 'thread' && voterId && (
             <Thread
               meal={meal}
@@ -194,6 +214,24 @@ export function MealSheet({
           )}
           {view === 'servings' && (
             <ServingsEditor meal={meal} users={users} onChange={patch} />
+          )}
+          {view === 'extras' && (
+            <MealExtras
+              meal={meal}
+              readOnly={extrasReadOnly}
+              onChange={changeExtra.mutate}
+              onAdd={() => setView('addExtra')}
+            />
+          )}
+          {view === 'addExtra' && (
+            <AddMealExtra
+              meal={meal}
+              onPick={(recipe) => {
+                changeExtra.mutate({ type: 'add', meal, recipe });
+                showExtras();
+              }}
+              onBack={showExtras}
+            />
           )}
           {view === 'change' && tools}
         </SubView>
@@ -314,6 +352,17 @@ export function MealSheet({
               value={servingsText(meal, users)}
               {...(readOnly ? {} : { onOpen: () => setView('servings') })}
             />
+            {meal.recipeId !== null && (
+              <MealSheetRow
+                label="Към ястието"
+                onOpen={() => setView('extras')}
+                value={
+                  <span className="meal-sheet__extras">
+                    {formatExtras(meal.extras) || 'няма'}
+                  </span>
+                }
+              />
+            )}
             {meal.recipeId !== null && !readOnly && (
               <MealShopping meal={meal} weekStart={plan.weekStart} />
             )}

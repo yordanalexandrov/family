@@ -192,6 +192,7 @@ button.meal-row__content:hover {
   :is(
     .meal-row__date,
     .meal-row__servings,
+    .meal-row__extras,
     .meal-row__note,
     .meal-row__why,
     .meal-row__title--empty
@@ -475,6 +476,7 @@ button.meal-row__content:hover {
 }
 
 .meal-row__date,
+.meal-row__extras,
 .meal-row__note,
 .meal-row__why,
 .meal-row__servings {
@@ -510,7 +512,8 @@ button.meal-row__content:hover {
   font-weight: 400;
 }
 
-/* „Защо“ на 1 ред с „…“: целият текст е в листа на ястието. */
+/* „Защо“ и допълненията са на 1 ред с „…“: „защо“ е цяло в листа на ястието. */
+.meal-row__extras,
 .meal-row__why {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -681,9 +684,10 @@ button.meal-row__content:hover {
   color: var(--color-text-muted);
 }
 
-/* Редовете на прегледа, като в настройките на телефона. */
+/* Редовете на прегледа, като в настройките на телефона. Не се свиват в нисък лист: превърта се листът. */
 .meal-sheet__rows {
   display: flex;
+  flex: none;
   flex-direction: column;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
@@ -786,6 +790,121 @@ button.meal-sheet__row:hover {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+/* „Към ястието“ (GLOSSARY: Допълнение към ястие): на реда до 2 реда с „…“, целите са в под-изгледа. */
+.meal-sheet__extras {
+  display: -webkit-box;
+  min-inline-size: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  /* При подравняване вдясно Chrome отрязва „…“. */
+  text-align: start;
+}
+
+.meal-extras {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meal-extras__note {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.meal-extras__add {
+  align-self: flex-start;
+}
+
+.meal-extra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--color-line);
+}
+
+.meal-extra:first-child {
+  padding-block-start: 0;
+}
+
+.meal-extra:last-child {
+  border-block-end: 0;
+}
+
+.meal-extra__head,
+.meal-extra__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.meal-extra__title {
+  min-inline-size: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meal-extra__facts {
+  column-gap: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.meal-extra__done {
+  color: var(--color-success);
+}
+
+/* Дозите са на свой ред на тесен екран; „Махни“ остава вдясно. */
+.meal-extra__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.meal-extra__batches {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.meal-extra__count {
+  min-inline-size: 4.5em;
+  text-align: center;
+}
+
+.meal-extra__ready {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--touch-target);
+  cursor: pointer;
+}
+
+.meal-extra__ready input {
+  flex: none;
+  inline-size: 1.4em;
+  block-size: 1.4em;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.meal-extra__remove {
+  min-block-size: var(--touch-target);
+  margin-inline-start: auto;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-danger);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* „В списъка за пазаруване“: превключвател по модела на настройките. */

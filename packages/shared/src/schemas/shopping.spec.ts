@@ -55,6 +55,29 @@ describe('shoppingListSchema', () => {
     expect(shoppingListSchema.parse(list)).toEqual(list);
   });
 
+  it('keeps the recipe of a source, and reads a list cached before sources had one', () => {
+    const PILAF = '20000000-0000-4000-8000-000000000001';
+    const source = { date: '2026-10-26', mealId: MEAL, recipeTitle: 'Пилаф' };
+    const list = {
+      weekStart: '2026-10-26',
+      aisles: [
+        {
+          aisle: 'produce',
+          items: [
+            { ...onion, sources: [source, { ...source, recipeId: PILAF }] },
+          ],
+        },
+      ],
+      hidden: [],
+      total: 1,
+      remaining: 1,
+    };
+
+    expect(shoppingListSchema.parse(list).aisles[0]?.items[0]?.sources).toEqual(
+      [source, { ...source, recipeId: PILAF }],
+    );
+  });
+
   it('reads a list cached before the pantry as one with nothing hidden by it', () => {
     const list = {
       weekStart: '2026-10-26',

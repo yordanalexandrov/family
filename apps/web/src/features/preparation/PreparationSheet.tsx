@@ -10,6 +10,7 @@ import {
 } from '@family/shared';
 import { useId } from 'react';
 import { Field } from '../../components/Field';
+import { LineActions } from '../../components/LineActions';
 import { Sheet } from '../../components/Sheet';
 import {
   MINUTES_BEFORE_CHOICES,
@@ -187,31 +188,14 @@ export function PreparationSheet({
         </>
       )}
 
-      <div className="recipes__actions">
-        <button
-          type="button"
-          className="button button--quiet"
-          disabled={number === 1}
-          onClick={onMoveUp}
-        >
-          По-нагоре
-        </button>
-        <button
-          type="button"
-          className="button button--quiet"
-          disabled={number === count}
-          onClick={onMoveDown}
-        >
-          По-надолу
-        </button>
-        <button
-          type="button"
-          className="button button--quiet"
-          onClick={onRemove}
-        >
-          Премахни
-        </button>
-      </div>
+      <LineActions
+        number={number}
+        count={count}
+        removeLabel="Премахни"
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
+        onRemove={onRemove}
+      />
     </Sheet>
   );
 }

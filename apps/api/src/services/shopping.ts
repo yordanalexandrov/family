@@ -5,6 +5,7 @@ import {
   type MealPlan,
   normalizeItemKey,
   parseItemKey,
+  recipeIdsOf,
   type ShoppingItem,
   type ShoppingList,
 } from '@family/shared';
@@ -109,20 +110,15 @@ async function readItem(
 }
 
 /**
- * The list computed from the meals of the current menu in the list (ADR-0011) with the stored checks, hidden items and manual items laid over it, and the
+ * The list computed from the meals of the current menu in the list (ADR-0011) and their extras (ADR-0019) with the stored checks, hidden items and manual items laid over it, and the
  * pantry: staples hidden by it, staples that ran out shown, use-up items marked.
  */
 async function computeList(
   db: DbExecutor,
   { weekStart, plan, listId }: ReadWeek,
 ): Promise<ShoppingList> {
-  const recipeIds = new Set(
-    (plan?.meals ?? []).flatMap((meal) =>
-      meal.recipeId ? [meal.recipeId] : [],
-    ),
-  );
   const recipes = await Promise.all(
-    [...recipeIds].map((id) => findRecipe(db, id)),
+    recipeIdsOf(plan?.meals ?? []).map((id) => findRecipe(db, id)),
   );
   return buildShoppingList({
     weekStart,

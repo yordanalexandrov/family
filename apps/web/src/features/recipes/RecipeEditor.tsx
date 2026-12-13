@@ -134,6 +134,7 @@ export function EditRecipeScreen() {
       ) : (
         <RecipeForm
           key={recipe.data.id}
+          recipeId={recipe.data.id}
           initialValues={recipeToFormValues(recipe.data)}
           onSubmit={submit}
           isSubmitting={save.isPending}

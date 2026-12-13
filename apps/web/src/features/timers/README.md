@@ -21,7 +21,7 @@
 - `step-times.ts:MAX_SECONDS` — времена над 12 часа не се предлагат; „ч.л.“ не е време
 - `use-timers.tsx:createTimers` — `start`, `addMinute` и `restart` винаги първо отключват звука
 - `TimerAlarms.tsx:ALARM_SOUND_MS` — звукът трае най-много 2 минути; вибрира веднъж за всяко изтичане
-- `use-leave-cooking.tsx:useLeaveCooking` — блокира само при активен таймер и цел извън `/recipes/$id/cook`; „Излез“ не отменя таймерите
+- `use-leave-cooking.tsx:useLeaveCooking` — блокира само при активен таймер и цел извън `/recipes/$id/cook`; „Излез“ не отменя таймерите; `leave` не знае целта, затова `CookingScreen` го прескача при връщане в Готвене на друга рецепта
 
 ## Side Effects
 - `timer-store.ts:writeTimers`, `readTimers` — localStorage `family.timers`

@@ -85,6 +85,12 @@ function removableTextSchema(max: number) {
     .optional();
 }
 
+/** At most this many linked recipes (GLOSSARY: Свързана рецепта) in one recipe. */
+export const LINKED_RECIPES_MAX = 5;
+
+/** A link to another recipe of the registry as a client sends it; the title and the rest of a read link are ignored. */
+export const linkedRecipeInputSchema = z.object({ id: z.uuid() });
+
 /**
  * The fields of {@link recipeInputSchema} without its object-level rules, for schemas that extend it (a refined Zod
  * object cannot be extended); refine them again with `checkComponents`.
@@ -128,6 +134,21 @@ export const recipeInputFieldsSchema = z.object({
    * A client that does not send it (and a recipe from before it) has none.
    */
   components: recipeComponentsSchema,
+  /**
+   * GLOSSARY: Свързана рецепта (ADR-0019). Other recipes of any kind that go with this one, in order, each once. The
+   * links are not followed: a linked recipe may link back. `[]` removes them; left out (an older client), a replaced
+   * recipe keeps its own.
+   */
+  linkedRecipes: z
+    .array(linkedRecipeInputSchema)
+    .max(LINKED_RECIPES_MAX)
+    .refine(
+      (links) => new Set(links.map(({ id }) => id)).size === links.length,
+      {
+        message: 'Една рецепта е свързана най-много веднъж',
+      },
+    )
+    .optional(),
   ingredients: z.array(recipeIngredientSchema),
 });
 
@@ -186,12 +207,27 @@ export const openRevisionSchema = z.object({
 export type OpenRevision = z.infer<typeof openRevisionSchema>;
 
 /**
+ * GLOSSARY: Свързана рецепта. A linked recipe as the recipe that links it carries it. An archived one stays linked, with
+ * its `archivedAt`.
+ */
+export const linkedRecipeSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  kind: recipeKindSchema,
+  archivedAt: z.iso.datetime().nullable(),
+});
+
+export type LinkedRecipe = z.infer<typeof linkedRecipeSchema>;
+
+/**
  * A recipe in the registry; archived ones keep `archivedAt` and are hidden by default. `rating` is `null` while the
  * recipe is unrated; it is not part of `RecipeInput`, so replacing a recipe keeps it.
  */
 export const recipeSchema = recipeInputFieldsSchema.extend({
   kind: recipeKindSchema,
   ingredients: z.array(recipeLineSchema),
+  /** GLOSSARY: Свързана рецепта. In order; `[]` without any. */
+  linkedRecipes: z.array(linkedRecipeSchema),
   /** GLOSSARY: Добив. `null` without one. */
   yieldText: z.string().nullable(),
   /** GLOSSARY: Съвети. `null` without them. */

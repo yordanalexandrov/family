@@ -10,35 +10,48 @@ import { useWritingUserId } from '../../app/acting-user';
 import { isInteractiveDevice, useDeviceMode } from '../../app/device-mode';
 import { AisleGroup, AisleGroups } from '../../components/AisleGroup';
 import { ErrorBox } from '../../components/ErrorBox';
+import { OfflineNote } from '../../components/OfflineNote';
 import { Spinner } from '../../components/Spinner';
 import { formatNumber, formatQuantity } from '../../lib/format';
+import { useNow } from '../../lib/use-now';
 import { PreparationList } from '../preparation/PreparationList';
+import { useRecipeAtHand } from '../recipes-at-hand/use-recipe-at-hand';
 import { StepPhotoThumbnail } from '../step-photos/StepPhotoThumbnail';
 import { ApplianceBadge } from './ApplianceBadge';
 import { CookingFeedbackSheet } from './CookingFeedbackSheet';
 import { componentHeading, formatMinutes } from './format';
 import { KindBadge } from './KindBadge';
+import { LinkedRecipeBadges } from './LinkedRecipeBadges';
 import { OpenRevisionBadge } from './OpenRevisionBadge';
-import { useArchiveRecipe, useRateRecipe, useRecipe } from './queries';
+import { useArchiveRecipe, useRateRecipe } from './queries';
 import { RecipeSource } from './RecipeSource';
 import { RatingStars, StarsBadge } from './Stars';
 import './recipes.css';
 
 export function RecipeView() {
   const { id } = useParams({ from: '/recipes/$id' });
-  const recipe = useRecipe(id);
+  const recipe = useRecipeAtHand(id);
+  const now = useNow(60_000);
 
   return (
     <main className="screen recipes">
       <Link to="/recipes" className="recipes__back">
         ← Рецепти
       </Link>
-      {recipe.isPending ? (
+      {recipe.status === 'offline' && (
+        <OfflineNote fetchedAt={recipe.fetchedAt} now={now} />
+      )}
+      {recipe.status === 'pending' ? (
         <Spinner />
-      ) : recipe.isError ? (
-        <ErrorBox error={recipe.error} onRetry={() => void recipe.refetch()} />
+      ) : recipe.status === 'error' ? (
+        <ErrorBox error={recipe.error} onRetry={recipe.retry} />
       ) : (
-        <RecipeDetails recipe={recipe.data} />
+        // Линк от „Върви с“ сменя рецептата на същия екран: състоянието (листът, грешките) не минава към нея.
+        <RecipeDetails
+          key={recipe.data.id}
+          recipe={recipe.data}
+          offline={recipe.status === 'offline'}
+        />
       )}
     </main>
   );
@@ -72,13 +85,20 @@ function IngredientLines({
   );
 }
 
-function RecipeDetails({ recipe }: { recipe: Recipe }) {
+function RecipeDetails({
+  recipe,
+  offline,
+}: {
+  recipe: Recipe;
+  /** Показана е запазената на устройството (GLOSSARY: Рецепти под ръка): само се чете и готви. */
+  offline: boolean;
+}) {
   const archive = useArchiveRecipe();
   const rate = useRateRecipe();
   const archived = recipe.archivedAt !== null;
   const nutrition = recipe.nutritionPer100g;
   // Оценката, редакцията и архивът пишат от името на потребител; kiosk и TV нямат такъв.
-  const canWrite = useWritingUserId() !== null;
+  const canWrite = useWritingUserId() !== null && !offline;
   // Готвене (GLOSSARY), „Как мина?“ и снимките на стъпките са на kiosk, телефона и браузъра, но не и на TV.
   const interactive = isInteractiveDevice(useDeviceMode().mode);
   const canCook = interactive;
@@ -179,6 +199,29 @@ function RecipeDetails({ recipe }: { recipe: Recipe }) {
         )}
         {archive.isError && <ErrorBox error={archive.error} />}
       </header>
+
+      {recipe.linkedRecipes.length > 0 && (
+        <section
+          className="recipe-view__section recipe-view__wide"
+          aria-labelledby="linked"
+        >
+          <h2 id="linked">Върви с</h2>
+          <ul className="linked-lines" aria-labelledby="linked">
+            {recipe.linkedRecipes.map((linked) => (
+              <li key={linked.id}>
+                <Link
+                  to="/recipes/$id"
+                  params={{ id: linked.id }}
+                  className="linked-line linked-line--link"
+                >
+                  <span className="linked-line__title">{linked.title}</span>
+                  <LinkedRecipeBadges recipe={linked} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {recipe.preparation.length > 0 && (
         <section

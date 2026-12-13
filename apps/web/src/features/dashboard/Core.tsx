@@ -7,7 +7,8 @@ import { SourceAvatars } from '../calendar/SourceAvatars';
 import { Clock } from './Clock';
 import { useCoreFit } from './core-fit';
 import { DayRing } from './DayRing';
-import { type RecipeTarget, TodayCooking } from './TodayCooking';
+import type { RecipeTarget } from './RecipeLink';
+import { TodayCooking } from './TodayCooking';
 import './Core.css';
 
 /*

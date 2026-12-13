@@ -19,7 +19,13 @@ import {
   sumac,
 } from '../../test/imports';
 import { dani, server } from '../../test/msw';
-import { chicken, omelette, salt } from '../../test/recipes';
+import {
+  chicken,
+  omelette,
+  riceSide,
+  salt,
+  toSummary,
+} from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
 afterEach(() => {
@@ -229,6 +235,7 @@ describe('ImportScreen', () => {
         sourceUrl: importUrl,
         preparation: [],
         components: [],
+        linkedRecipes: [],
         ingredients: [
           {
             ingredientId: chicken.id,
@@ -299,6 +306,38 @@ describe('ImportScreen', () => {
         }),
       ]),
     );
+  });
+
+  it('избраното във „Върви с“ при прегледа отива с „Одобри“', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const api = serveImport({
+      ...DONE,
+      suggestion: {
+        ...importedSuggestion,
+        payload: {
+          ...importedSuggestion.payload,
+          ingredients: importedSuggestion.payload.ingredients.filter(
+            (line) => line.newProduct === null,
+          ),
+        },
+      },
+    });
+    server.use(
+      http.get('/api/recipes', () =>
+        HttpResponse.json({ recipes: [toSummary(riceSide)] }),
+      ),
+    );
+
+    renderApp(`/recipes/import/${importId}`);
+    await user.click(
+      await screen.findByRole('button', { name: 'Добави рецепта' }),
+    );
+    await user.click(await screen.findByRole('button', { name: /Бял ориз/ }));
+    await user.click(screen.getByRole('button', { name: 'Одобри' }));
+
+    await waitFor(() => expect(api.approved).toHaveLength(1));
+    expect(api.approved[0]?.linkedRecipes).toEqual([{ id: riceSide.id }]);
   });
 
   it('„Отхвърли“ връща към „Внеси рецепта“ с toast „Отхвърлено · Върни“; „Върни“ отваря пак прегледа', async () => {

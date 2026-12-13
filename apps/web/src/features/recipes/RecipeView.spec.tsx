@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { apiError, dani, server } from '../../test/msw';
 import {
   chickenWithRice,
+  chimichurri,
+  linkTo,
+  riceSide,
   serveRating,
   sourcePhotoIds,
 } from '../../test/recipes';
@@ -64,6 +67,39 @@ describe('RecipeView', () => {
       'href',
       `/recipes/${chickenWithRice.id}/edit`,
     );
+  });
+
+  it('свързаните рецепти са линкове с вида си и обозначение за архивирана; докосване отваря рецептата', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    serveRecipe({
+      ...chickenWithRice,
+      linkedRecipes: [
+        linkTo(riceSide),
+        { ...linkTo(chimichurri), archivedAt: '2026-12-01T10:00:00.000Z' },
+      ],
+    });
+    serveRecipe(riceSide);
+
+    renderApp(`/recipes/${chickenWithRice.id}`);
+
+    const links = within(
+      await screen.findByRole('region', { name: 'Върви с' }),
+    ).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Бял оризГарнитура',
+      'ЧимичуриСосАрхивирана',
+    ]);
+
+    await user.click(links[0] as HTMLElement);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Бял ориз', level: 1 }),
+    ).toBeInTheDocument();
+    // Без свързани рецепти секцията я няма.
+    expect(
+      screen.queryByRole('region', { name: 'Върви с' }),
+    ).not.toBeInTheDocument();
   });
 
   it('показва компонента като заглавие с порциите му над редовете му', async () => {

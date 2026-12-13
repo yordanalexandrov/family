@@ -56,6 +56,14 @@ describe('recipeSchema', () => {
       ],
       id: '66666666-6666-4666-8666-666666666666',
       kind: 'sauce',
+      linkedRecipes: [
+        {
+          id: '88888888-8888-4888-8888-888888888888',
+          title: 'Чимичури',
+          kind: 'sauce',
+          archivedAt: null,
+        },
+      ],
       archivedAt: null,
       rating: 4,
       yieldText: 'около 300 мл',

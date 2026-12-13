@@ -136,9 +136,11 @@ MVP-то е с минимален AI: OpenClaw предлага меню и ре
 | `ingredient` | id, name, unit, category, aisle | нормализирани продукти (напр. „пилешко филе“, г) |
 | `recipe` | id, title, kind, source_url, servings, yield_text, tips, steps, tags, appliance | kind: `dish` (по подразбиране), `side`, `sauce`, `marinade`, `spice_mix`, `other`; tags: закуска/обяд/вечеря (само при `dish`), бързо, batch. Само `dish` се избира за меню. yield_text (добив, с думи) и tips (съвети) са по избор и само се показват |
 | `recipe_ingredient` | recipe_id, ingredient_id, quantity, unit | |
+| `recipe_link` | recipe_id, linked_recipe_id, position | свързани рецепти („Върви с“), до 5 на рецепта, без количество ([ADR-0019](adr/0019-linked-recipes-are-copied-to-the-meal.md)) |
 | `appliance` | id, name, enabled | специалните уреди вкъщи (air fryer, sous vide…); включените са меко предпочитание за `recipe.suggest`, рецептата пази името като текст |
 | `meal_plan` | id, week_start, status | status: draft / final |
 | `meal` | plan_id, date, slot (закуска/обяд/вечеря), recipe_id, cook_user_id, servings_per_user | servings_per_user е JSON {user_id: порции} |
+| `meal_extra` | meal_id, recipe_id, position, batches, ready | допълнения към ястие, копирани от свързаните рецепти при избора или добавени за деня; batches 1–9 или null = сметнато ([ADR-0019](adr/0019-linked-recipes-are-copied-to-the-meal.md)) |
 | `shopping_list` + `shopping_item` + `shopping_meal` | week_start, plan_id; item_key, kind, title, quantity, unit, aisle, hidden, checked_by, checked_at; list_id, meal_id | един на седмица (`week_start` unique); `plan_id` е по избор и при изтрито меню става null, списъкът и ръчните редове остават; редовете се изчисляват от ястията в списъка (`shopping_meal`, уникално (`list_id`, `meal_id`), каскадно по двете връзки, [ADR-0011](adr/0011-meals-join-shopping-list-by-hand.md)), пазят се само ястията в списъка, отметки, скрити и ръчни редове |
 
 Запазени за по-късно: `weight_entry`, `workout` + `workout_entry`, `meal_vote` (user_id, meal_id, vote, comment), `promo` + `promo_item`, `pantry_item`.

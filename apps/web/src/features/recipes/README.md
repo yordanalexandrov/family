@@ -4,7 +4,7 @@
 Рецептите: регистърът с търсене и филтри, изгледът на една рецепта, формата за нова рецепта и редакция с листовете ѝ (продукт, стъпка, компонент, нов продукт) и AI потоците „Подобри рецептата“, „Поправи с AI“ (поправка на рецептата) и „Как мина?“. Слоят за данни е в `queries.ts`, `refinements.ts` и `revisions.ts`; преобразуването форма ↔ `RecipeInput` е в `recipe-form-values.ts`.
 
 ## Interface
-- `queries.ts:recipeKeys`, `useRecipes`, `useRecipe`, `useSaveRecipe`, `useArchiveRecipe`, `useRateRecipe`, `storeRecipe` — регистър, детайл, запис, архив, оценка
+- `queries.ts:recipeKeys`, `useRecipes`, `fetchRecipe`, `useRecipe`, `useSaveRecipe`, `useArchiveRecipe`, `useRateRecipe`, `storeRecipe` — регистър, детайл, запис, архив, оценка
 - `queries.ts:ingredientSearchQuery`, `useIngredientSearch`, `useCreateIngredient` — търсене и „Нов продукт“
 - `recipe-form-values.ts:toRecipeInput`, `recipeToFormValues`, `emptyRecipeFormValues`, `toRevisableRecipe`, `RecipeFormValues` — стойности на формата
 - `recipe-form-values.ts:componentErrors`, `ingredientRowErrors`, `componentsToValues`, `lineComponent`, `emptyIngredientRow`, `newRowKey`, `nutritionToValues`, `baseUnitFor`, `ingredientLineName`, `ingredientLineText` — редове, компоненти и грешки на листовете
@@ -12,6 +12,7 @@
 - `RecipeEditor.tsx:NewRecipeScreen`, `EditRecipeScreen`, `parseEditRecipeSearch` — `/recipes/new` и `/recipes/$id/edit` (`?revise`)
 - `RecipeList.tsx:RecipeList`, `RecipeView.tsx:RecipeView`, `RecipeFiltersSheet.tsx:RecipeFiltersSheet`, `RecipeFilters`, `NO_FILTERS`, `clearedFilters`, `countFilters` — регистър, рецепта, филтри
 - `IngredientLineSheet.tsx:IngredientLineSheet`, `IngredientPicker.tsx:IngredientPicker`, `NewIngredientForm.tsx:NewIngredientForm`, `StepSheet.tsx:StepSheet`, `ComponentSheet.tsx:ComponentSheet` — листовете на формата
+- `LinkedRecipesField.tsx:LinkedRecipesField`, `LinkedRecipePicker.tsx:LinkedRecipePicker` — „Върви с“ във формата (GLOSSARY: Свързана рецепта): редовете с листа им и листът за добавяне; `RecipeSearch.tsx:RecipeSearch` — търсенето в регистъра, и за „Добави“ към ястие (`features/menu`); `LinkedRecipeBadges.tsx:LinkedRecipeBadges` — видът и „Архивирана“ до заглавието, и в изгледа
 - `refinements.ts:useRequestRefinement`, `useRefinement`; `RefineSheet.tsx:RefineSheet`, `ComparisonColumn` — „Подобри рецептата“
 - `revisions.ts:useRequestRevision`, `useRevision`, `useRejectRevision`, `useRefreshRevision`, `revisionReplacement`, `revisionBaseOf`, `RevisionTarget`, `RevisionBase`, `ComparedLine` (ползват се и от `features/suggestions` за поправка на предложение); `ReviseSheet.tsx:ReviseSheet`; `OpenRevisionBadge.tsx:OpenRevisionBadge` — „Поправи с AI“
 - `RecipeSource.tsx:RecipeSource` — „Източник“ (GLOSSARY: Източник на рецепта): линк в нов таб, лист с текста (и с линка) или снимките в `PhotoViewer` с номер „1/3“; ползва се и от `features/suggestions`
@@ -29,8 +30,12 @@
 - `RecipeForm.tsx:RecipeForm` — `aiReplacement` се прилага веднъж за нов `key` (`replacedKey`)
 - `RecipeForm.tsx:RecipeForm` — слот таговете се показват само при вид „Ястие“; избраните преди смяната остават във формата, докато не се запише
 - `RecipeForm.tsx:RecipeForm` — поправка, сменила порциите, показва до „Добив“, че е за старото количество; подсещането не спира записа и го няма, щом добивът се редактира или порциите се върнат
+- `RecipeSearch.tsx:RecipeSearch` — без търсене предлага само гарнитури и заготовки, при търсене всеки вид, ястията последни; самата рецепта, вече избраните и архивираните ги няма
+- `recipe-form-values.ts:toRecipeInput` — „Върви с“ се праща винаги, и `[]` (без полето api-то пази записаните)
 - `RecipeEditor.tsx:useSaveAndView` — 409 `revision_stale` не записва и опреснява поправката
 - `RecipeView.tsx:RecipeDetails` — оценка, редакция и архив искат действащ потребител; „Готви“, „Как мина?“ и „Източник“ само на интерактивно устройство
+- `RecipeView.tsx:RecipeDetails` — „Върви с“ са линкове към рецептите; без свързани секцията я няма. `key` по рецепта: линкът сменя рецептата на същия екран, без да пренася състоянието
+- `RecipeView.tsx:RecipeView` — без връзка показва запазената рецепта (`../recipes-at-hand`) с `OfflineNote`, само за четене: без редакция, архив и смяна на оценката
 - `RecipeView.tsx:RecipeDetails` — добивът е до порциите, а съветите са отделна секция след стъпките; без стойност ги няма
 - `RecipeList.tsx:RecipeList` — „Поискай предложения“, „Внеси“ и „+ Нова“ само на лично устройство; търсенето е с 300 ms debounce
 - `IngredientPicker.tsx:SEARCH_DEBOUNCE_MS` — autocomplete-ът на продуктите е с 200 ms debounce

@@ -2,9 +2,11 @@ import {
   daysOfWeek,
   type Meal,
   type MealComment,
+  type MealExtra,
   type MealPlan,
   type MenuProposalRequest,
   type MenuReworkRequest,
+  type PutMealExtra,
 } from '@family/shared';
 import { screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
@@ -45,6 +47,7 @@ export function meal(
     servings: { [dani.id]: 1, [poli.id]: 1 },
     why: null,
     recipe: null,
+    extras: [],
     votes: [],
     commentCount: 0,
     ...overrides,
@@ -281,6 +284,76 @@ export function serveMealRestores(plan: MealPlan) {
     }),
   );
   return restores;
+}
+
+/**
+ * `PUT`/`DELETE /api/menu/meals/:id/extras/:recipeId` върху ястията на `plan` като api: дозите и „Вече е направено“ на
+ * едно допълнение или махането му; връща ястието. Без избор дозата е една: заготовките във фикстурите стигат за ястието. `brings` дава какво идва с рецепта, която още не е допълнение: тя и
+ * свързаните ѝ. Връща заявките по ред.
+ */
+export function serveMealExtras(
+  plan: MealPlan,
+  brings: Record<string, MealExtra[]> = {},
+) {
+  const requests: { method: string; path: string; body?: unknown }[] = [];
+  const handle = async (
+    request: Request,
+    id: string,
+    change: (extras: MealExtra[]) => MealExtra[],
+    body?: unknown,
+  ) => {
+    requests.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      ...(body === undefined ? {} : { body }),
+    });
+    const current = plan.meals.find((m) => m.id === id);
+    if (!current) {
+      return apiError(404, 'not_found', 'Няма такова ястие');
+    }
+    const next: Meal = { ...current, extras: change(current.extras) };
+    plan.meals = plan.meals.map((m) => (m.id === id ? next : m));
+    return HttpResponse.json({ meal: next });
+  };
+  server.use(
+    http.put(
+      '/api/menu/meals/:id/extras/:recipeId',
+      async ({ params, request }) => {
+        const body = (await request.json()) as PutMealExtra;
+        const recipeId = String(params.recipeId);
+        return handle(
+          request,
+          String(params.id),
+          (extras) =>
+            (extras.some((extra) => extra.recipeId === recipeId)
+              ? extras
+              : [...extras, ...(brings[recipeId] ?? [])]
+            ).map((extra) =>
+              extra.recipeId !== recipeId
+                ? extra
+                : {
+                    ...extra,
+                    ready: body.ready ?? extra.ready,
+                    batches:
+                      body.batches === undefined
+                        ? extra.batches
+                        : {
+                            count: body.batches ?? 1,
+                            chosen: body.batches !== null,
+                          },
+                  },
+            ),
+          body,
+        );
+      },
+    ),
+    http.delete('/api/menu/meals/:id/extras/:recipeId', ({ params, request }) =>
+      handle(request, String(params.id), (extras) =>
+        extras.filter((extra) => extra.recipeId !== params.recipeId),
+      ),
+    ),
+  );
+  return requests;
 }
 
 /** Гласовете на `dani` и `poli` за ястие; `undefined` е липсващ глас. */

@@ -27,13 +27,8 @@ import type {
   ContractRequestHandle,
   ContractRequestStore,
 } from './contract-requests.js';
-import { ConflictError, NotFoundError, refuse } from './errors.js';
-import {
-  agentThread,
-  NO_SUCH_MEAL,
-  refusePastMeal,
-  refuseReworkingWeek,
-} from './menu.js';
+import { ConflictError, refuse } from './errors.js';
+import { agentThread, findMealToChange, refusePastMeal } from './menu.js';
 
 const MEAL_HAS_PENDING = 'За ястието вече се търси друго';
 const NO_REPLACEMENT = 'Никой не е търсил друго ястие';
@@ -96,12 +91,9 @@ export function createMealReplaceStore(
     table: mealReplaceRequest,
 
     async insert(tx, mealId, requestedBy) {
+      // The week before the meal's row, as every change of a meal takes them: the other order could deadlock with one.
+      const meal = await findMealToChange(tx, mealId);
       await lockMeal(tx, mealId);
-      const meal = await findMeal(tx, mealId);
-      if (!meal) {
-        throw new NotFoundError(NO_SUCH_MEAL);
-      }
-      await refuseReworkingWeek(tx, meal.planId);
       refusePastMeal(meal, now());
       const have = (await otherRecipes(tx, meal)).length;
       if (have < MEAL_REPLACE_MIN_RECIPES) {

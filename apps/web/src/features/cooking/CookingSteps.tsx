@@ -41,6 +41,8 @@ interface CookingStepsProps {
   onClose: () => void;
   /** „Готово“ на последната стъпка: Готвене е свършило. */
   onDone: () => void;
+  /** Надписът за офлайн: под заглавната част, над подготовката. */
+  notice?: ReactNode;
   /** Редът с подготовката (`CookingPreparation`): най-отгоре, над стъпката, на всяка стъпка. */
   preparation?: ReactNode;
   /** „Питай“ (`AskButton`): в инструментите горе, преди A−/A+. */
@@ -51,6 +53,8 @@ interface CookingStepsProps {
   listen?: ReactNode;
   /** „Чети стъпките“ (`ReadStepsToggle`): под стъпката, вдясно от „⏱ Таймер“. */
   readSteps?: ReactNode;
+  /** „Върви с“ (`CookingLinkedRecipes`): на широк екран, между „⏱ Таймер“ и „Чети стъпките“. */
+  linked?: ReactNode;
 }
 
 /**
@@ -66,11 +70,13 @@ export function CookingSteps({
   onStepChange,
   onClose,
   onDone,
+  notice,
   preparation,
   ask,
   readStep,
   listen,
   readSteps,
+  linked,
 }: CookingStepsProps) {
   const last = step === steps.length - 1;
   const current = steps[step];
@@ -185,6 +191,7 @@ export function CookingSteps({
           </button>
         </div>
       </header>
+      {notice}
       {preparation}
       {/* Банерите, лентата и текстът: средата на картата, която превърта сама, ако не се събират, вместо да расте. */}
       <div className="cooking-steps__main">
@@ -219,6 +226,7 @@ export function CookingSteps({
       </div>
       <div className="cooking-steps__foot">
         <ManualTimer source={timerSource} />
+        {linked}
         {readSteps}
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: група бутони, не полета на форма; fieldset носи рамка и min-content ширина. */}

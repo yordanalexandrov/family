@@ -267,6 +267,7 @@ describe('SuggestionReview', () => {
         appliance: null,
         preparation: [],
         components: [],
+        linkedRecipes: [],
         ingredients: [
           {
             ingredientId: chicken.id,

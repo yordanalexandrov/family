@@ -8,7 +8,8 @@
 - `ai-requests.ts:AiRequestKind`, `ai-requests.ts:FailedAiRequest`, `ai-requests.ts:failureMessage`, `ai-requests.ts:requestErrorFor` — видове AI заявки и съобщения за неуспех на български; `FailedAiRequest` носи `error`, `createdAt`, `finishedAt`
 - `cooking-record.ts:COOKING_PROGRESS_KEY`, `readCookingRecord`, `updateCookingRecord`, `lastCookingApplied` — днешният запис на Готвене по рецепта
 - `error-message.ts:errorMessage` — текст за toast от грешка
-- `format.ts:formatTime`, `formatDayLong`, `formatWeekday`, `formatDate`, `formatShortRange`, `formatShortDate`, `formatMoney`, `formatServings`, `formatNumber`, `formatAmounts`, `formatQuantity`, `capitalize` — форматиране за `bg-BG`
+- `format.ts:formatTime`, `formatDayLong`, `formatWeekday`, `formatDate`, `formatShortRange`, `formatShortDate`, `formatMoney`, `formatServings`, `formatExtras`, `formatBatches`, `formatNumber`, `formatAmounts`, `formatQuantity`, `capitalize` — форматиране за `bg-BG`
+- `move.ts:move` — списъкът с елемент, преместен на друго място
 - `offline-cache.ts:offlineCache` — кеш `write`/`read` в localStorage със Zod проверка
 - `sync-notes.ts:syncNotes`, `sync-notes.ts:SYSTEM_NAMES` — надписите `unconfigured`/`stale` на карта
 - `use-offline-cached-query.ts:useOfflineCachedQuery`, `OfflineCachedData` — обвива резултат на React Query с офлайн кеша (`pending`/`error`/`ok`/`offline`); третият параметър `usable` филтрира записаното (`null` — нищо за показване)
@@ -25,6 +26,7 @@
 - `format.ts:formatMoney` — без дробна част, освен за ненулева сума под 0.5
 - `format.ts` — всички `Intl.DateTimeFormat` са с `FAMILY_TIME_ZONE` и `bg-BG`; `formatTime` е 24-часово
 - `format.ts:formatQuantity` — `pinch` дава само думата за щипка; `quantity === null` дава празен низ
+- `format.ts:formatExtras` — заглавията започват с малка буква, без съкращенията („BBQ сос“)
 - `sync-notes.ts:staleNote` — жълт надпис само при `stale` или `failed`
 - `use-hash-target.ts:useKeepHashTargetInView` — държи котвата най-много 2000 ms (`HOLD_MS`) и спира при действие на човека
 

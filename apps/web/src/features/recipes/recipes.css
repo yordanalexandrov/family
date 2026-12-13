@@ -509,6 +509,62 @@
   margin: 0 0 var(--space-2);
 }
 
+/* „Върви с“ (GLOSSARY: Свързана рецепта) във формата, в изгледа и в резултатите от търсенето: заглавието и значките. */
+.linked-lines,
+.linked-options {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linked-lines > li,
+.linked-options > li {
+  border-block-end: 1px solid var(--color-line);
+}
+
+.linked-lines > li:last-child,
+.linked-options > li:last-child {
+  border-block-end: 0;
+}
+
+.linked-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--touch-target);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.linked-line__title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.linked-line--link {
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.linked-line--link .badge {
+  font-weight: 400;
+}
+
+.linked-line--static {
+  cursor: default;
+}
+
 /* Стъпките като номериран списък: текстът на стъпката; докосването отваря листа ѝ. */
 .step-lines {
   display: flex;

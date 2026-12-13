@@ -1,9 +1,11 @@
-import { dateKeyInSofia, formatDataAge } from '@family/shared';
+import { dateKeyInSofia } from '@family/shared';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties, ReactNode } from 'react';
+import { OfflineNote } from '../../components/OfflineNote';
 import { TopBar } from '../../components/TopBar';
 import { BudgetPanel } from './BudgetPanel';
 import { Core } from './Core';
+import { DinnerExtras } from './DinnerExtras';
 import { gridTemplateRows, type SlotName } from './dashboard-slots';
 import { splitDays } from './days';
 import { NextDaysPanel } from './NextDaysPanel';
@@ -31,6 +33,24 @@ const FILLED = ['core', 'left-1', 'right-1'] as const satisfies SlotName[];
 /** kiosk: докосване на тези слотове отваря пълния календар; ядрото носи връзките си само (Core). */
 const OPENS_CALENDAR: readonly SlotName[] = ['right-1'];
 
+/** Колко допълнения към вечерята стоят на един ред под ядрото. */
+const EXTRAS_PER_ROW = 4;
+
+/**
+ * Редовете и колоните на „Към вечерята“ под ядрото (KioskLayout.css): екранът не се скролва, затова ядрото отстъпва
+ * точно толкова височина, колкото заемат редовете.
+ */
+function extrasGrid(count: number): Record<string, number> {
+  if (count === 0) {
+    return {};
+  }
+  const rows = Math.ceil(count / EXTRAS_PER_ROW);
+  return {
+    '--extras-rows': rows,
+    '--extras-columns': Math.ceil(count / rows),
+  };
+}
+
 /**
  * kiosk и TV: лентата горе и решетка с именувани слотове (dashboard-slots.ts).
  * TV (≥ 1600 px) в три колони около ядрото, kiosk в две: ядро | карти.
@@ -40,21 +60,26 @@ export function KioskLayout({ state, now, interactive }: KioskLayoutProps) {
   const { today, nextDays } = splitDays(data.days, dateKeyInSofia(now));
   const slotRef = useRemoteFocus(!interactive, FILLED, state.refetch);
 
+  const extras = data.cooking.dinner?.extras ?? [];
+
   const slots: Record<(typeof FILLED)[number], ReactNode> = {
     core: (
-      <Core
-        today={today}
-        now={now}
-        cooking={data.cooking}
-        sync={data.sync.calendar}
-        showStale
-        seconds
-        maxEvents={CORE_MAX_EVENTS}
-        showHiddenCount
-        opensMenu={interactive}
-        recipeTarget="cooking"
-        opensCalendar={interactive}
-      />
+      <>
+        <Core
+          today={today}
+          now={now}
+          cooking={data.cooking}
+          sync={data.sync.calendar}
+          showStale
+          seconds
+          maxEvents={CORE_MAX_EVENTS}
+          showHiddenCount
+          opensMenu={interactive}
+          recipeTarget="cooking"
+          opensCalendar={interactive}
+        />
+        <DinnerExtras extras={extras} target={interactive ? 'cooking' : null} />
+      </>
     ),
     'left-1': (
       <BudgetPanel
@@ -79,9 +104,7 @@ export function KioskLayout({ state, now, interactive }: KioskLayoutProps) {
     <main className="kiosk">
       <TopBar now={now} sync={data.sync} />
       {state.status === 'offline' && (
-        <p className="dashboard__offline" role="status">
-          Няма връзка със сървъра · данни {formatDataAge(state.fetchedAt, now)}
-        </p>
+        <OfflineNote fetchedAt={state.fetchedAt} now={now} />
       )}
       <div
         className="kiosk__grid"
@@ -89,6 +112,7 @@ export function KioskLayout({ state, now, interactive }: KioskLayoutProps) {
           {
             '--rows-wide': gridTemplateRows('wide', FILLED),
             '--rows-narrow': gridTemplateRows('narrow', FILLED),
+            ...extrasGrid(extras.length),
           } as CSSProperties
         }
       >

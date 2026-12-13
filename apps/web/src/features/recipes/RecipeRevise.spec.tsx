@@ -12,7 +12,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { dani, server } from '../../test/msw';
 import { goOffline } from '../../test/network';
-import { chicken, chickenWithRice, onion, salt } from '../../test/recipes';
+import {
+  chicken,
+  chickenWithRice,
+  linkTo,
+  onion,
+  riceSide,
+  salt,
+} from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 import { stepPhotoIds } from '../../test/step-photos';
 
@@ -26,6 +33,7 @@ const recipe: Recipe = {
     { text: 'Нарежи пилето.' },
     { text: 'Задуши с лука 20 минути.', photoId: ownPhoto },
   ],
+  linkedRecipes: [linkTo(riceSide)],
 };
 
 const revision: RecipeRevision = {
@@ -226,6 +234,8 @@ describe('„Поправи с AI“ в редакцията', () => {
     expect(saved[0]?.revisionId).toBe(pending.id);
     expect(saved[0]?.steps).toEqual(revision.steps);
     expect(saved[0]?.prepMinutes).toBe(55);
+    // „Върви с“ не е от поправката: остава, както е във формата.
+    expect(saved[0]?.linkedRecipes).toEqual([{ id: riceSide.id }]);
   });
 
   it('записана междувременно рецепта не се затрива: „Запази“ с поправката отваря листа без „Приеми“', async () => {

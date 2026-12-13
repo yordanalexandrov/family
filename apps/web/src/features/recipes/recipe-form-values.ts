@@ -5,6 +5,7 @@ import {
   displaySourceUrl,
   type Ingredient,
   isSecondOvenIssue,
+  type LinkedRecipe,
   MINUTES_BEFORE_MAX,
   type NewProduct,
   type Nutrition,
@@ -121,6 +122,8 @@ export interface RecipeFormValues {
   /** GLOSSARY: Компонент. В реда им; редовете им са в `ingredients` с техния `key`. */
   components: ComponentValues[];
   ingredients: IngredientRowValues[];
+  /** GLOSSARY: Свързана рецепта. „Върви с“, в реда им. */
+  linkedRecipes: LinkedRecipe[];
   nutrition: NutritionValues;
 }
 
@@ -188,6 +191,7 @@ export function emptyRecipeFormValues(): RecipeFormValues {
     preparation: [],
     components: [],
     ingredients: [],
+    linkedRecipes: [],
     nutrition: nutritionToValues(undefined),
   };
 }
@@ -244,6 +248,7 @@ export function recipeToFormValues(recipe: Recipe): RecipeFormValues {
         ...lineComponent(components, line.component),
       }),
     ),
+    linkedRecipes: [...recipe.linkedRecipes],
     nutrition: nutritionToValues(recipe.nutritionPer100g),
   };
 }
@@ -429,6 +434,8 @@ export function toRecipeInput(
       ...(row.note === undefined ? {} : { note: row.note }),
       component: componentIndex(values.components, row.component),
     })),
+    // Винаги, и `[]`: без полето api-то пази записаните.
+    linkedRecipes: values.linkedRecipes.map(({ id }) => ({ id })),
   };
 
   const result = recipeInputSchema.safeParse(candidate);

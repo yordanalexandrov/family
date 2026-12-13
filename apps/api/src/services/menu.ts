@@ -1,12 +1,15 @@
 import {
+  type CookingExtra,
   type CookingMeal,
   type CreateMenuProposal,
   dateKeyInSofia,
   daysOfWeek,
+  extraServings,
   hasWeekStarted,
   isAiLine,
   isEmptyMeal,
   isPastMeal,
+  MEAL_EXTRAS_MAX,
   MENU_PROPOSE_MIN_RECIPES,
   MENU_REWORKING_MESSAGE,
   MENU_SLOTS,
@@ -21,13 +24,22 @@ import {
   type MenuSlot,
   mealTitle,
   oneServingEach,
+  type PutMealExtra,
   type Servings,
   systemLine,
   type ThreadEvent,
+  totalServings,
   type UpdateMeal,
   type VoteValue,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
+import {
+  addMealExtra,
+  copyLinkedRecipes,
+  deleteMealExtra,
+  replaceMealExtras,
+  updateMealExtra,
+} from '../db/repositories/meal-extras.js';
 import {
   claimMealCook,
   deleteComment,
@@ -64,6 +76,7 @@ import { hasPendingRework } from '../db/repositories/menu-reworks.js';
 import { listUseUp } from '../db/repositories/pantry.js';
 import {
   countMenuRecipes,
+  isActiveRecipe,
   isMenuRecipe,
   listMenuRecipes,
 } from '../db/repositories/recipes.js';
@@ -99,6 +112,16 @@ const NO_PROPOSAL_OF_WEEK = 'Няма предложение за меню за 
 const WEEK_HAS_PLAN = 'Седмицата вече има меню';
 const WEEK_HAS_PENDING = 'За седмицата вече се подготвя предложение';
 const PAST_MEAL = 'Денят е минал: ястието вече не се гласува и не се сменя';
+const NO_SUCH_EXTRA = 'Няма такова допълнение към ястието';
+/** The 409 of an extra for a day without a recipe, as `setMealListed` answers for the list. */
+const NO_RECIPE_FOR_EXTRAS =
+  'Ястието е без рецепта: допълнения има само към рецепта';
+/** A side or a dish is made for the servings of the meal: it has no batches (GLOSSARY: Доза). */
+const NO_BATCHES = 'Дози има само заготовката';
+const EXTRA_OF_ITSELF = 'Рецептата на ястието не може да е допълнение към него';
+const NOT_EXTRA_RECIPE = 'Рецептата не е в регистъра или е архивирана';
+/** The 409 of „Добави“ for a meal that already has {@link MEAL_EXTRAS_MAX} extras. */
+const EXTRAS_FULL = `Към ястието вече има ${MEAL_EXTRAS_MAX} допълнения, повече не се събират. Махни някое.`;
 const NO_SUCH_COMMENT = 'Няма такъв коментар';
 const EMPTY_MEAL = 'Денят е празен: първо избери ястие, после се гласува';
 
@@ -149,7 +172,7 @@ export interface MenuService {
   /**
    * „Върни“ after the last change of the meal's recipe by `actingUserId` (GLOSSARY: Глас), „Махни ястието от деня“ and
    * a recipe picked for an empty day included: the meal gets back the recipe (or none: the day is empty again), its
-   * `why` and the votes the change took, as the api kept them, and the line that recorded the change leaves the
+   * `why`, the votes and the extras the change took, as the api kept them, and the line that recorded the change leaves the
    * thread, without a new one, so the meal is as it was. The note, the cook and the servings stay; the shopping list
    * and „Извадих“ do not come back. 409 when no change is kept (a rework drops it), when the last change is someone
    * else's (so another person changing the meal since refuses it too), when the meal has another recipe than the
@@ -157,6 +180,23 @@ export interface MenuService {
    * menu one any more.
    */
   restoreMeal(id: string, actingUserId: string): Promise<Meal>;
+  /**
+   * What the day says about an extra of the meal (GLOSSARY: Допълнение към ястие): its batches and „Вече е направено“;
+   * what `values` leaves out stays. Not a change of the meal: the votes, the thread, the notifications and „Върни“ for
+   * the last change are left alone. 400 for batches of one that is not a preparation, 409 `meal_without_recipe`,
+   * `past_meal` and `menu_reworking`.
+   *
+   * Empty `values` add a recipe that is not an extra yet („Добави“), with the linked recipes it brings, up to
+   * {@link MEAL_EXTRAS_MAX} in all; one that is stays as it is. 400 for the recipe of the meal, an unknown and an
+   * archived one, 409 when there is no room. With something to change, such a recipe is 404: the other person may have
+   * just removed it, and a late „Вече е направено“ must not bring it back.
+   */
+  putExtra(id: string, recipeId: string, values: PutMealExtra): Promise<Meal>;
+  /**
+   * „Махни“ for an extra, for this meal only; one it does not have is already removed. Refused as
+   * {@link MenuService.putExtra}, and no more a change of the meal.
+   */
+  removeExtra(id: string, recipeId: string): Promise<Meal>;
   /** Puts (`value`) or takes back (`null`) the vote of `actingUserId`; refused for a past meal. Signals only `menu.changed`. */
   vote(
     id: string,
@@ -343,6 +383,25 @@ export function createMenuService({
   /** Told after a change that may answer or undo the buttons of a meal's reminders (cook, „Извадих“, recipe). */
   inbox: Pick<InboxService, 'answered'>;
 }): MenuService {
+  /** One change of the extras of a meal: what every such change refuses, `write`, and the signals once committed. */
+  async function changeExtras(
+    id: string,
+    write: (tx: DbExecutor, meal: Meal) => Promise<void>,
+  ): Promise<Meal> {
+    const { meal, weekStart } = await db.transaction(async (tx) => {
+      const current = await findMealToChange(tx, id);
+      refusePastMeal(current, now());
+      if (current.recipeId === null) {
+        throw refuse('meal_without_recipe', NO_RECIPE_FOR_EXTRAS);
+      }
+      await write(tx, current);
+      await updateMeal(tx, id, current.planId, {}, now());
+      return reread(tx, id, current.planId);
+    });
+    signalWeek(events, weekStart);
+    return meal;
+  }
+
   return {
     async getPlan(weekStart) {
       const plan = await findPlanByWeek(db, weekStart);
@@ -398,13 +457,13 @@ export function createMenuService({
 
     async updateMeal(id, patch, actingUserId) {
       const { meal, weekStart } = await db.transaction(async (tx) => {
-        const current = await findMeal(tx, id);
+        // A patch that carries content is refused whole, even with a cook or servings beside it.
+        const current =
+          patch.recipeId !== undefined || patch.note !== undefined
+            ? await findMealToChange(tx, id)
+            : await findMeal(tx, id);
         if (!current) {
           throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        // A patch that carries content is refused whole, even with a cook or servings beside it.
-        if (patch.recipeId !== undefined || patch.note !== undefined) {
-          await refuseReworkingWeek(tx, current.planId);
         }
         const recipeChanged =
           patch.recipeId !== undefined && patch.recipeId !== current.recipeId;
@@ -471,11 +530,7 @@ export function createMenuService({
 
     async restoreMeal(id, actingUserId) {
       const { meal, weekStart } = await db.transaction(async (tx) => {
-        const current = await findMeal(tx, id);
-        if (!current) {
-          throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        await refuseReworkingWeek(tx, current.planId);
+        const current = await findMealToChange(tx, id);
         refusePastMeal(current, now());
         const change = await findMealChange(tx, id);
         if (!change) {
@@ -502,6 +557,7 @@ export function createMenuService({
           { recipeId: change.recipeId, why: change.why },
           now(),
         );
+        await replaceMealExtras(tx, id, change.extras);
         if (change.commentId) {
           await deleteComment(tx, change.commentId);
         }
@@ -519,13 +575,31 @@ export function createMenuService({
       return meal;
     },
 
+    putExtra(id, recipeId, values) {
+      return changeExtras(id, async (tx, meal) => {
+        const extra = meal.extras.find((one) => one.recipeId === recipeId);
+        if (!extra) {
+          if (Object.keys(values).length > 0) {
+            throw new NotFoundError(NO_SUCH_EXTRA);
+          }
+          await refuseAsExtra(tx, meal, recipeId);
+          await addMealExtra(tx, meal, recipeId);
+          return;
+        }
+        if (typeof values.batches === 'number' && extra.batches === null) {
+          throw new InvalidActionError(NO_BATCHES);
+        }
+        await updateMealExtra(tx, id, recipeId, values);
+      });
+    },
+
+    removeExtra(id, recipeId) {
+      return changeExtras(id, (tx) => deleteMealExtra(tx, id, recipeId));
+    },
+
     async vote(id, actingUserId, value) {
       const { meal, weekStart } = await db.transaction(async (tx) => {
-        const current = await findMeal(tx, id);
-        if (!current) {
-          throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        await refuseReworkingWeek(tx, current.planId);
+        const current = await findMealToChange(tx, id);
         refusePastMeal(current, now());
         if (value !== null && isEmptyMeal(current)) {
           throw refuse('empty_meal', EMPTY_MEAL);
@@ -558,15 +632,15 @@ export function createMenuService({
 
     async swapMeals(id, withMealId, actingUserId) {
       const plan = await db.transaction(async (tx) => {
-        const a = await findMeal(tx, id);
+        const a = await findMealToChange(tx, id);
+        // Of the same week, or refused: read under its lock too.
         const b = await findMeal(tx, withMealId);
-        if (!a || !b) {
+        if (!b) {
           throw new NotFoundError(NO_SUCH_MEAL);
         }
         if (a.id === b.id || a.planId !== b.planId || a.slot !== b.slot) {
           throw new InvalidActionError(NOT_SWAPPABLE);
         }
-        await refuseReworkingWeek(tx, a.planId);
         refusePastMeal(a, now());
         refusePastMeal(b, now());
         const at = now();
@@ -667,11 +741,7 @@ export function createMenuService({
 
     async addComment(mealId, actingUserId, body) {
       const { comment, weekStart } = await db.transaction(async (tx) => {
-        const meal = await findMeal(tx, mealId);
-        if (!meal) {
-          throw new NotFoundError(NO_SUCH_MEAL);
-        }
-        await refuseReworkingWeek(tx, meal.planId);
+        const meal = await findMealToChange(tx, mealId);
         refusePastThread(meal, now());
         const comment = await insertComment(
           tx,
@@ -709,11 +779,7 @@ export function createMenuService({
         if (comment.authorUserId !== actingUserId) {
           throw new ForbiddenError(NOT_YOUR_COMMENT);
         }
-        const meal = await findMeal(tx, comment.mealId);
-        if (!meal) {
-          throw new Error('meal of a comment vanished');
-        }
-        await refuseReworkingWeek(tx, meal.planId);
+        const meal = await findMealToChange(tx, comment.mealId);
         refusePastThread(meal, now());
         await deleteComment(tx, id);
         return weekOf(tx, meal.planId);
@@ -744,8 +810,8 @@ export function createMenuService({
 }
 
 /**
- * „Днес се готви“ for `date` (a day in Sofia): the recipe title and id, or else the note, of that day's dinner, with its cook.
- * `null` without a plan for the day or for an empty meal. Lunch is not planned in phase 1.
+ * „Днес се готви“ for `date` (a day in Sofia): the recipe title and id, or else the note, of that day's dinner, with its cook
+ * and its extras. `null` without a plan for the day or for an empty meal. Lunch is not planned in phase 1.
  */
 export async function readCooking(
   db: DbExecutor,
@@ -763,9 +829,21 @@ export async function readCooking(
             recipeId: dinner.recipeId,
             cookUserId: dinner.cookUserId,
             servings: dinner.servings,
+            extras: cookingExtras(dinner),
           }
         : null,
   };
+}
+
+/** The extras of a meal with the servings they are made for. */
+function cookingExtras(meal: Meal): CookingExtra[] {
+  const servings = totalServings(meal.servings);
+  return meal.extras.map((extra) => ({
+    recipeId: extra.recipeId,
+    title: extra.title,
+    servings: extraServings(extra, servings),
+    ready: extra.ready,
+  }));
 }
 
 /**
@@ -782,7 +860,7 @@ export function refusePastMeal(meal: Meal, at: Date): void {
  * 409 `menu_reworking` while a rework of the plan is pending (GLOSSARY: Преработка на менюто): the week is locked for
  * the content, the votes and the threads of its meals, so the agent's answer overwrites nothing done meanwhile. Run it
  * in the transaction of the change: it holds the week's lock (`lockWeek`), which the rework takes when it is asked for,
- * until the change commits. Shared with `menu.rework` and `meal.replace`.
+ * until the change commits. A change of one meal reads it through {@link findMealToChange}. Shared with `menu.rework`.
  */
 export async function refuseReworkingWeek(
   tx: DbExecutor,
@@ -791,6 +869,45 @@ export async function refuseReworkingWeek(
   await lockWeek(tx, await weekOf(tx, planId));
   if (await hasPendingRework(tx, planId)) {
     throw refuse('menu_reworking', MENU_REWORKING_MESSAGE);
+  }
+}
+
+/**
+ * The meal a change of its content, votes, thread or extras starts from: refused as {@link refuseReworkingWeek} does,
+ * and read once the week's lock is held, so it has what the change that held the lock before left. 404 for an unknown
+ * one. Shared with `meal.replace`.
+ */
+export async function findMealToChange(
+  tx: DbExecutor,
+  id: string,
+): Promise<Meal> {
+  const found = await findMeal(tx, id);
+  if (!found) {
+    throw new NotFoundError(NO_SUCH_MEAL);
+  }
+  await refuseReworkingWeek(tx, found.planId);
+  const meal = await findMeal(tx, id);
+  if (!meal) {
+    // Its plan was deleted while this change waited.
+    throw new NotFoundError(NO_SUCH_MEAL);
+  }
+  return meal;
+}
+
+/** What cannot be added as an extra of `meal`: its own recipe, one that cannot be picked, or an 11th. */
+async function refuseAsExtra(
+  tx: DbExecutor,
+  meal: Meal,
+  recipeId: string,
+): Promise<void> {
+  if (recipeId === meal.recipeId) {
+    throw new InvalidActionError(EXTRA_OF_ITSELF);
+  }
+  if (!(await isActiveRecipe(tx, recipeId))) {
+    throw new InvalidReferenceError(NOT_EXTRA_RECIPE);
+  }
+  if (meal.extras.length >= MEAL_EXTRAS_MAX) {
+    throw new ConflictError(EXTRAS_FULL);
   }
 }
 
@@ -880,10 +997,10 @@ export async function recordContentChange(
 
 /**
  * A new recipe (or none) for a meal and what follows it, in the transaction of the change: its `why` (of a picked
- * candidate or of the AI, `null` when picked by hand), „Извадих“ no longer holds (other products to take out), a line in
- * its thread, and the meal leaves the shopping list, which was for the old recipe (it is added again by hand, also
- * after „Върни“, ADR-0011). The note, the cook and the servings stay unless `values` carries them. Who changed it
- * decides the rest:
+ * candidate or of the AI, `null` when picked by hand), „Извадих“ no longer holds (other products to take out), a line
+ * in its thread, the extras are those of the new recipe (ADR-0019), and the meal leaves the shopping list, which was
+ * for the old recipe (it is added again by hand, also after „Върни“, ADR-0011). The note, the cook and the servings
+ * stay unless `values` carries them. Who changed it decides the rest:
  * - a person (`recordContentChange`): the others' votes go and they vote up, the line is theirs (`replaced`), and the
  *   change („Махни ястието от деня“ and a recipe for an empty day included) is kept for its „Върни“ with what it took
  *   and the line, over any earlier one;
@@ -908,6 +1025,7 @@ export async function changeRecipe(
     { ...values, thawedAt: null, thawedByUserId: null },
     at,
   );
+  await copyLinkedRecipes(tx, [{ id: before.id, recipeId: values.recipeId }]);
   if (actor.by === 'person') {
     const line = await recordContentChange(tx, before, actor.actingUserId, at);
     await keepChange(tx, before, values.recipeId, actor.actingUserId, line, at);
@@ -948,6 +1066,11 @@ async function keepChange(
     recipeId: before.recipeId,
     why: before.why,
     votes: before.votes.map(({ userId, value }) => ({ userId, value })),
+    extras: before.extras.map(({ recipeId, batches, ready }) => ({
+      recipeId,
+      batches: batches?.chosen ? batches.count : null,
+      ready,
+    })),
     toRecipeId: recipeId,
     commentId: line.id,
     changedAt: at,

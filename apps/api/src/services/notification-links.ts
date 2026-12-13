@@ -1,4 +1,4 @@
-import { type DateKey, startOfDayInSofia, weekStartOf } from '@family/shared';
+import { type DateKey, weekStartOfDay } from '@family/shared';
 
 /** The reminders about a meal, each with its own tag; the meal is read back from it with {@link mealOfTag}. */
 const MEAL_TAG_KINDS = ['thaw', 'cook'] as const;
@@ -57,5 +57,5 @@ export function menuWeekUrl(weekStart: DateKey): string {
 
 /** Where a notification about a meal opens: the menu of its week, with the sheet of that meal open. */
 export function mealUrl(meal: { id: string; date: DateKey }): string {
-  return menuUrl(weekStartOf(startOfDayInSofia(meal.date)), meal.id);
+  return menuUrl(weekStartOfDay(meal.date), meal.id);
 }

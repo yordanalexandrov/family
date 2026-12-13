@@ -6,6 +6,7 @@ import {
   MENU_SLOTS,
   weekdayName,
   weekStartOf,
+  weekStartOfDay,
 } from './week.js';
 
 describe('weekdayName', () => {
@@ -37,6 +38,14 @@ describe('weekStartOf', () => {
 
   it('crosses the year: 1 January 2027 (Friday) belongs to the week of 28 December 2026', () => {
     expect(weekStartOf(new Date('2027-01-01T12:00:00Z'))).toBe('2026-12-28');
+  });
+});
+
+describe('weekStartOfDay', () => {
+  it('is the Monday of the date', () => {
+    expect(weekStartOfDay('2026-10-26')).toBe('2026-10-26');
+    expect(weekStartOfDay('2026-11-01')).toBe('2026-10-26');
+    expect(weekStartOfDay('2027-01-01')).toBe('2026-12-28');
   });
 });
 

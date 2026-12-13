@@ -2,6 +2,7 @@ import {
   canonicalTitle,
   type DuplicateOf,
   isSlotTag,
+  type LinkedRecipe,
   type MenuProposeRecipe,
   type OpenRevision,
   PREP_TIME_RANGES,
@@ -29,7 +30,9 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
+  max,
   or,
   type SQL,
   sql,
@@ -41,9 +44,11 @@ import {
   recipe,
   recipeComponent,
   recipeIngredient,
+  recipeLink,
 } from '../schema/food.js';
 import { meal } from '../schema/menu.js';
 import { ingredientColumns } from './ingredients.js';
+import { followLinks, listRecipeLinks } from './recipe-links.js';
 import { findOpenRevisions } from './recipe-revisions.js';
 
 type RecipeRow = typeof recipe.$inferSelect;
@@ -53,6 +58,7 @@ function toRecipe(
   row: RecipeRow,
   components: RecipeComponent[],
   ingredients: RecipeLine[],
+  linkedRecipes: LinkedRecipe[],
   openRevision: OpenRevision | null,
 ): Recipe {
   return {
@@ -71,6 +77,7 @@ function toRecipe(
     preparation: row.preparation,
     components,
     ingredients,
+    linkedRecipes,
     sourceText: row.sourceText,
     sourcePhotos: row.sourcePhotos,
     archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -156,8 +163,31 @@ export async function findRecipe(
       component:
         componentId === null ? null : (componentIndex.get(componentId) ?? null),
     })),
+    await findLinkedRecipes(db, id),
     (await findOpenRevisions(db, [id])).get(id) ?? null,
   );
+}
+
+/** The recipe's linked recipes (GLOSSARY: Свързана рецепта), in order, the archived too; their own links are not read. */
+async function findLinkedRecipes(
+  db: DbExecutor,
+  recipeId: string,
+): Promise<LinkedRecipe[]> {
+  const rows = await db
+    .select({
+      id: recipe.id,
+      title: recipe.title,
+      kind: recipe.kind,
+      archivedAt: recipe.archivedAt,
+    })
+    .from(recipeLink)
+    .innerJoin(recipe, eq(recipe.id, recipeLink.linkedRecipeId))
+    .where(eq(recipeLink.recipeId, recipeId))
+    .orderBy(asc(recipeLink.position));
+  return rows.map((row) => ({
+    ...row,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+  }));
 }
 
 /** Slot tags match any of them (обяд или вечеря), the other tags all of them. */
@@ -268,7 +298,11 @@ export async function insertRecipe(
   return row.id;
 }
 
-/** The recipe's kind, its row locked until the transaction ends; `undefined` when there is no such recipe. */
+/**
+ * The recipe's kind, its row locked until the transaction ends; `undefined` when there is no such recipe. `no key
+ * update`, as the UPDATE itself takes: the links of another recipe being saved may point here, and a full lock would
+ * deadlock two recipes that link each other.
+ */
 export async function lockRecipeKind(
   db: DbExecutor,
   id: string,
@@ -277,7 +311,7 @@ export async function lockRecipeKind(
     .select({ kind: recipe.kind })
     .from(recipe)
     .where(eq(recipe.id, id))
-    .for('update');
+    .for('no key update');
   return row?.kind;
 }
 
@@ -386,6 +420,59 @@ export async function replaceRecipeLines(
   );
 }
 
+/**
+ * Replaces the linked recipes of a recipe (GLOSSARY: Свързана рецепта), numbered in the given order; left out, it keeps
+ * the ones it has. Run it in a transaction.
+ */
+export async function replaceLinkedRecipes(
+  db: DbExecutor,
+  recipeId: string,
+  linkedRecipes: RecipeInput['linkedRecipes'],
+): Promise<void> {
+  if (linkedRecipes === undefined) {
+    return;
+  }
+  await db.delete(recipeLink).where(eq(recipeLink.recipeId, recipeId));
+  if (linkedRecipes.length === 0) {
+    return;
+  }
+  await db.insert(recipeLink).values(
+    linkedRecipes.map(({ id }, position) => ({
+      recipeId,
+      linkedRecipeId: id,
+      position,
+    })),
+  );
+}
+
+/** The ids among `ids` that are recipes of the registry, the archived too. */
+export async function existingRecipeIds(
+  db: DbExecutor,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) {
+    return new Set();
+  }
+  const rows = await db
+    .select({ id: recipe.id })
+    .from(recipe)
+    .where(inArray(recipe.id, [...ids]));
+  return new Set(rows.map((row) => row.id));
+}
+
+/** Whether the recipe is in the registry and not archived, of any kind. */
+export async function isActiveRecipe(
+  db: DbExecutor,
+  id: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: recipe.id })
+    .from(recipe)
+    .where(and(eq(recipe.id, id), isNull(recipe.archivedAt)))
+    .limit(1);
+  return row !== undefined;
+}
+
 /** Titles of the recipes that are not archived: the registry context of `recipe.suggest`. */
 export async function listActiveRecipeTitles(
   db: DbExecutor,
@@ -445,9 +532,9 @@ export async function isMenuRecipe(
 
 /**
  * The recipes `menu.propose` and `meal.replace` choose from: the dishes of `slot`, not archived, by title, each with the
- * names of its products in line order, its rating and the date of its latest meal strictly before `before`: the
- * proposed week's Monday, or the date of the meal being replaced. A meal planned before that date counts as served,
- * also when its day is still to come.
+ * names of its products and of those that would come with it ({@link withLinkedProducts}), its rating and the date of
+ * its latest meal strictly before `before`: the proposed week's Monday, or the date of the meal being replaced. A meal
+ * planned before that date counts as served, also when its day is still to come.
  */
 export async function listMenuRecipes(
   db: DbExecutor,
@@ -461,28 +548,61 @@ export async function listMenuRecipes(
       prepMinutes: recipe.prepMinutes,
       tags: recipe.tags,
       rating: recipe.rating,
-      lastServedOn: sql<string | null>`(
-        select max(${meal.date})::text from ${meal}
-        where ${meal.recipeId} = ${recipe.id} and ${meal.date} < ${before}
-      )`,
-      ingredientNames: sql<string[]>`coalesce(
-        array_agg(${ingredient.name} order by ${recipeIngredient.position})
-          filter (where ${ingredient.id} is not null),
-        '{}'
-      )`,
+      lastServedOn: max(meal.date),
     })
     .from(recipe)
-    .leftJoin(recipeIngredient, eq(recipeIngredient.recipeId, recipe.id))
-    .leftJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
+    .leftJoin(meal, and(eq(meal.recipeId, recipe.id), lt(meal.date, before)))
     .where(menuFilter(slot))
     .groupBy(recipe.id)
     .orderBy(asc(recipe.title), asc(recipe.id));
+  const products = await withLinkedProducts(
+    db,
+    rows.map((row) => row.id),
+  );
   return rows.map((row) => ({
     ...row,
     prepMinutes: row.prepMinutes ?? undefined,
+    ingredientNames: products.get(row.id) ?? [],
     rating: row.rating ?? undefined,
     lastServedOn: row.lastServedOn ?? undefined,
   }));
+}
+
+/**
+ * The product names of each recipe, each name once: its own in line order, then those of the recipes that would be
+ * copied as extras if it were picked (GLOSSARY: Допълнение към ястие, ADR-0019), in the order of {@link followLinks}.
+ * Two queries, however many the recipes are.
+ */
+async function withLinkedProducts(
+  db: DbExecutor,
+  recipeIds: string[],
+): Promise<Map<string, string[]>> {
+  const links = await listRecipeLinks(db);
+  const sources = new Map(
+    recipeIds.map((id) => [id, [id, ...followLinks(links, id)]]),
+  );
+  const rows = await db
+    .select({
+      recipeId: recipeIngredient.recipeId,
+      names: sql<
+        string[]
+      >`array_agg(${ingredient.name} order by ${recipeIngredient.position})`,
+    })
+    .from(recipeIngredient)
+    .innerJoin(ingredient, eq(ingredient.id, recipeIngredient.ingredientId))
+    .where(
+      inArray(recipeIngredient.recipeId, [
+        ...new Set([...sources.values()].flat()),
+      ]),
+    )
+    .groupBy(recipeIngredient.recipeId);
+  const names = new Map(rows.map((row) => [row.recipeId, row.names]));
+  return new Map(
+    [...sources].map(([id, from]) => [
+      id,
+      [...new Set(from.flatMap((source) => names.get(source) ?? []))],
+    ]),
+  );
 }
 
 /** How many recipes `menu.propose` could choose from for `slot` (see {@link listMenuRecipes}). */

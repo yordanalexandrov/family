@@ -4,8 +4,10 @@ import {
   createMealPlanSchema,
   createMenuProposalSchema,
   type DateKey,
+  extraBatches,
   type Meal,
   type MealComment,
+  type MealExtra,
   type MealPlan,
   type MenuProposalRequest,
   mealCommentResponseSchema,
@@ -13,13 +15,22 @@ import {
   mealPlanResponseSchema,
   mealResponseSchema,
   menuProposalResponseSchema,
+  type PutMealExtra,
+  putMealExtraSchema,
   putVoteSchema,
+  type RecipeSummary,
   swapMealsSchema,
+  totalServings,
   type UpdateMeal,
   updateMealSchema,
   type VoteValue,
 } from '@family/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ApiError, apiFetch, JSON_HEADERS, refusalOf } from '../../api/client';
 import { queryKeys } from '../../api/queries';
@@ -40,6 +51,8 @@ export const menuKeys = {
     ['menu', 'week-rework', weekStart] as const,
   /** Преработките на всички седмици. */
   weekReworks: ['menu', 'week-rework'] as const,
+  /** Промените на допълненията към ястията от седмицата (`useChangeMealExtra`). */
+  extras: (weekStart: DateKey) => ['menu', 'extras', weekStart] as const,
   /** Филтър за плановете на всички седмици, без разговорите под тях, които делят префикса на ключа. */
   plans: {
     queryKey: ['menu', 'plan'] as const,
@@ -48,8 +61,12 @@ export const menuKeys = {
   },
 };
 
-/** Планът на седмицата или `null`, ако няма (api връща 404 `no_plan`). */
+/**
+ * Планът на седмицата или `null`, ако няма (api връща 404 `no_plan`). Докато промени на допълнения още се записват, не се
+ * презарежда, каквото и да го поиска (сигнал, връщане към приложението): отговорът щеше да е без чакащите от тях.
+ */
 export function usePlan(weekStart: DateKey, enabled = true) {
+  const writing = useIsMutating({ mutationKey: menuKeys.extras(weekStart) });
   return useQuery({
     queryKey: menuKeys.plan(weekStart),
     queryFn: async (): Promise<MealPlan | null> => {
@@ -66,7 +83,7 @@ export function usePlan(weekStart: DateKey, enabled = true) {
         throw error;
       }
     },
-    enabled,
+    enabled: enabled && writing === 0,
   });
 }
 
@@ -210,6 +227,120 @@ export function useVote(weekStart: DateKey) {
       setMeal(queryClient, weekStart, meal);
     },
   });
+}
+
+/** Една промяна на допълненията към `meal` (GLOSSARY: Допълнение към ястие); `recipeId` е рецептата на допълнението. */
+export type MealExtraChange = { meal: Meal } & (
+  | { type: 'add'; recipe: RecipeSummary }
+  | { type: 'edit'; recipeId: string; values: PutMealExtra }
+  | { type: 'remove'; recipeId: string }
+);
+
+/** Заявката за промяната; добавянето е `PUT` без нищо за промяна. */
+function writeExtra(change: MealExtraChange) {
+  const recipeId = change.type === 'add' ? change.recipe.id : change.recipeId;
+  const values = change.type === 'edit' ? change.values : {};
+  return apiFetch(
+    `/menu/meals/${change.meal.id}/extras/${recipeId}`,
+    mealResponseSchema,
+    change.type === 'remove'
+      ? { method: 'DELETE' }
+      : {
+          method: 'PUT',
+          headers: JSON_HEADERS,
+          body: JSON.stringify(putMealExtraSchema.parse(values)),
+        },
+  ).then((body) => body.meal);
+}
+
+/** Допълненията, както се виждат веднага; свързаните на добавената идват с отговора. */
+function extrasAfter(change: MealExtraChange): MealExtra[] {
+  const { meal } = change;
+  switch (change.type) {
+    case 'add':
+      return [...meal.extras, newExtra(change.recipe, meal)];
+    case 'edit':
+      return meal.extras.map((extra) =>
+        extra.recipeId === change.recipeId
+          ? changedExtra(extra, change.values, meal)
+          : extra,
+      );
+    case 'remove':
+      return meal.extras.filter((extra) => extra.recipeId !== change.recipeId);
+  }
+}
+
+/**
+ * Добавянето, дозите, „Вече е направено“ или махането на едно допълнение. Не е смяна на ястието: разговорът и гласовете
+ * остават. Оптимистично, за да се броят бързите натискания на − / +; заявките чакат една друга, а дотогава планът не се
+ * презарежда (`usePlan`) и в кеша влиза само отговорът на последната, за да не се върне броячът назад. После планът се
+ * чете пак заради сигналите, дошли междувременно. При грешка ястието се връща както е било.
+ */
+export function useChangeMealExtra(weekStart: DateKey) {
+  const queryClient = useQueryClient();
+  const mutationKey = menuKeys.extras(weekStart);
+  const isLast = () => queryClient.isMutating({ mutationKey }) === 1;
+  return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(':') },
+    mutationFn: writeExtra,
+    async onMutate(change) {
+      await queryClient.cancelQueries({ queryKey: menuKeys.plan(weekStart) });
+      setMeal(queryClient, weekStart, {
+        ...change.meal,
+        extras: extrasAfter(change),
+      });
+      return { previous: change.meal };
+    },
+    onError(_error, _change, context) {
+      if (context) {
+        setMeal(queryClient, weekStart, context.previous);
+      }
+    },
+    onSuccess(meal) {
+      if (isLast()) {
+        setMeal(queryClient, weekStart, meal);
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+    },
+    onSettled() {
+      if (isLast()) {
+        void queryClient.invalidateQueries({
+          queryKey: menuKeys.plan(weekStart),
+        });
+      }
+    },
+  });
+}
+
+/** Току-що добавената рецепта като допълнение: сметнати дози и неготова. */
+function newExtra(recipe: RecipeSummary, meal: Meal): MealExtra {
+  const { id, title, kind, archivedAt, servings } = recipe;
+  return {
+    recipeId: id,
+    title,
+    kind,
+    archivedAt,
+    servings,
+    batches: extraBatches(recipe, null, totalServings(meal.servings)),
+    ready: false,
+  };
+}
+
+/** Допълнението, както api-то ще го върне след `values`. */
+function changedExtra(
+  extra: MealExtra,
+  values: PutMealExtra,
+  meal: Meal,
+): MealExtra {
+  return {
+    ...extra,
+    ready: values.ready ?? extra.ready,
+    batches:
+      values.batches === undefined
+        ? extra.batches
+        : extraBatches(extra, values.batches, totalServings(meal.servings)),
+  };
 }
 
 /** `meal` и `withMeal` разменят дните си (без да се местят гласовете и разговорът им); планът остава подреден по ден. */

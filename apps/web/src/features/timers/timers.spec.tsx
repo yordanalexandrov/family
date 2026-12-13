@@ -1,10 +1,9 @@
 import type { Recipe } from '@family/shared';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dani, server } from '../../test/msw';
-import { chickenWithRice, omelette } from '../../test/recipes';
+import { dani } from '../../test/msw';
+import { chickenWithRice, omelette, serveRecipes } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 import { createTimerStore, TIMERS_KEY } from './timer-store';
 
@@ -17,16 +16,6 @@ const stew: Recipe = {
     { text: 'Пържи 15 мин до златисто, после задуши 10–15 мин.' },
   ],
 };
-
-function serveRecipes(...recipes: Recipe[]) {
-  server.use(
-    ...recipes.map((recipe) =>
-      http.get(`/api/recipes/${recipe.id}`, () =>
-        HttpResponse.json({ recipe }),
-      ),
-    ),
-  );
-}
 
 /**
  * Фалшив часовник, който не спира userEvent и findBy. Почва по обед: изтекъл таймер изчезва в полунощ (София), а
@@ -56,7 +45,7 @@ describe('Таймери в Готвене', () => {
     async (mode) => {
       const user = fakeClock();
       setUpDevice(mode, mode === 'kiosk' ? undefined : dani.id);
-      serveRecipes(stew);
+      serveRecipes([stew]);
 
       renderApp(`/recipes/${stew.id}/cook`);
       await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -84,7 +73,7 @@ describe('Таймери в Готвене', () => {
   it('няколко таймера броят паралелно, а интервалът брои до долната граница', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -103,7 +92,7 @@ describe('Таймери в Готвене', () => {
   it('лентата е на всяка стъпка', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -117,7 +106,7 @@ describe('Таймери в Готвене', () => {
   it('изтеклият таймер излиза от лентата: остава само банерът му', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -135,7 +124,7 @@ describe('Таймери в Готвене', () => {
   it('таймер от друга рецепта се вижда в Готвене ѝ със заглавието на рецептата си', async () => {
     const user = fakeClock();
     setUpDevice('phone', dani.id);
-    serveRecipes(stew, omelette);
+    serveRecipes([stew, omelette]);
 
     const { router } = renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -158,7 +147,7 @@ describe('Таймери в Готвене', () => {
   it('след презареждане таймерът продължава, а изтеклият междувременно казва преди колко минути', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -188,7 +177,7 @@ describe('Таймери в Готвене', () => {
   it('таймер, пуснат или отменен в друг таб, се вижда в лентата', async () => {
     const user = fakeClock();
     setUpDevice('phone', dani.id);
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -224,7 +213,7 @@ describe('Действия с пуснат таймер', () => {
   async function cookWithTimer(mode: 'kiosk' | 'phone' = 'kiosk') {
     const user = fakeClock();
     setUpDevice(mode, mode === 'kiosk' ? undefined : dani.id);
-    serveRecipes(stew);
+    serveRecipes([stew]);
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));
     await user.click(screen.getByRole('button', { name: 'Таймер 15 мин' }));
@@ -313,7 +302,7 @@ describe('Ръчен таймер', () => {
     async (mode) => {
       const user = fakeClock();
       setUpDevice(mode, mode === 'kiosk' ? undefined : dani.id);
-      serveRecipes(stew);
+      serveRecipes([stew]);
 
       renderApp(`/recipes/${stew.id}/cook`);
       await user.click(await screen.findByRole('button', { name: 'Напред' }));
@@ -345,7 +334,7 @@ describe('Ръчен таймер', () => {
   it('„Нулирай“ връща избраното на 0, а затворен без „Пусни“ листът не пуска таймер', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Таймер' }));
@@ -372,7 +361,7 @@ describe('Ръчен таймер', () => {
   it('ръчният таймер остава „Таймер · Стъпка N“ и след презареждане', async () => {
     const user = fakeClock();
     setUpDevice('kiosk');
-    serveRecipes(stew);
+    serveRecipes([stew]);
 
     renderApp(`/recipes/${stew.id}/cook`);
     await user.click(await screen.findByRole('button', { name: 'Напред' }));

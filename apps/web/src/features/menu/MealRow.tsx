@@ -14,6 +14,7 @@ import {
 import type { ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import {
+  formatExtras,
   formatServings,
   formatShortDate,
   formatWeekday,
@@ -103,6 +104,11 @@ export function MealRow({
           )}
           {meal.recipe?.archivedAt && <span className="badge">архивирана</span>}
         </span>
+        {meal.extras.length > 0 && (
+          <span className="meal-row__extras">
+            + {formatExtras(meal.extras)}
+          </span>
+        )}
         {meal.recipe && meal.note && (
           <span className="meal-row__note">{meal.note}</span>
         )}

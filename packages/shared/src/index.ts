@@ -27,6 +27,7 @@ export * from './food/source-url.js';
 export * from './food/tags.js';
 export * from './food/units.js';
 export * from './inbox/groups.js';
+export * from './menu/extras.js';
 export * from './menu/meal.js';
 export * from './menu/rework.js';
 export * from './menu/thread.js';

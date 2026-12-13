@@ -517,7 +517,7 @@ describe('MealSheet без действащ потребител', () => {
       within(sheet)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Готово']);
+    ).toEqual(['Готово', 'Към ястиетоняма›']);
     expect(within(sheet).queryByRole('switch')).toBeNull();
     // Седмицата не е минала: само устройството не сменя менюто.
     expect(sheet).not.toHaveTextContent('Седмицата е минала');

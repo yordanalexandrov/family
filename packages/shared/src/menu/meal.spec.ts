@@ -3,6 +3,7 @@ import {
   isOneServingEach,
   mealTitle,
   oneServingEach,
+  recipeIdsOf,
   totalServings,
 } from './meal.js';
 
@@ -22,6 +23,23 @@ describe('mealTitle', () => {
 
   it('is null for an empty meal', () => {
     expect(mealTitle({ recipe: null, note: null })).toBeNull();
+  });
+});
+
+describe('recipeIdsOf', () => {
+  const meal = (recipeId: string | null, ...extras: string[]) => ({
+    recipeId,
+    extras: extras.map((id) => ({ recipeId: id })),
+  });
+
+  it('lists the recipe of every meal and its extras, each once', () => {
+    expect(
+      recipeIdsOf([meal('пиле', 'ориз', 'сос'), meal('стек', 'сос', 'пиле')]),
+    ).toEqual(['пиле', 'ориз', 'сос', 'стек']);
+  });
+
+  it('has nothing for a meal without a recipe', () => {
+    expect(recipeIdsOf([meal(null)])).toEqual([]);
   });
 });
 

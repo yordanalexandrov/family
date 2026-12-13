@@ -1,5 +1,5 @@
 import { cookingServings, type Recipe } from '@family/shared';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { SHEET_WINDOW_QUERY } from '../../components/sheet-drag';
 import { afterSheetClosed } from '../../components/sheet-history';
@@ -11,6 +11,7 @@ import {
   CookingIngredients,
   CookingIngredientsBody,
 } from './CookingIngredients';
+import { CookingLinkedRecipes } from './CookingLinkedRecipes';
 import { CookingPreparation } from './CookingPreparation';
 import { CookingQuestionSheet } from './CookingQuestionSheet';
 import { CookingSteps } from './CookingSteps';
@@ -32,11 +33,15 @@ interface CookingViewProps {
   recipe: Recipe;
   /** Порциите при влизане (напр. на ястието); без тях — порциите на рецептата. */
   servings?: number;
+  /** Надписът за офлайн (`OfflineNote`), над стъпката. */
+  notice?: ReactNode;
   /**
    * „Готово“ на последната стъпка и „Затвори“: връщане там, откъдето си влязъл. `onLeave` се вика точно преди
    * излизането (може и да не стане: потвърждението при работещ таймер).
    */
   onExit: (onLeave?: () => void) => void;
+  /** Докосната свързана рецепта и порциите на екрана, за да са същите при връщане. */
+  onOpenLinked: (id: string, servings: number) => void;
 }
 
 /**
@@ -49,7 +54,13 @@ interface CookingViewProps {
  * Въпрос в Готвене); зададените въпроси и заявките им живеят тук, над листа: отговорът на чакащия се вижда при следващото
  * отваряне, а при „Чети стъпките“ се чете сам и при затворен лист.
  */
-export function CookingView({ recipe, servings, onExit }: CookingViewProps) {
+export function CookingView({
+  recipe,
+  servings,
+  notice,
+  onExit,
+  onOpenLinked,
+}: CookingViewProps) {
   const [shownServings, setShownServings] = useState(
     servings ?? recipe.servings,
   );
@@ -102,10 +113,18 @@ export function CookingView({ recipe, servings, onExit }: CookingViewProps) {
     onToggleUsed: toggleUsed,
   };
 
+  const linked = (
+    <CookingLinkedRecipes
+      recipes={recipe.linkedRecipes}
+      onOpen={(id) => onOpenLinked(id, shownServings)}
+    />
+  );
+
   const steps = (
     <CookingSteps
       recipe={recipe}
       steps={changes.steps}
+      notice={notice}
       step={step}
       onStepChange={setStep}
       onClose={() => onExit()}
@@ -117,6 +136,7 @@ export function CookingView({ recipe, servings, onExit }: CookingViewProps) {
       readStep={<ReadStepButton reading={reading} />}
       listen={<ListenButton listening={listening} />}
       readSteps={<ReadStepsToggle reading={reading} />}
+      linked={wide && linked}
       preparation={
         <CookingPreparation
           preparation={recipe.preparation}
@@ -171,15 +191,18 @@ export function CookingView({ recipe, servings, onExit }: CookingViewProps) {
   if (!wide) {
     return (
       <main className="cooking cooking--narrow" aria-label={recipe.title}>
-        <button
-          type="button"
-          className="button button--quiet cooking__ingredients-button"
-          aria-haspopup="dialog"
-          aria-expanded={sheetOpen}
-          onClick={() => setSheetOpen(true)}
-        >
-          {productsLabel(products)}
-        </button>
+        <div className="cooking__top">
+          <button
+            type="button"
+            className="button button--quiet cooking__ingredients-button"
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            onClick={() => setSheetOpen(true)}
+          >
+            {productsLabel(products)}
+          </button>
+          {linked}
+        </div>
         {steps}
         {sheetOpen && (
           <Sheet title="Продукти" onClose={() => setSheetOpen(false)}>

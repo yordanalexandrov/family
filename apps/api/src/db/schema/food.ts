@@ -40,6 +40,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -174,6 +175,31 @@ export const recipeIngredient = pgTable(
     check(
       'recipe_ingredient_pinch_check',
       sql`${t.unit} <> 'pinch' or ${t.quantity} is null`,
+    ),
+  ],
+);
+
+/**
+ * A recipe's link to another recipe that goes with it (GLOSSARY: Свързана рецепта, ADR-0019), in `position` order. Only
+ * „goes with“, without a quantity; two recipes may link each other.
+ */
+export const recipeLink = pgTable(
+  'recipe_link',
+  {
+    recipeId: uuid('recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'cascade' }),
+    linkedRecipeId: uuid('linked_recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'restrict' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.recipeId, t.linkedRecipeId] }),
+    uniqueIndex('recipe_link_position_key').on(t.recipeId, t.position),
+    check(
+      'recipe_link_not_itself_check',
+      sql`${t.recipeId} <> ${t.linkedRecipeId}`,
     ),
   ],
 );

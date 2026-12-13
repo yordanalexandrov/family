@@ -11,14 +11,14 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `refusal.ts:refusalSchemas`, `refusalSchema`, `RefusalCode`, `RefusalOf`, `RefusalDetails`, `Refusal`, `refusalErrorOf`, `parseRefusal` — регистър на всички под-кодове на откази.
 - `health.ts:healthSchema` — отговорът на `GET /healthz`.
 - `user.ts:personColorSchema`, `userSchema`, `usersResponseSchema`, `meResponseSchema` — потребители и отговорът „аз“.
-- `menu.ts:weekStartSchema`, `servingsSchema`, `mealSchema`, `mealPlanSchema`, `mealPlanSummarySchema`, `MEAL_NOTE_MAX` — Ястие, Седмично меню и порции.
+- `menu.ts:weekStartSchema`, `servingsSchema`, `mealExtraSchema`, `mealSchema`, `mealPlanSchema`, `mealPlanSummarySchema`, `MEAL_NOTE_MAX` — Ястие (с допълненията му), Седмично меню и порции.
 - `menu.ts:mealCommentKindSchema`, `mealCommentSchema`, `createMealCommentSchema`, `mealCommentsResponseSchema`, `mealCommentResponseSchema`, `MEAL_COMMENT_MAX` — Разговорът на ястието.
-- `menu.ts:mealPlansQuerySchema`, `mealPlanResponseSchema`, `mealPlansResponseSchema`, `createMealPlanSchema`, `mealResponseSchema`, `updateMealSchema`, `swapMealsSchema`, `putVoteSchema` — маршрутите `/api/menu/plans` и `/api/menu/meals/:id`.
+- `menu.ts:mealPlansQuerySchema`, `mealPlanResponseSchema`, `mealPlansResponseSchema`, `createMealPlanSchema`, `mealResponseSchema`, `updateMealSchema`, `swapMealsSchema`, `putVoteSchema`, `mealExtraParamsSchema`, `putMealExtraSchema` — маршрутите `/api/menu/plans` и `/api/menu/meals/:id`, и допълненията под него.
 - `menu.ts:menuProposalTriggerSchema`, `menuProposalRequestSchema`, `menuProposalsQuerySchema`, `createMenuProposalSchema`, `menuProposalResponseSchema`, `MENU_PROPOSE_MIN_RECIPES` и отказите `notEnoughRecipesSchema`, `noPlanSchema`, `noProposalSchema` — Предложение за меню.
 - `menu.ts:systemLineSchema`, `pastMealSchema`, `emptyMealSchema` — 409 откази на ястието: системен ред при `DELETE /api/menu/comments/:id`; всеки запис по ястие преди днес (гласове, рецепта, бележка, `meal.replace`, разговор); глас за празен ден при `PUT /api/menu/meals/:id/vote`.
 - `meal-replacement.ts:mealReplaceCandidateSchema`, `mealReplaceRequestSchema`, `mealReplaceResponseSchema`, `MEAL_REPLACE_MIN_RECIPES`, `noReplacementSchema` — едно изпълнение на `meal.replace` („Предложи друго“).
 - `menu-rework.ts:menuReworkRequestSchema`, `createMenuReworkSchema`, `menuReworksQuerySchema`, `menuReworkResponseSchema`, `menuReworkingSchema`, `replacementPendingSchema`, `nothingToReworkSchema`, `noReworkSchema` — едно изпълнение на `menu.rework` („Преработи менюто“) и отказите му.
-- `recipe.ts:nutritionSchema`, `recipeIngredientSchema`, `recipeStepSchema`, `recipeInputFieldsSchema`, `recipeInputSchema`, `replaceRecipeInputSchema`, `recipeLineSchema`, `recipeSchema`, `recipeResponseSchema`, `recipeSummarySchema`, `recipesResponseSchema`, `openRevisionSchema`, `ratingSchema`, `putRatingSchema` — рецептата в регистъра и нейната оценка.
+- `recipe.ts:nutritionSchema`, `recipeIngredientSchema`, `recipeStepSchema`, `recipeInputFieldsSchema`, `recipeInputSchema`, `replaceRecipeInputSchema`, `recipeLineSchema`, `linkedRecipeInputSchema`, `linkedRecipeSchema`, `recipeSchema`, `recipeResponseSchema`, `recipeSummarySchema`, `recipesResponseSchema`, `openRevisionSchema`, `ratingSchema`, `putRatingSchema` — рецептата в регистъра и нейната оценка.
 - `recipe.ts:recipesQuerySchema`, `recipesSortSchema`, `recipeFiltersSchema`, `canonicalTitle`, `stepsOfText` — търсене и филтри на рецепти и чисти помощни функции.
 - `recipe-import.ts:recipeImportSourceSchema`, `recipeImportRequestSchema`, `IMPORT_FIRST_LINE_MAX`, `alreadyImportedSchema`, `recipeImportResponseSchema`, `recipeImportsQuerySchema`, `recipeImportsResponseSchema`, `recipeImportDetailSchema` — импорт на рецепта (`recipe.normalize`).
 - `recipe-suggestion.ts:suggestionRequestSchema`, `recipeSuggestionStatusSchema`, `duplicateOfSchema`, `suggestionPayloadSchema`, `importPayloadSchema`, `recipeSuggestionSchema`, `importedSuggestionSchema`, `anyRecipeSuggestionSchema`, `suggestionRequestResponseSchema`, `suggestionRequestsQuerySchema`, `suggestionRequestsResponseSchema`, `suggestionRequestDetailSchema`, `recipeSuggestionResponseSchema`, `approveSuggestionInputSchema`, `approvedSuggestionResponseSchema` — предложения за рецепти (`recipe.suggest` и импорт) и одобряването им.
@@ -38,7 +38,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `calendar.ts:calendarColorTokenSchema`, `calendarSourceSchema`, `calendarEventSchema`, `dayEventsSchema`, `calendarEventsResponseSchema`, `calendarEventsQuerySchema`, `CALENDAR_MAX_DAYS` — календарът.
 - `budget.ts:budgetSnapshotSchema` — Бюджетна снимка.
 - `sync.ts:syncSourceSchema`, `freshnessSchema`, `lastRunStatusSchema`, `syncStatusSchema`, `syncRunResultSchema` — свежест на синхронизацията с външни източници.
-- `dashboard.ts:cookingMealSchema`, `cookingSchema`, `dashboardThawSchema`, `dashboardResponseSchema` — отговорът на `GET /api/dashboard`.
+- `dashboard.ts:cookingMealSchema`, `cookingExtraSchema`, `cookingSchema`, `dashboardThawSchema`, `dashboardResponseSchema` — отговорът на `GET /api/dashboard`.
 
 ## Invariants
 
@@ -53,6 +53,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `recipe.ts:recipeInputSchema`, `replaceRecipeInputSchema`, `recipe-suggestion.ts:approveSuggestionInputSchema`, `recipe-revision.ts:revisableRecipeSchema` — минават през `checkComponents`; `recipe.ts:recipeIngredientSchema` минава през `checkPinchQuantity`.
 - `recipe.ts:recipeInputFieldsSchema.kind` — по избор: без него създаването дава `dish`, а замяната пази записания вид; `recipeSchema` и `recipeSummarySchema` го носят винаги.
 - `recipe.ts:recipeInputFieldsSchema.yieldText`, `tips` — Добив (до `YIELD_TEXT_MAX`, 60) и Съвети (до `TIPS_MAX`, 500), подрязани; празен текст става `null` (маха стойността), а неподадено поле остава неподадено (замяната пази записаното). `recipeSchema` ги носи винаги, `recipeSummarySchema` — не.
+- `recipe.ts:recipeInputFieldsSchema.linkedRecipes` — Свързана рецепта: до `LINKED_RECIPES_MAX` (5) подредени `{ id }`, всяка веднъж; неподадено поле пази записаните при замяна, `[]` ги маха. `recipeSchema` ги носи със заглавие, вид и `archivedAt`, така че прочетените могат да се пратят обратно както са; `recipeSummarySchema` — не.
 - `recipe.ts:ratingSchema` — цяло число от 1 до 5.
 - `recipe.ts:recipeFiltersSchema` — снизходителна по поле: непознати етикети и времена отпадат, другите полета падат към стойност по подразбиране.
 - `timer.ts:storedTimersSchema`, `cooking-memory.ts:rememberedQuestionsSchema` — запис, който не минава, се отказва изцяло.

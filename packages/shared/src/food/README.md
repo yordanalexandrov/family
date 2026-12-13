@@ -9,7 +9,7 @@
 - `units.ts:unitSchema`, `Unit`, `baseUnitSchema`, `BaseUnit`, `UNIT_LABELS_BG`, `normalizeQuantity`, `roundMilli`, `quantitySchema`, `checkPinchQuantity` — единици, превръщане към малката единица, закръгляне и правилото за щипка.
 - `scale.ts:Amount`, `scaleToServings`, `scaleQuantity` — мащабиране на количество между порции (без закръгляне за сбор, или закръглено за показване).
 - `aisles.ts:AISLES`, `Aisle`, `aisleSchema` — 11-те пътеки на магазина в реда, в който се минават.
-- `recipe-kind.ts:recipeKindSchema`, `RecipeKind`, `RECIPE_KIND_LABELS_BG`, `tagsOfKind` — видът на рецептата (GLOSSARY: Вид на рецептата) и таговете, които носи.
+- `recipe-kind.ts:recipeKindSchema`, `RecipeKind`, `RECIPE_KIND_LABELS_BG`, `isPreparationKind`, `tagsOfKind` — видът на рецептата (GLOSSARY: Вид на рецептата), дали е Заготовка и таговете, които носи.
 - `tags.ts:slotSchema`, `Slot`, `tagSchema`, `Tag`, `isSlotTag`, `TAG_LABELS_BG` — слотове на ястие и фиксиран списък етикети.
 - `prep-time.ts:prepTimeRangeSchema`, `PrepTimeRange`, `PREP_TIME_RANGES`, `PREP_TIME_LABELS_BG`, `inPrepTimeRanges` — интервали за време за приготвяне.
 - `component.ts:COMPONENTS_MAX`, `COMPONENT_NAME_MAX`, `recipeComponentSchema`, `RecipeComponent`, `recipeComponentsSchema`, `recipeComponentsWireSchema`, `componentIndexSchema`, `lineComponentWireSchema`, `lineComponentSchema`, `componentCountersSchema` — компонент на рецептата и връзката на ред с компонент.
