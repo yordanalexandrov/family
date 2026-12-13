@@ -234,52 +234,54 @@ describe('get_recipe', () => {
       linkedRecipes: [{ id: sauce.id }],
     });
 
-    expect(await readTool(chat, 'get_recipe', { id: recipe.id })).toEqual({
-      recipe: {
-        id: recipe.id,
-        updatedAt: recipe.updatedAt,
-        archived: false,
-        rating: null,
-        title: 'Тиквички с песто',
-        kind: 'dish',
-        servings: 2,
-        yieldText: 'една тава',
-        tips: 'Пази се 2 дни.',
-        prepMinutes: 40,
-        tags: ['dinner'],
-        appliance: 'Грил',
-        sourceUrl: 'https://recepti.example/tikvichki',
-        nutritionPer100g: { kcal: 90, proteinG: 3, fatG: 6, carbsG: 5 },
-        preparation: [{ kind: 'oven', degrees: 200, fan: 'fan' }],
-        components: [{ name: 'Песто', servings: 5 }],
-        ingredients: [
-          {
-            name: 'тиквичка',
-            quantity: 100,
-            unit: 'g',
-            note: 'млади',
-            component: null,
-          },
-          { name: 'сол', quantity: null, unit: 'pinch', component: null },
-          { name: 'сирене', quantity: 100, unit: 'g', component: 'Песто' },
-        ],
-        steps: [{ text: 'Нарежи.' }, { text: 'Изпечи.', photoId }],
-        linkedRecipes: [
-          {
-            id: sauce.id,
-            title: 'Чеснов сос',
-            kind: 'sauce',
-            archived: false,
-          },
-        ],
+    expect(await readTool(chat, 'get_recipe', { recipeId: recipe.id })).toEqual(
+      {
+        recipe: {
+          id: recipe.id,
+          updatedAt: recipe.updatedAt,
+          archived: false,
+          rating: null,
+          title: 'Тиквички с песто',
+          kind: 'dish',
+          servings: 2,
+          yieldText: 'една тава',
+          tips: 'Пази се 2 дни.',
+          prepMinutes: 40,
+          tags: ['dinner'],
+          appliance: 'Грил',
+          sourceUrl: 'https://recepti.example/tikvichki',
+          nutritionPer100g: { kcal: 90, proteinG: 3, fatG: 6, carbsG: 5 },
+          preparation: [{ kind: 'oven', degrees: 200, fan: 'fan' }],
+          components: [{ name: 'Песто', servings: 5 }],
+          ingredients: [
+            {
+              name: 'тиквичка',
+              quantity: 100,
+              unit: 'g',
+              note: 'млади',
+              component: null,
+            },
+            { name: 'сол', quantity: null, unit: 'pinch', component: null },
+            { name: 'сирене', quantity: 100, unit: 'g', component: 'Песто' },
+          ],
+          steps: [{ text: 'Нарежи.' }, { text: 'Изпечи.', photoId }],
+          linkedRecipes: [
+            {
+              id: sauce.id,
+              title: 'Чеснов сос',
+              kind: 'sauce',
+              archived: false,
+            },
+          ],
+        },
       },
-    });
+    );
   });
 
   it('says what a recipe does not have with null', async () => {
     const { id } = await stored({ title: 'Филия' });
 
-    expect(await readTool(chat, 'get_recipe', { id })).toMatchObject({
+    expect(await readTool(chat, 'get_recipe', { recipeId: id })).toMatchObject({
       recipe: {
         yieldText: null,
         tips: null,
@@ -300,7 +302,7 @@ describe('get_recipe', () => {
       ingredients: [await line('прясно мляко', 0), await line('сметана', 1)],
     });
 
-    expect(await readTool(chat, 'get_recipe', { id })).toMatchObject({
+    expect(await readTool(chat, 'get_recipe', { recipeId: id })).toMatchObject({
       recipe: {
         components: [
           { name: 'Крем', servings: 2 },
@@ -322,16 +324,16 @@ describe('archive_recipe and unarchive_recipe', () => {
     const { recipe } = await readTool<{ recipe: object }>(
       chat,
       'archive_recipe',
-      { id },
+      { recipeId: id },
     );
 
     expect(recipe).toEqual({ id, title: 'Мусака', archived: true });
     expect(await titles({})).toEqual([]);
-    expect(await readTool(chat, 'get_recipe', { id })).toMatchObject({
+    expect(await readTool(chat, 'get_recipe', { recipeId: id })).toMatchObject({
       recipe: { archived: true },
     });
 
-    expect(await readTool(chat, 'unarchive_recipe', { id })).toEqual({
+    expect(await readTool(chat, 'unarchive_recipe', { recipeId: id })).toEqual({
       recipe: { id, title: 'Мусака', archived: false },
     });
     expect(await titles({})).toEqual(['Мусака']);
@@ -342,7 +344,7 @@ it.each(['get_recipe', 'archive_recipe', 'unarchive_recipe'])(
   '%s refuses an unknown recipe and says how to find it',
   async (tool) => {
     const { refused, text } = await callTool(chat, tool, {
-      id: '44444444-4444-4444-8444-444444444444',
+      recipeId: '44444444-4444-4444-8444-444444444444',
     });
 
     expect(refused).toBe(true);

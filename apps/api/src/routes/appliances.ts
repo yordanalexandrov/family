@@ -8,9 +8,9 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   addAppliance,
+  changeAppliance,
   getAppliances,
   removeAppliance,
-  switchAppliance,
 } from '../services/appliances.js';
 import { idParamsSchema } from './params.js';
 
@@ -45,13 +45,14 @@ export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
         response: { 200: applianceResponseSchema },
       },
     },
-    async (request) => ({
-      appliance: await switchAppliance(
+    async (request) => {
+      const { appliance } = await changeAppliance(
         app.db,
         request.params.id,
-        request.body.enabled,
-      ),
-    }),
+        request.body,
+      );
+      return { appliance };
+    },
   );
 
   app.delete(

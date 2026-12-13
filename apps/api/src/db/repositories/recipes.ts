@@ -34,6 +34,7 @@ import {
   lt,
   lte,
   max,
+  ne,
   or,
   type SQL,
   sql,
@@ -391,6 +392,28 @@ export async function setRecipeRating(
     .where(eq(recipe.id, id))
     .returning({ id: recipe.id });
   return rows.length > 0;
+}
+
+/**
+ * Renames the appliance (GLOSSARY: Уред) in every recipe that carries `from`, in any case, the archived too;
+ * `updated_at` stays, it is not an edit of the recipe. Returns how many recipes changed.
+ */
+export async function renameRecipeAppliance(
+  db: DbExecutor,
+  from: string,
+  to: string,
+): Promise<number> {
+  const rows = await db
+    .update(recipe)
+    .set({ appliance: to })
+    .where(
+      and(
+        eq(sql`lower(${recipe.appliance})`, sql`lower(${from})`),
+        ne(recipe.appliance, to),
+      ),
+    )
+    .returning({ id: recipe.id });
+  return rows.length;
 }
 
 /**

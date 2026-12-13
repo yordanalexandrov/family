@@ -137,7 +137,7 @@ MVP-то е с минимален AI: OpenClaw предлага меню и ре
 | `recipe` | id, title, kind, source_url, servings, yield_text, tips, steps, tags, appliance | kind: `dish` (по подразбиране), `side`, `sauce`, `marinade`, `spice_mix`, `other`; tags: закуска/обяд/вечеря (само при `dish`), бързо, batch. Само `dish` се избира за меню. yield_text (добив, с думи) и tips (съвети) са по избор и само се показват |
 | `recipe_ingredient` | recipe_id, ingredient_id, quantity, unit | |
 | `recipe_link` | recipe_id, linked_recipe_id, position | свързани рецепти („Върви с“), до 5 на рецепта, без количество ([ADR-0019](adr/0019-linked-recipes-are-copied-to-the-meal.md)) |
-| `appliance` | id, name, enabled | специалните уреди вкъщи (air fryer, sous vide…); включените са меко предпочитание за `recipe.suggest`, рецептата пази името като текст |
+| `appliance` | id, name, enabled | специалните уреди вкъщи (air fryer, sous vide…); включените са меко предпочитание за `recipe.suggest`, рецептата пази името като текст: изтриването на уреда го оставя, преименуването (от външен чат) го сменя и в рецептите |
 | `meal_plan` | id, week_start, status | status: draft / final |
 | `meal` | plan_id, date, slot (закуска/обяд/вечеря), recipe_id, cook_user_id, servings_per_user | servings_per_user е JSON {user_id: порции} |
 | `meal_extra` | meal_id, recipe_id, position, batches, ready | допълнения към ястие, копирани от свързаните рецепти при избора или добавени за деня; batches 1–9 или null = сметнато ([ADR-0019](adr/0019-linked-recipes-are-copied-to-the-meal.md)) |

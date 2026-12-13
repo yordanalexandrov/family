@@ -17,10 +17,16 @@ import {
   setRecipeArchived,
 } from '../../services/recipes.js';
 import { chatRecipe } from '../chat-recipe.js';
-import { defineTool, READ_ONLY, type Tool, type ToolGroup } from '../tool.js';
+import {
+  defineTool,
+  READ_ONLY,
+  type Tool,
+  type ToolGroup,
+  WRITES,
+} from '../tool.js';
 import { unknownIngredientLines } from '../unknown-ingredients.js';
 
-const recipeIdInput = z.strictObject({ id: z.uuid() });
+const recipeIdInput = z.strictObject({ recipeId: z.uuid() });
 
 /** GLOSSARY: Регистър рецепти. */
 export const recipeTools: ToolGroup = {
@@ -95,9 +101,9 @@ export const recipeTools: ToolGroup = {
         'Цялата рецепта по id от search_recipes. `null` значи, че рецептата го няма. Ред с `component` е на компонента с това име, с `null` е на самата рецепта. Стъпка с `photoId` има снимка. `linkedRecipes` са отделни рецепти, които вървят с нея; чети ги по тяхното id. `updatedAt` е версията, която си прочел.',
       input: recipeIdInput,
       annotations: READ_ONLY,
-      run: async ({ db, about }, { id }) => {
-        about({ recipeId: id });
-        return { recipe: chatRecipe(await known(getRecipe(db, id))) };
+      run: async ({ db, about }, { recipeId }) => {
+        about({ recipeId });
+        return { recipe: chatRecipe(await known(getRecipe(db, recipeId))) };
       },
     }),
     archiveTool({
@@ -125,16 +131,11 @@ function archiveTool({
   return defineTool({
     ...texts,
     input: recipeIdInput,
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-    run: async ({ db, about }, { id }) => {
-      about({ recipeId: id });
-      const { title } = await known(setRecipeArchived(db, id, archived));
-      return { recipe: { id, title, archived } };
+    annotations: { ...WRITES, idempotentHint: true },
+    run: async ({ db, about }, { recipeId }) => {
+      about({ recipeId });
+      const { title } = await known(setRecipeArchived(db, recipeId, archived));
+      return { recipe: { id: recipeId, title, archived } };
     },
   });
 }

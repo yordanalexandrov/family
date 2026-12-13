@@ -26,6 +26,8 @@ services:
   postgres-test:
     profiles: [test]
     image: postgres:17-alpine
+    # One api test run takes up to about 50 connections (8 workers); several worktrees may run at once.
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_DB: family
       POSTGRES_USER: family
