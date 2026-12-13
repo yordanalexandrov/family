@@ -15,8 +15,9 @@ import type { FastifyInstance } from 'fastify';
 import { HttpResponse, http } from 'msw';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { recipeRevisionRequest } from '../db/schema/food.js';
-import { buildTestApp } from '../test/app.js';
+import { buildTestApp, MCP_AUTH } from '../test/app.js';
 import { testDb } from '../test/db.js';
+import { connectChat, readTool } from '../test/mcp.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -30,7 +31,7 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   openclaw.listen({ onUnhandledFrame: 'error' });
-  app = buildTestApp();
+  app = buildTestApp({ auth: MCP_AUTH });
   await app.ready();
 });
 
@@ -811,6 +812,28 @@ describe('stale of a revision', () => {
       openRevision: { id: done.id, status: 'done' },
     });
     expect((await finished(done)).decision).toBeUndefined();
+  });
+
+  it('is true, and it is not accepted, once the external chat changes the recipe', async () => {
+    const { recipe, input } = await createdRecipe();
+    answering(reviseAnswer);
+    const done = await finished(await requested(recipe.id));
+
+    await readTool(await connectChat(app), 'update_recipe', {
+      recipeId: recipe.id,
+      updatedAt: recipe.updatedAt,
+      title: 'Мусака от чата',
+    });
+
+    expect((await finished(done)).stale).toBe(true);
+    const response = await app.inject({
+      method: 'PUT',
+      url: `/api/recipes/${recipe.id}`,
+      headers,
+      payload: { ...input, revisionId: done.id },
+    });
+    expect(response.json()).toMatchObject({ code: 'revision_stale' });
+    expect((await getRecipe(recipe.id)).title).toBe('Мусака от чата');
   });
 });
 

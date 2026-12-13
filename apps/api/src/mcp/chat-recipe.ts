@@ -1,5 +1,6 @@
 import {
   COMPONENT_NAME_MAX,
+  type Ingredient,
   type Recipe,
   type RecipeComponent,
   type RecipeLine,
@@ -39,6 +40,24 @@ export function chatRecipe(recipe: Recipe) {
         archived: archivedAt !== null,
       }),
     ),
+  };
+}
+
+/** The answer of a tool that wrote a recipe: enough to change or link it next, and the products created with it. */
+export function writtenRecipe({
+  recipe: { id, updatedAt, title, kind, tags },
+  newIngredients,
+}: {
+  recipe: Recipe;
+  newIngredients: readonly Ingredient[];
+}) {
+  return {
+    recipe: { id, updatedAt, title, kind, tags },
+    newIngredients: newIngredients.map(({ name, unit, aisle }) => ({
+      name,
+      unit,
+      aisle,
+    })),
   };
 }
 

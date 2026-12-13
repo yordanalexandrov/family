@@ -2,14 +2,13 @@ import {
   PREP_TIME_LABELS_BG,
   prepTimeRangeSchema,
   RECIPE_KIND_LABELS_BG,
-  type Recipe,
   recipeKindSchema,
   TAG_LABELS_BG,
   tagSchema,
 } from '@family/shared';
 import { z } from 'zod';
 import type { Db } from '../../db/client.js';
-import { InvalidReferenceError, NotFoundError } from '../../services/errors.js';
+import { InvalidReferenceError } from '../../services/errors.js';
 import {
   findNamedIngredients,
   unknownIngredientLines,
@@ -20,6 +19,7 @@ import {
   setRecipeArchived,
 } from '../../services/recipes.js';
 import { chatRecipe } from '../chat-recipe.js';
+import { known, recipeIdField } from '../known-recipe.js';
 import { legend } from '../legend.js';
 import {
   defineTool,
@@ -29,13 +29,14 @@ import {
   WRITES,
 } from '../tool.js';
 import { createRecipeTool } from './create-recipe.js';
+import { updateRecipeTool } from './update-recipe.js';
 
-const recipeIdInput = z.strictObject({ recipeId: z.uuid() });
+const recipeIdInput = z.strictObject({ recipeId: recipeIdField });
 
 /** GLOSSARY: Регистър рецепти. */
 export const recipeTools: ToolGroup = {
   topic: 'Рецепти',
-  instructions: `Нова рецепта записвай с \`create_recipe\` без въпрос, ако човекът я е видял цялата в чата и каже „запиши я“; иначе първо я покажи. Пиши на български, в метрични единици; вид, тагове, добив, съвети и подготовка попълни по описанията на полетата.
+  instructions: `Нова рецепта записвай с \`create_recipe\` без въпрос, ако човекът я е видял цялата в чата и каже „запиши я“; иначе първо я покажи. Пиши на български, в метрични единици, а полетата попълни по описанията им.
 
 Сос, марината, гарнитура или заготовка в нея:
 - Става и за други ястия, със свои продукти и стъпки (песто, пюре): потърси я и предложи записаната, иначе питай дали да е отделна рецепта. Първо запиши нея, после основната с \`linkedRecipes\`.
@@ -44,7 +45,7 @@ export const recipeTools: ToolGroup = {
 
 „Какво имаме с …“: \`search_recipes\` с \`ingredients\`; покажи намереното накратко.
 
-Преди архивиране назови рецептата и изчакай „да“. Връщането от архива е без въпрос. Рецепта не се изтрива.`,
+Промяна (\`update_recipe\`): прочети рецептата, покажи накратко разликата и изчакай „да“. Преди архивиране я назови и изчакай „да“. Връщането от архива е без въпрос. Рецепта не се изтрива.`,
   tools: [
     defineTool({
       name: 'search_recipes',
@@ -118,6 +119,7 @@ export const recipeTools: ToolGroup = {
       },
     }),
     createRecipeTool,
+    updateRecipeTool,
     archiveTool({
       name: 'archive_recipe',
       title: 'Архивиране на рецепта',
@@ -150,19 +152,6 @@ function archiveTool({
       return { recipe: { id: recipeId, title, archived } };
     },
   });
-}
-
-/** The recipe of a call by id; the refusal for an unknown one says how to find the right id. */
-async function known(recipe: Promise<Recipe>): Promise<Recipe> {
-  try {
-    return await recipe;
-  } catch (error) {
-    throw error instanceof NotFoundError
-      ? new NotFoundError(
-          'Няма рецепта с това id. Намери я със search_recipes, с includeArchived: true, ако може да е архивирана.',
-        )
-      : error;
-  }
 }
 
 /** The ids of the ingredients to search by; an unknown name is refused, or it would look like „нямаме такава рецепта“. */

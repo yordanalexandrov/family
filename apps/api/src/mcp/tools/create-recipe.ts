@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createNamedRecipe } from '../../services/named-recipes.js';
+import { writtenRecipe } from '../chat-recipe.js';
 import { newIngredientsField, recipeFields } from '../recipe-input.js';
 import { defineTool, WRITES } from '../tool.js';
 
@@ -33,15 +34,7 @@ export const createRecipeTool = defineTool({
       newIngredients,
       allowDuplicate,
     });
-    const { id, updatedAt, title, kind, tags } = created.recipe;
-    about({ recipeId: id });
-    return {
-      recipe: { id, updatedAt, title, kind, tags },
-      newIngredients: created.newIngredients.map(({ name, unit, aisle }) => ({
-        name,
-        unit,
-        aisle,
-      })),
-    };
+    about({ recipeId: created.recipe.id });
+    return writtenRecipe(created);
   },
 });

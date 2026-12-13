@@ -14,7 +14,7 @@ const AISLE_LABELS = AISLES.map(
 export const ingredientTools: ToolGroup = {
   topic: 'Продукти',
   instructions:
-    'Продуктите са общ списък, по който се сумира пазаруването. Ползвай имената точно както са в `list_ingredients`, вместо да измисляш ново име за същото нещо.',
+    'Продуктите са общ списък, по който се сумира пазаруването. Ползвай имената точно както са в `list_ingredients`, без ново име за същото нещо.',
   tools: [
     defineTool({
       name: 'list_ingredients',

@@ -5,6 +5,7 @@ import {
   type Recipe,
   type RecipeInput,
   type RecipeKind,
+  type RecipeStep,
   type Unit,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
@@ -14,13 +15,15 @@ import {
   type SameRecipe,
 } from '../db/repositories/recipe-imports.js';
 import { existingRecipeIds } from '../db/repositories/recipes.js';
+import { existingStepPhotoIds } from '../db/repositories/step-photos.js';
 import { ConflictError, InvalidReferenceError } from './errors.js';
 import {
   findNamedIngredients,
   unknownIngredientLines,
 } from './ingredient-names.js';
 import { createIngredient } from './ingredients.js';
-import { addRecipe } from './recipes.js';
+import { addRecipe, getLockedRecipe, saveRecipe } from './recipes.js';
+import { stepPhotoIds } from './step-photos.js';
 
 /** An ingredient line that names its product and its component, where a `RecipeInput` points at them by id and index. */
 export interface NamedLine {
@@ -78,6 +81,203 @@ export function createNamedRecipe(
   });
 }
 
+/**
+ * Changes the given fields of a recipe for the external chat, in one transaction with its row locked; `null` takes a
+ * field away and a field left out stays as it is stored. `updatedAt` is the version the chat read: any other is a
+ * `ConflictError`. A photo of a step goes only when it is in `removePhotoIds`. `previous` is the recipe before the
+ * change, kept nowhere else (ADR-0017).
+ */
+export function updateNamedRecipe(
+  db: Db,
+  id: string,
+  change: Partial<NamedRecipe>,
+  {
+    updatedAt,
+    newIngredients: declared,
+    removePhotoIds,
+  }: {
+    updatedAt: string;
+    newIngredients: CreateIngredient[];
+    removePhotoIds: string[];
+  },
+): Promise<{
+  previous: Recipe;
+  recipe: Recipe;
+  newIngredients: Ingredient[];
+}> {
+  return db.transaction(async (tx) => {
+    const previous = await getLockedRecipe(tx, id);
+    // Both to the millisecond: `previous.updatedAt` has lost the microseconds that archiving stores.
+    if (Date.parse(updatedAt) !== Date.parse(previous.updatedAt)) {
+      throw new ConflictError(
+        'Рецептата е променена, след като си я прочел, затова нищо не е записано. Прочети я пак с get_recipe, покажи на човека разликата спрямо новата версия и след „да“ извикай пак с новия updatedAt.',
+      );
+    }
+    if (
+      Object.keys(change).length + declared.length + removePhotoIds.length ===
+      0
+    ) {
+      throw new InvalidReferenceError(
+        'Няма подадено поле за промяна. Подай поне едно поле на рецептата или removePhotoIds.',
+      );
+    }
+    const steps = await changedSteps(
+      tx,
+      previous.steps,
+      change.steps,
+      removePhotoIds,
+    );
+    const lines = await changedLines(tx, previous, change, declared);
+    const recipe = await saveRecipe(tx, id, {
+      title: change.title ?? previous.title,
+      kind: change.kind ?? previous.kind,
+      servings: change.servings ?? previous.servings,
+      tags: change.tags ?? previous.tags,
+      preparation: change.preparation ?? previous.preparation,
+      steps,
+      prepMinutes: changed(change.prepMinutes, previous.prepMinutes),
+      sourceUrl: changed(change.sourceUrl, previous.sourceUrl),
+      nutritionPer100g: changed(
+        change.nutritionPer100g,
+        previous.nutritionPer100g,
+      ),
+      appliance: await changedAppliance(
+        tx,
+        previous.appliance,
+        change.appliance,
+      ),
+      components: lines.components,
+      ingredients: lines.ingredients,
+      // Left out, the registry keeps these itself, and the source of the import with them.
+      yieldText: change.yieldText,
+      tips: change.tips,
+      linkedRecipes: await changedLinks(tx, change.linkedRecipes),
+    });
+    return { previous, recipe, newIngredients: lines.newIngredients };
+  });
+}
+
+/** An optional field after the change: `null` takes it away, left out it stays. */
+function changed<T>(
+  given: T | null | undefined,
+  stored: T | undefined,
+): T | undefined {
+  return given === undefined ? stored : (given ?? undefined);
+}
+
+/** The links of the change, all in the registry; left out, the recipe keeps its own. */
+async function changedLinks(
+  tx: DbExecutor,
+  linked: NamedRecipe['linkedRecipes'],
+): Promise<NamedRecipe['linkedRecipes']> {
+  await checkLinkedRecipes(tx, linked ?? []);
+  return linked;
+}
+
+/** A recipe keeps the appliance it has, also one that is turned off or no longer in the list; a new one is enabled. */
+async function changedAppliance(
+  tx: DbExecutor,
+  stored: string | undefined,
+  given: string | null | undefined,
+): Promise<string | undefined> {
+  if (given === null) {
+    return undefined;
+  }
+  return given === undefined || given.toLowerCase() === stored?.toLowerCase()
+    ? stored
+    : enabledAppliance(tx, given);
+}
+
+/** The lines and components after the change: both given, or both as they are stored. */
+async function changedLines(
+  tx: DbExecutor,
+  previous: Recipe,
+  { components, ingredients }: Partial<NamedRecipe>,
+  declared: readonly CreateIngredient[],
+): Promise<
+  Pick<RecipeInput, 'components' | 'ingredients'> & {
+    newIngredients: Ingredient[];
+  }
+> {
+  if (components && ingredients) {
+    const resolved = await resolveLines(
+      tx,
+      { components, ingredients },
+      declared,
+    );
+    return { components, ...resolved };
+  }
+  if (components || ingredients) {
+    throw new InvalidReferenceError(
+      'Продуктите и компонентите се сменят заедно: подай целите списъци ingredients и components, както са в get_recipe, с промяната в тях. Без компоненти е components: [].',
+    );
+  }
+  if (declared.length > 0) {
+    throw new InvalidReferenceError(
+      `В newIngredients има продукти (${quoted(declared.map(({ name }) => name))}), но ingredients не е подаден. Подай целите ingredients и components с новия ред или махни newIngredients.`,
+    );
+  }
+  return {
+    components: previous.components,
+    ingredients: previous.ingredients,
+    newIngredients: [],
+  };
+}
+
+/**
+ * The steps after the change: the `given` ones, or the stored ones without the photos in `removed`. A photo (GLOSSARY:
+ * Снимка на стъпка) that new steps lose without naming it is refused with the step it was on.
+ */
+async function changedSteps(
+  tx: DbExecutor,
+  stored: RecipeStep[],
+  given: RecipeStep[] | undefined,
+  removed: readonly string[],
+): Promise<RecipeStep[]> {
+  const own = stepPhotoIds(stored);
+  const notOwn = removed.filter((id) => !own.includes(id));
+  if (notOwn.length > 0) {
+    throw new InvalidReferenceError(
+      `В removePhotoIds има снимка, която не е на рецептата: ${notOwn.join(', ')}. Вземи photoId от стъпките в get_recipe.`,
+    );
+  }
+  const steps =
+    given ??
+    stored.map((step) =>
+      step.photoId && removed.includes(step.photoId)
+        ? { text: step.text }
+        : step,
+    );
+
+  const kept = stepPhotoIds(steps);
+  const both = removed.filter((id) => kept.includes(id));
+  if (both.length > 0) {
+    throw new InvalidReferenceError(
+      `Снимка е и в steps, и в removePhotoIds: ${both.join(', ')}. Остави я само на едното място.`,
+    );
+  }
+  const lost = stored.flatMap(({ text, photoId }, index) =>
+    photoId && !kept.includes(photoId) && !removed.includes(photoId)
+      ? [`- photoId ${photoId} от стъпка ${index + 1}: „${text}“`]
+      : [],
+  );
+  if (lost.length > 0) {
+    throw new InvalidReferenceError(
+      `В новите steps липсват снимки, които рецептата има, затова нищо не е записано:\n${lost.join('\n')}\nСложи всеки photoId на стъпката, за която е, или го подай в removePhotoIds, ако човекът иска снимката да се махне.`,
+    );
+  }
+  // A photo that is not on the recipe now may be one that was removed and comes back with the previous version.
+  const added = kept.filter((id) => !own.includes(id));
+  const existing = await existingStepPhotoIds(tx, added);
+  const unknown = added.filter((id) => !existing.has(id));
+  if (unknown.length > 0) {
+    throw new InvalidReferenceError(
+      `В steps има photoId, който не е на наша снимка: ${unknown.join(', ')}. Махни го; нова снимка се качва само от приложението.`,
+    );
+  }
+  return steps;
+}
+
 function refuseSameRecipes(existing: readonly SameRecipe[]): void {
   if (existing.length === 0) {
     return;
@@ -97,19 +297,18 @@ function refuseSameRecipes(existing: readonly SameRecipe[]): void {
  * products in `declared` that the registry does not have are created; one that it has stays as it is. Everything that
  * does not resolve is a refusal that tells the chat how to fix the call; with it the new products go too.
  */
-export async function resolveNamedRecipe(
+async function resolveNamedRecipe(
   tx: DbExecutor,
   recipe: NamedRecipe,
   declared: readonly CreateIngredient[],
 ): Promise<{ input: RecipeInput; newIngredients: Ingredient[] }> {
-  const componentOf = componentIndexes(recipe);
   const appliance = recipe.appliance
     ? await enabledAppliance(tx, recipe.appliance)
     : undefined;
   await checkLinkedRecipes(tx, recipe.linkedRecipes ?? []);
-  const { ingredientOf, newIngredients } = await namedIngredients(
+  const { ingredients, newIngredients } = await resolveLines(
     tx,
-    recipe.ingredients,
+    recipe,
     declared,
   );
   return {
@@ -119,14 +318,35 @@ export async function resolveNamedRecipe(
       appliance,
       sourceUrl: recipe.sourceUrl ?? undefined,
       nutritionPer100g: recipe.nutritionPer100g ?? undefined,
-      ingredients: recipe.ingredients.map((line) => ({
-        ingredientId: ingredientOf(line).id,
-        quantity: line.quantity,
-        unit: line.unit,
-        note: line.note || undefined,
-        component: componentOf(line),
-      })),
+      ingredients,
     },
+    newIngredients,
+  };
+}
+
+/** The lines as the registry stores them, for the components next to them, with the declared products created. */
+async function resolveLines(
+  tx: DbExecutor,
+  recipe: Pick<NamedRecipe, 'components' | 'ingredients'>,
+  declared: readonly CreateIngredient[],
+): Promise<{
+  ingredients: RecipeInput['ingredients'];
+  newIngredients: Ingredient[];
+}> {
+  const componentOf = componentIndexes(recipe);
+  const { ingredientOf, newIngredients } = await namedIngredients(
+    tx,
+    recipe.ingredients,
+    declared,
+  );
+  return {
+    ingredients: recipe.ingredients.map((line) => ({
+      ingredientId: ingredientOf(line).id,
+      quantity: line.quantity,
+      unit: line.unit,
+      note: line.note || undefined,
+      component: componentOf(line),
+    })),
     newIngredients,
   };
 }
