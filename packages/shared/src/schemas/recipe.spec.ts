@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canonicalTitle,
+  countLinkedRecipes,
   putRatingSchema,
   recipeFiltersSchema,
   recipeInputSchema,
@@ -328,6 +329,13 @@ describe('recipeInputSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('countLinkedRecipes', () => {
+  it('брои всяка записана рецепта веднъж и добавя новите', () => {
+    expect(countLinkedRecipes([SALT, POTATO, SALT], 2)).toBe(4);
+    expect(countLinkedRecipes([], 0)).toBe(0);
   });
 });
 

@@ -2,6 +2,7 @@ import {
   type AnyRecipeSuggestion,
   type ApproveSuggestionInput,
   canonicalTitle,
+  type ImportPayload,
   type Recipe,
   type RecipeStep,
   type RecipeSuggestInput,
@@ -39,7 +40,11 @@ import type {
   ContractRequestStore,
 } from './contract-requests.js';
 import { ConflictError, NotFoundError } from './errors.js';
-import { approveParts, withCreatedRecipes } from './import-parts.js';
+import {
+  approveParts,
+  recipeAndParts,
+  withCreatedRecipes,
+} from './import-parts.js';
 import { agentThread, NO_SUCH_MEAL } from './menu.js';
 import { acceptSuggestionRevision } from './recipe-revisions.js';
 import { addRecipe } from './recipes.js';
@@ -290,12 +295,11 @@ export function createRecipeSuggestionsService({
         if (revisionId !== undefined) {
           await acceptSuggestionRevision(tx, revisionId, id, actingUserId);
         }
+        const imported = proposed.origin === 'import' ? proposed : undefined;
         const source =
-          proposed.origin === 'import'
-            ? await importedSource(tx, proposed.importRequestId)
-            : undefined;
+          imported && (await importedSource(tx, imported.importRequestId));
         const parts = await approveParts(tx, {
-          parts: proposed.origin === 'import' ? proposed.payload.parts : [],
+          parts: imported?.payload.parts ?? [],
           decisions,
           linkedRecipes,
           sourceUrl: rest.sourceUrl,
@@ -317,8 +321,8 @@ export function createRecipeSuggestionsService({
           status: 'approved',
           recipeId: recipe.id,
           decidedBy: actingUserId,
-          ...(proposed.origin === 'import'
-            ? { payload: withCreatedRecipes(proposed.payload, parts.created) }
+          ...(imported
+            ? { payload: withCreatedRecipes(imported.payload, parts.created) }
             : {}),
         });
         return { recipe, suggestion };
@@ -363,10 +367,9 @@ async function withoutRemovedPhotos<P extends AnyRecipeSuggestion['payload']>(
   db: DbExecutor,
   payload: P,
 ): Promise<P | undefined> {
-  const parts = 'parts' in payload ? payload.parts : [];
-  const photoIds = stepPhotoIds(
-    [payload, ...parts].flatMap(({ steps }) => steps),
-  );
+  const recipes: { steps: RecipeStep[] }[] =
+    'parts' in payload ? recipeAndParts<ImportPayload>(payload) : [payload];
+  const photoIds = stepPhotoIds(recipes.flatMap(({ steps }) => steps));
   const existing = await existingStepPhotoIds(db, photoIds);
   if (existing.size === photoIds.length) {
     return undefined;
@@ -382,7 +385,7 @@ async function withoutRemovedPhotos<P extends AnyRecipeSuggestion['payload']>(
     steps: withExisting(payload.steps),
     ...('parts' in payload
       ? {
-          parts: parts.map((part) => ({
+          parts: payload.parts.map((part) => ({
             ...part,
             steps: withExisting(part.steps),
           })),

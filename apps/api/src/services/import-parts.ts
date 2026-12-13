@@ -1,6 +1,7 @@
 import {
   type ApproveSuggestionInput,
   canonicalTitle,
+  countLinkedRecipes,
   type ImportPart,
   type ImportPayload,
   LINKED_RECIPES_MAX,
@@ -74,6 +75,13 @@ export async function approveParts(
       links.size > 0 ? [...links].map((id) => ({ id })) : undefined,
     created,
   };
+}
+
+/** An imported recipe and then its separated parts, in their order: for what both have (steps, ingredients). */
+export function recipeAndParts<R extends { parts: readonly unknown[] }>(
+  recipe: R,
+): (R | R['parts'][number])[] {
+  return [recipe, ...recipe.parts];
 }
 
 /** The payload of the approved suggestion, each part with the recipe made of it. */
@@ -218,16 +226,13 @@ function checkLinkedCount(
   linked: readonly { id: string }[],
   settled: readonly Settled[],
 ): void {
-  const existing = new Set(linked.map(({ id }) => id));
-  let count = 0;
-  for (const entry of settled) {
-    if ('link' in entry) {
-      existing.add(entry.link);
-    } else {
-      count += 1;
-    }
-  }
-  count += existing.size;
+  const links = settled.flatMap((entry) =>
+    'link' in entry ? [entry.link] : [],
+  );
+  const count = countLinkedRecipes(
+    [...linked.map(({ id }) => id), ...links],
+    settled.length - links.length,
+  );
   if (count > LINKED_RECIPES_MAX) {
     throw refuse(
       'too_many_linked_recipes',

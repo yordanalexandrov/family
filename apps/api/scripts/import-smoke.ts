@@ -51,6 +51,7 @@ import {
   type ContractImage,
   createOpenClawClient,
 } from '../src/openclaw/client.js';
+import { recipeAndParts } from '../src/services/import-parts.js';
 import {
   type PreparedStepPhotos,
   prepareStepPhotos,
@@ -918,7 +919,7 @@ function summary(
         : ` [${recipe.components[line.component]?.name ?? `компонент ${line.component}`}]`;
     return `   ${ingredientText(line, component)}`;
   });
-  const allSteps = [recipe, ...recipe.parts].flatMap(({ steps }) => steps);
+  const allSteps = recipeAndParts(recipe).flatMap(({ steps }) => steps);
   const newCount = recipe.ingredients.filter((line) => line.newProduct).length;
   return [
     `${recipe.title} (${recipe.servings} порции, ${recipe.prepMinutes ?? '?'} мин, ${recipe.tags.join(', ') || 'без тагове'})`,
@@ -1044,7 +1045,7 @@ function partsCheck(
       text: `Части: трябва ${expected.join(', ') || 'без'}, ${kinds.length === 0 ? 'няма' : `има ${kinds.join(', ')}`}`,
     });
   }
-  const all = [recipe, ...recipe.parts];
+  const all = recipeAndParts(recipe);
   const images = all.flatMap(({ steps }) =>
     steps.flatMap((step) => step.image ?? []),
   );
@@ -1155,9 +1156,7 @@ for (const {
         ? await checkedPhotos(
             await prepareStepPhotos(
               stepImages,
-              [output.recipe, ...output.recipe.parts].flatMap(
-                ({ steps }) => steps,
-              ),
+              recipeAndParts(output.recipe).flatMap(({ steps }) => steps),
               AbortSignal.timeout(60_000),
             ),
             stepImages,

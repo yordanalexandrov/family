@@ -44,6 +44,7 @@ import {
   InvalidReferenceError,
   NotFoundError,
 } from './errors.js';
+import { recipeAndParts } from './import-parts.js';
 import {
   type PreparedStepPhotos,
   prepareStepPhotos,
@@ -171,16 +172,16 @@ export function createRecipeImportStore(): ContractRequestStore<
           stepsOfAll(recipe),
           prepared,
         );
-        // In the order of `stepsOfAll`: each takes its own from the front.
-        const own = (count: number) => steps.splice(0, count);
+        // `steps` is in the order of `stepsOfAll`: the recipe and then each part removes its own from the front.
+        const takeSteps = (count: number) => steps.splice(0, count);
         await insertImportedSuggestion(tx, request.id, {
           ...recipe,
           assumptions: withDroppedPhotos(recipe.assumptions, dropped),
-          steps: own(recipe.steps.length),
+          steps: takeSteps(recipe.steps.length),
           parts: recipe.parts.map((part) => ({
             ...part,
             id: randomUUID(),
-            steps: own(part.steps.length),
+            steps: takeSteps(part.steps.length),
           })),
         });
       }
@@ -198,7 +199,7 @@ export function createRecipeImportStore(): ContractRequestStore<
 
 /** The steps of the recipe and of its separated parts, in their order: their photos are stored and counted together. */
 function stepsOfAll(recipe: NormalizedRecipe): NormalizedStep[] {
-  return [recipe, ...recipe.parts].flatMap(({ steps }) => steps);
+  return recipeAndParts(recipe).flatMap(({ steps }) => steps);
 }
 
 /**
@@ -291,7 +292,7 @@ export function createRecipeImportsService({
       const found = await findImportedSuggestion(db, id);
       const [suggestion] = found ? await withDuplicateOf(db, [found]) : [];
       const linked = suggestion
-        ? [suggestion.payload, ...suggestion.payload.parts]
+        ? recipeAndParts(suggestion.payload)
             .flatMap(({ ingredients }) => ingredients)
             .flatMap((line) => line.ingredientId ?? [])
         : [];
