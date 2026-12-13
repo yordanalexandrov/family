@@ -10,6 +10,9 @@ MCP сървърът на външния чат (GLOSSARY: Външен чат, 
 - `tool.ts:defineTool, Tool, ToolGroup, ToolContext, READ_ONLY` – как се описва инструмент. `context.db` е базата, `context.about({ recipeId | applianceId })` слага записа в лога.
 - `tool-groups.ts:TOOL_GROUPS` – всички групи, в реда на инструкциите.
 - `instructions.ts:buildInstructions` – общите инструкции и по един раздел на група.
+- `tools/recipes.ts` – `search_recipes`, `get_recipe`, `archive_recipe`, `unarchive_recipe`.
+- `chat-recipe.ts:chatRecipe` – рецептата, както я чете чатът и както я връща като вход: продукти и компоненти по име, `null` за липсващото.
+- `unknown-ingredients.ts:unknownIngredientLines` – редовете на отказ за непознати продукти, с близките имена.
 - `tools/appliances.ts` – `list_appliances`. `tools/ingredients.ts` – `list_ingredients`.
 
 ## Invariants
@@ -18,6 +21,7 @@ MCP сървърът на външния чат (GLOSSARY: Външен чат, 
 - `server.ts:callTool` – неочаквана грешка не издава нищо на чата и се логва без съобщението си, защото то носи стойностите на заявката към базата.
 - `server.ts:callTool` – един ред `mcp tool` на извикване: `tool`, `outcome` (`ok`, `refused`, `failed`) и id на записа. Никога имейл, token или съдържание.
 - `tool.ts:Tool` – `input` е `z.strictObject`, за да се откаже сгрешено поле, вместо да се пренебрегне.
+- `chat-recipe.ts:chatRecipe` – имената на компонентите са различни в рамките на рецептата (формата допуска повторени): вторият „Крем“ излиза като „Крем (2)“, за да сочат редовете по име.
 
 ## Side Effects
 

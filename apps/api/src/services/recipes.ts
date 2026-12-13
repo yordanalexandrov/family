@@ -31,10 +31,13 @@ import { stepPhotoIds } from './step-photos.js';
 
 const NO_SUCH_RECIPE = 'Няма такава рецепта';
 
-/** The registry (GLOSSARY: Регистър рецепти) ordered by title or by rating; archived recipes only with `includeArchived`. */
+/**
+ * The registry (GLOSSARY: Регистър рецепти) ordered by title or by rating; archived recipes only with `includeArchived`.
+ * `ingredientIds` keeps the recipes with all of them, also in a component; only the external chat searches by them.
+ */
 export function findRecipes(
   db: Db,
-  query: RecipesQuery,
+  query: RecipesQuery & { ingredientIds?: readonly string[] },
 ): Promise<RecipeSummary[]> {
   return listRecipes(db, query);
 }
