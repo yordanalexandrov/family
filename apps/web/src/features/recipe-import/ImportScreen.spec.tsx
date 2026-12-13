@@ -870,10 +870,59 @@ describe('ImportScreen', () => {
     ).toBeInTheDocument();
     expect(within(part).queryByRole('textbox')).not.toBeInTheDocument();
 
-    // Частите не са във формата: одобрението е на основната.
+    // Частите не са във формата: без решения за тях api-то прилага избора по подразбиране.
     await user.click(screen.getByRole('button', { name: 'Одобри' }));
     await waitFor(() => expect(approved).toHaveLength(1));
     expect(approved[0]?.title).toBe('Пилешко филе със сумак');
+    expect(approved[0]).not.toHaveProperty('parts');
+  });
+
+  it('одобрение, на което липсва нов продукт на част, казва кой е и прегледът остава', async () => {
+    const user = userEvent.setup();
+    serveImport({
+      ...DONE,
+      ingredients: [chicken, salt, sumac],
+      suggestion: {
+        ...importedSuggestion,
+        payload: {
+          ...importedSuggestion.payload,
+          ingredients: importedSuggestion.payload.ingredients.filter(
+            (line) => line.ingredientId !== null,
+          ),
+          parts: [chimichurriPart],
+        },
+      },
+    });
+    const message =
+      'Първо създай новите продукти на отделените рецепти. „Чимичури“: винен оцет';
+    server.use(
+      http.post(
+        `/api/recipe-suggestions/${importedSuggestion.id}/approve`,
+        () =>
+          HttpResponse.json(
+            {
+              error: 'conflict',
+              code: 'part_products_missing',
+              message,
+              parts: [
+                {
+                  id: chimichurriPart.id,
+                  title: 'Чимичури',
+                  products: ['винен оцет'],
+                },
+              ],
+            },
+            { status: 409 },
+          ),
+      ),
+    );
+    setUpDevice('phone', dani.id);
+    renderApp(`/recipes/import/${importId}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Одобри' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('button', { name: 'Одобри' })).toBeEnabled();
   });
 
   it('внасяне без части няма „Отделени рецепти“', async () => {

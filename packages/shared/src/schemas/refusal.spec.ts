@@ -72,6 +72,25 @@ const bodies: Refusal[] = [
     code: 'empty_meal',
     message: 'Денят е празен: няма за какво да се гласува',
   },
+  {
+    error: 'conflict',
+    code: 'part_products_missing',
+    message: 'Първо създай новите продукти. „Чимичури“: винен оцет',
+    parts: [
+      {
+        id: '00000000-0000-4000-8000-000000000002',
+        title: 'Чимичури',
+        products: ['винен оцет'],
+      },
+    ],
+  },
+  {
+    error: 'conflict',
+    code: 'too_many_linked_recipes',
+    message: 'Една рецепта върви най-много с 5 други',
+    count: 6,
+    max: 5,
+  },
 ];
 
 describe('refusalSchema', () => {

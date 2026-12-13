@@ -195,7 +195,8 @@ export async function setImportUrl(
 /**
  * The recipe (not archived) and the proposed suggestion whose source link is `url`, compared by
  * `normalizeSourceUrl`: the link of an imported suggestion is its import's (the final URL), a suggested one's is in
- * its payload. Few rows, so they are compared here rather than in SQL.
+ * its payload. A recipe made of a separated part has the link of its main one and is never the match, also when the
+ * main one is archived. Few rows, so they are compared here rather than in SQL.
  */
 export async function findSourceUrlMatches(
   db: DbExecutor,
@@ -208,7 +209,16 @@ export async function findSourceUrlMatches(
   const recipes = await db
     .select({ id: recipe.id, title: recipe.title, url: recipe.sourceUrl })
     .from(recipe)
-    .where(and(isNull(recipe.archivedAt), isNotNull(recipe.sourceUrl)));
+    .where(
+      and(
+        isNull(recipe.archivedAt),
+        isNotNull(recipe.sourceUrl),
+        sql`not exists (
+          select 1 from recipe_suggestion, jsonb_path_query(recipe_suggestion.payload, '$.parts[*].createdRecipeId') created
+            where created #>> '{}' = ${recipe.id}::text
+        )`,
+      ),
+    );
   const suggestions = await db
     .select({
       id: recipeSuggestion.id,

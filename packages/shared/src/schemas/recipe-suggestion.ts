@@ -11,6 +11,7 @@ import { checkComponents } from '../food/component.js';
 import { prepTimeRangeSchema } from '../food/prep-time.js';
 import { slotSchema, tagSchema } from '../food/tags.js';
 import { dateKeySchema } from './dates.js';
+import { refusalBody } from './error.js';
 import {
   recipeInputFieldsSchema,
   recipeSchema,
@@ -85,11 +86,13 @@ export type SuggestionPayload = z.infer<typeof suggestionPayloadSchema>;
 /**
  * A part separated from an imported recipe (its sauce, marinade or side) as the suggestion stores it: the contract's
  * `NormalizedPart` with step objects, and an `id` the api gives it when it stores the suggestion. The `id` names the
- * part within its suggestion and never changes; it is not the id of a recipe.
+ * part within its suggestion and never changes; it is not the id of a recipe. `createdRecipeId` is the recipe the
+ * approval made of the part: absent before it, and for a part that uses a recipe of the registry or was merged.
  */
 export const importPartSchema = normalizedPartSchema.extend({
   id: z.uuid(),
   steps: z.array(recipeStepSchema).min(1),
+  createdRecipeId: z.uuid().optional(),
 });
 
 export type ImportPart = z.infer<typeof importPartSchema>;
@@ -129,6 +132,11 @@ export const importedSuggestionSchema = z.object({
   origin: z.literal('import'),
   importRequestId: z.uuid(),
   payload: importPayloadSchema,
+  /**
+   * What `duplicateOf` is for the main recipe, for each separated part by its `id`; a part without such a recipe has no
+   * key, and the field is absent when none has.
+   */
+  partDuplicates: z.record(z.uuid(), duplicateOfSchema).optional(),
 });
 
 export type ImportedSuggestion = z.infer<typeof importedSuggestionSchema>;
@@ -189,14 +197,47 @@ export type RecipeSuggestionResponse = z.infer<
   typeof recipeSuggestionResponseSchema
 >;
 
+/** The source of an approved import is the api's to copy (GLOSSARY: Източник на рецепта), not the client's. */
+const reviewedRecipeFieldsSchema = recipeInputFieldsSchema.omit({
+  sourceText: true,
+  sourcePhotos: true,
+});
+
+/**
+ * What the approval does with one separated part, named by its `id` in the suggestion:
+ * - `new`: a recipe with the reviewed fields. Without `kind`, `yieldText` or `tips` it takes the part's. Its link, as
+ *   its whole source, is the main recipe's.
+ * - `existing`: the recipe of the registry (not archived) is used as it is.
+ * - `merged`: its products and steps are already in the main recipe; nothing is made or linked.
+ */
+export const partDecisionSchema = z.discriminatedUnion('choice', [
+  z.object({
+    partId: z.uuid(),
+    choice: z.literal('new'),
+    recipe: reviewedRecipeFieldsSchema
+      .omit({ sourceUrl: true })
+      .superRefine(checkComponents),
+  }),
+  z.object({
+    partId: z.uuid(),
+    choice: z.literal('existing'),
+    recipeId: z.uuid(),
+  }),
+  z.object({ partId: z.uuid(), choice: z.literal('merged') }),
+]);
+
+export type PartDecision = z.infer<typeof partDecisionSchema>;
+
 /**
  * `POST /api/recipe-suggestions/:id/approve`: the (edited) recipe. Without `appliance` the recipe takes the suggestion's,
  * `null` is none (the user chose „Без уред“). So do `yieldText` and `tips`, and without `kind` the recipe is of the
  * suggestion's, so a client with an older schema (Рецептурникът) keeps what it does not know.
+ *
+ * `parts` decides on every separated part of an import, each once. Left out (an older client), each part is the recipe
+ * of its title in the registry (`partDuplicates`), or else a new one as the agent gave it. The new and the existing
+ * recipes join `linkedRecipes`, after the ones chosen there.
  */
-export const approveSuggestionInputSchema = recipeInputFieldsSchema
-  // The source of an approved import is the api's to copy (GLOSSARY: Източник на рецепта), not the client's.
-  .omit({ sourceText: true, sourcePhotos: true })
+export const approveSuggestionInputSchema = reviewedRecipeFieldsSchema
   .extend({
     appliance: recipeInputFieldsSchema.shape.appliance
       .unwrap()
@@ -204,6 +245,15 @@ export const approveSuggestionInputSchema = recipeInputFieldsSchema
       .optional(),
     /** The revision the review form holds (GLOSSARY: Поправка на рецепта); the approval marks it `accepted`. */
     revisionId: z.uuid().optional(),
+    parts: z
+      .array(partDecisionSchema)
+      .max(IMPORT_PARTS_MAX)
+      .refine(
+        (parts) =>
+          new Set(parts.map(({ partId }) => partId)).size === parts.length,
+        { message: 'За всяка отделена част има само едно решение' },
+      )
+      .optional(),
   })
   .superRefine(checkComponents);
 
@@ -220,3 +270,33 @@ export const approvedSuggestionResponseSchema = z.object({
 export type ApprovedSuggestionResponse = z.infer<
   typeof approvedSuggestionResponseSchema
 >;
+
+/**
+ * 409 of an approval without decisions on the parts: a part that would be a new recipe has new products the registry
+ * does not have (by canonical name). `products` are their names; only a person creates or links them, and nothing is saved.
+ */
+export const partProductsMissingSchema = refusalBody(
+  'conflict',
+  'part_products_missing',
+  {
+    parts: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          title: z.string(),
+          products: z.array(z.string()).min(1),
+        }),
+      )
+      .min(1),
+  },
+);
+
+/**
+ * 409 of an approval whose `linkedRecipes` and parts together are more than `LINKED_RECIPES_MAX`: `count` of `max`;
+ * nothing is saved.
+ */
+export const tooManyLinkedRecipesSchema = refusalBody(
+  'conflict',
+  'too_many_linked_recipes',
+  { count: z.int().positive(), max: z.int().positive() },
+);

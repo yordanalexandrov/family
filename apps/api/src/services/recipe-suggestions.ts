@@ -39,6 +39,7 @@ import type {
   ContractRequestStore,
 } from './contract-requests.js';
 import { ConflictError, NotFoundError } from './errors.js';
+import { approveParts, withCreatedRecipes } from './import-parts.js';
 import { agentThread, NO_SUCH_MEAL } from './menu.js';
 import { acceptSuggestionRevision } from './recipe-revisions.js';
 import { addRecipe } from './recipes.js';
@@ -74,7 +75,8 @@ export interface RecipeSuggestionsService {
   getRequest(id: string): Promise<SuggestionRequestDetail>;
   /**
    * Copies the (edited) suggestion into the registry and marks it approved, in one transaction. Without `appliance` in
-   * the input the recipe takes the suggestion's; `null` is none. So with `yieldText` and `tips`, and with `kind`.
+   * the input the recipe takes the suggestion's; `null` is none. So with `yieldText` and `tips`, and with `kind`. The
+   * separated parts of an import are approved with it and linked to it (`approveParts`).
    */
   approveSuggestion(
     id: string,
@@ -169,7 +171,8 @@ async function mealOfRequest(
 
 /**
  * The suggestions with `duplicateOf` on each proposed one whose title a recipe in the registry already has (canonically);
- * a decided suggestion gets none, an approved one would find its own recipe.
+ * a decided suggestion gets none, an approved one would find its own recipe. The same for the separated parts of an
+ * import, in `partDuplicates`.
  */
 export async function withDuplicateOf<T extends AnyRecipeSuggestion>(
   db: DbExecutor,
@@ -180,11 +183,23 @@ export async function withDuplicateOf<T extends AnyRecipeSuggestion>(
   }
   const byTitle = await listActiveRecipesByTitle(db);
   return suggestions.map((suggestion) => {
-    const duplicateOf =
-      suggestion.status === 'proposed'
-        ? byTitle.get(canonicalTitle(suggestion.payload.title))
-        : undefined;
-    return duplicateOf ? { ...suggestion, duplicateOf } : suggestion;
+    if (suggestion.status !== 'proposed') {
+      return suggestion;
+    }
+    const duplicateOf = byTitle.get(canonicalTitle(suggestion.payload.title));
+    const parts =
+      suggestion.origin === 'import' ? suggestion.payload.parts : [];
+    const partDuplicates = parts.flatMap(({ id, title }) => {
+      const duplicate = byTitle.get(canonicalTitle(title));
+      return duplicate ? [[id, duplicate] as const] : [];
+    });
+    return {
+      ...suggestion,
+      ...(duplicateOf ? { duplicateOf } : {}),
+      ...(partDuplicates.length > 0
+        ? { partDuplicates: Object.fromEntries(partDuplicates) }
+        : {}),
+    };
   });
 }
 
@@ -268,28 +283,43 @@ export function createRecipeSuggestionsService({
           yieldText = fromAgent.yieldText,
           tips = fromAgent.tips,
           revisionId,
+          parts: decisions,
+          linkedRecipes,
           ...rest
         } = input;
         if (revisionId !== undefined) {
           await acceptSuggestionRevision(tx, revisionId, id, actingUserId);
         }
+        const source =
+          proposed.origin === 'import'
+            ? await importedSource(tx, proposed.importRequestId)
+            : undefined;
+        const parts = await approveParts(tx, {
+          parts: proposed.origin === 'import' ? proposed.payload.parts : [],
+          decisions,
+          linkedRecipes,
+          sourceUrl: rest.sourceUrl,
+          source,
+        });
         const recipe = await addRecipe(
           tx,
           {
             ...rest,
+            linkedRecipes: parts.linkedRecipes,
             kind,
             yieldText,
             tips,
             ...(appliance === null ? {} : { appliance }),
           },
-          proposed.origin === 'import'
-            ? await importedSource(tx, proposed.importRequestId)
-            : undefined,
+          source,
         );
         const suggestion = await decideSuggestion(tx, id, {
           status: 'approved',
           recipeId: recipe.id,
           decidedBy: actingUserId,
+          ...(proposed.origin === 'import'
+            ? { payload: withCreatedRecipes(proposed.payload, parts.created) }
+            : {}),
         });
         return { recipe, suggestion };
       });
