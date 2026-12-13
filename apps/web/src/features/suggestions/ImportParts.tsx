@@ -11,7 +11,12 @@ import {
   type RecipeFormValues,
 } from '../recipes/recipe-form-values';
 import { DuplicateWarning } from './DuplicateWarning';
-import { type CheckedPart, type PartReview, partTitle } from './part-review';
+import {
+  type CheckedPart,
+  type PartChoice,
+  type PartReview,
+  partTitle,
+} from './part-review';
 
 interface ImportPartsProps {
   parts: readonly CheckedPart[];
@@ -19,7 +24,11 @@ interface ImportPartsProps {
   limitText: string | undefined;
   /** „Одобри“ е спряно: картите и листът отбелязват какво липсва. */
   showMissing: boolean;
-  /** Промяна на една част, от сегашното ѝ състояние. */
+  /** Защо частта не може да остане в рецептата; `undefined`, ако може. */
+  mergeProblem: (part: PartReview) => string | undefined;
+  /** Нов избор за част; „Остави в рецептата“ идва само без `mergeProblem`. */
+  onChoose: (id: string, next: PartChoice) => void;
+  /** Промяна на полетата на една част, от сегашното ѝ състояние. */
   onChange: (id: string, change: (part: PartReview) => PartReview) => void;
   /** Предложен нов продукт е създаден или свързан в част. */
   onNewProductLinked: (name: string, ingredient: Ingredient) => void;
@@ -27,12 +36,15 @@ interface ImportPartsProps {
 
 /**
  * Частите, отделени при внасянето (GLOSSARY: Внасяне на рецепта): сосът, маринатата или гарнитурата, всяка с избора какво
- * става с нея при „Одобри“. „Редактирай“ отваря формата на рецептата в лист. Без части не показва нищо.
+ * става с нея при „Одобри“: нова рецепта, моя от регистъра или в основната. „Редактирай“ отваря формата на рецептата в
+ * лист. Без части не показва нищо.
  */
 export function ImportParts({
   parts,
   limitText,
   showMissing,
+  mergeProblem,
+  onChoose,
   onChange,
   onNewProductLinked,
 }: ImportPartsProps) {
@@ -55,7 +67,11 @@ export function ImportParts({
           key={part.id}
           part={part}
           showMissing={showMissing}
-          onChange={(change) => onChange(part.id, change)}
+          mergeProblem={mergeProblem}
+          onChoose={(next) => onChoose(part.id, next)}
+          onAcceptDuplicate={(acceptedDuplicate) =>
+            onChange(part.id, (current) => ({ ...current, acceptedDuplicate }))
+          }
           onEdit={() => setEditingId(part.id)}
         />
       ))}
@@ -97,16 +113,25 @@ const NONE: ReadonlySet<string> = new Set();
 function PartCard({
   part,
   showMissing,
-  onChange,
+  mergeProblem,
+  onChoose,
+  onAcceptDuplicate,
   onEdit,
 }: {
   part: CheckedPart;
   showMissing: boolean;
-  onChange: (change: (part: PartReview) => PartReview) => void;
+  mergeProblem: (part: PartReview) => string | undefined;
+  onChoose: (next: PartChoice) => void;
+  /** „Създай въпреки това“ до рецептата с това id. */
+  onAcceptDuplicate: (recipeId: string) => void;
   onEdit: () => void;
 }) {
   const id = useId();
   const [picking, setPicking] = useState(false);
+  /** „Остави в рецептата“ е отказано: картата казва защо, докато причината не се оправи. */
+  const [refused, setRefused] = useState(false);
+  const refusal =
+    refused && part.choice !== 'merged' ? mergeProblem(part) : undefined;
   const title = partTitle(part);
   const { duplicate, existing, missing } = part;
   return (
@@ -114,35 +139,62 @@ function PartCard({
       <h3 id={id} className="import-part__title">
         {title}
       </h3>
-      <fieldset className="chips" aria-label={`Какво става с „${title}“`}>
-        <label className="chip chip--radio">
-          <input
-            type="radio"
-            name={`${id}-choice`}
-            className="visually-hidden"
-            checked={part.choice === 'new'}
-            onChange={() =>
-              onChange((current) => ({ ...current, choice: 'new' }))
-            }
-          />
-          Нова рецепта
-        </label>
-        <label className="chip chip--radio">
-          <input
-            type="radio"
-            name={`${id}-choice`}
-            className="visually-hidden"
-            checked={part.choice === 'existing'}
-            // Без избрана рецепта първо я търси: изборът се сменя чак с нея.
-            onChange={() =>
-              existing
-                ? onChange((current) => ({ ...current, choice: 'existing' }))
-                : setPicking(true)
-            }
-          />
-          Ползвай моята…
-        </label>
-      </fieldset>
+      {!part.revised && (
+        <fieldset className="chips" aria-label={`Какво става с „${title}“`}>
+          <label className="chip chip--radio">
+            <input
+              type="radio"
+              name={`${id}-choice`}
+              className="visually-hidden"
+              checked={part.choice === 'new'}
+              onChange={() => {
+                setRefused(false);
+                onChoose({ choice: 'new' });
+              }}
+            />
+            Нова рецепта
+          </label>
+          <label className="chip chip--radio">
+            <input
+              type="radio"
+              name={`${id}-choice`}
+              className="visually-hidden"
+              checked={part.choice === 'existing'}
+              // Без избрана рецепта първо я търси: изборът се сменя чак с нея.
+              onChange={() => {
+                setRefused(false);
+                if (existing) {
+                  onChoose({ choice: 'existing' });
+                } else {
+                  setPicking(true);
+                }
+              }}
+            />
+            Ползвай моята…
+          </label>
+          <label className="chip chip--radio">
+            <input
+              type="radio"
+              name={`${id}-choice`}
+              className="visually-hidden"
+              checked={part.choice === 'merged'}
+              onChange={() => {
+                const problem = mergeProblem(part) !== undefined;
+                setRefused(problem);
+                if (!problem) {
+                  onChoose({ choice: 'merged' });
+                }
+              }}
+            />
+            Остави в рецептата
+          </label>
+        </fieldset>
+      )}
+      {refusal && (
+        <p className="field__error" role="alert">
+          {refusal}
+        </p>
+      )}
       {part.choice === 'new' && (
         <>
           <NewPart values={part.values} />
@@ -152,11 +204,7 @@ function PartCard({
                 type="button"
                 className="button"
                 onClick={() =>
-                  onChange((current) => ({
-                    ...current,
-                    choice: 'existing',
-                    existing: duplicate,
-                  }))
+                  onChoose({ choice: 'existing', existing: duplicate })
                 }
               >
                 Ползвай нея
@@ -164,12 +212,7 @@ function PartCard({
               <button
                 type="button"
                 className="button button--quiet"
-                onClick={() =>
-                  onChange((current) => ({
-                    ...current,
-                    acceptedDuplicate: duplicate.id,
-                  }))
-                }
+                onClick={() => onAcceptDuplicate(duplicate.id)}
               >
                 Създай въпреки това
               </button>
@@ -182,18 +225,20 @@ function PartCard({
               {missing.join(' · ')}
             </p>
           )}
-          <div className="recipes__actions">
-            <button
-              id={editButtonId(part.id)}
-              type="button"
-              className="button button--quiet"
-              aria-label={`Редактирай „${title}“`}
-              onClick={onEdit}
-            >
-              Редактирай
-            </button>
-          </div>
         </>
+      )}
+      {(part.choice === 'new' || refusal) && (
+        <div className="recipes__actions">
+          <button
+            id={editButtonId(part.id)}
+            type="button"
+            className="button button--quiet"
+            aria-label={`Редактирай „${title}“`}
+            onClick={onEdit}
+          >
+            Редактирай
+          </button>
+        </div>
       )}
       {part.choice === 'existing' && existing && (
         <>
@@ -209,22 +254,42 @@ function PartCard({
           </div>
         </>
       )}
+      {part.choice === 'merged' && <MergedPart part={part} />}
       {picking && (
         <LinkedRecipePicker
           title={`Вместо „${title}“`}
           excluded={NONE}
           onPick={({ id, title }) => {
-            onChange((current) => ({
-              ...current,
-              choice: 'existing',
-              existing: { id, title },
-            }));
+            onChoose({ choice: 'existing', existing: { id, title } });
             setPicking(false);
           }}
           onClose={() => setPicking(false)}
         />
       )}
     </article>
+  );
+}
+
+/** Частта е в основната: къде е и кои нейни полета не влизат там. */
+function MergedPart({ part: { values, revised } }: { part: CheckedPart }) {
+  const left = [
+    ...(values.prepMinutes.trim() ? ['времето'] : []),
+    ...(values.yieldText.trim() ? ['добивът'] : []),
+    ...(values.tips.trim() ? ['съветите'] : []),
+    ...(values.appliance ? ['уредът'] : []),
+    ...(values.linkedRecipes.length > 0 ? ['„Върви с“'] : []),
+  ];
+  return (
+    <>
+      <p className="import-part__existing">
+        {revised
+          ? 'Остава в рецептата: след поправката с AI не може да се отдели.'
+          : 'Продуктите и стъпките са в рецептата горе.'}
+      </p>
+      {left.length > 0 && !revised && (
+        <p className="import-part__products">Не влизат: {left.join(', ')}.</p>
+      )}
+    </>
   );
 }
 

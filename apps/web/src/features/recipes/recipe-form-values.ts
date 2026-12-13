@@ -38,10 +38,21 @@ import {
 } from '../preparation/preparation-values';
 
 /**
+ * Ред, стъпка, подготовка или компонент, дошли от отделена част с „Остави в рецептата“: id-то ѝ. Редакцията и местенето
+ * го пазят, затова връщането намира точно тях; приетата поправка идва без него.
+ */
+export interface FromPart {
+  partId?: string | undefined;
+}
+
+/** Стъпка във формата: текстът и снимката ѝ. */
+export type StepValues = RecipeStep & FromPart;
+
+/**
  * Един ред продукт във формата. `ingredient: null` е неразрешен ред: има само текст в `query`
  * (напр. име от предложение), докато потребителят не избере или създаде продукт.
  */
-export interface IngredientRowValues {
+export interface IngredientRowValues extends FromPart {
   key: string;
   ingredient: Ingredient | null;
   query: string;
@@ -57,7 +68,7 @@ export interface IngredientRowValues {
 }
 
 /** Един компонент (GLOSSARY: Компонент) във формата; редовете сочат към него с `key`. */
-export interface ComponentValues {
+export interface ComponentValues extends FromPart {
   key: string;
   name: string;
   servings: string;
@@ -159,9 +170,9 @@ export interface RecipeFormValues {
   /** GLOSSARY: Съвети. Празно = без съвети. */
   tips: string;
   /** Стъпките с текста им и снимката им, ако има: при местене и махане снимката върви със стъпката. */
-  steps: RecipeStep[];
+  steps: StepValues[];
   /** GLOSSARY: Подготовка. Елементите в реда им, като в полетата. */
-  preparation: PreparationItemValues[];
+  preparation: (PreparationItemValues & FromPart)[];
   /** GLOSSARY: Компонент. В реда им; редовете им са в `ingredients` с техния `key`. */
   components: ComponentValues[];
   ingredients: IngredientRowValues[];
@@ -297,7 +308,7 @@ export function recipeToFormValues(recipe: Recipe): RecipeFormValues {
 }
 
 /** Число от поле: празно е `undefined`, десетична запетая е позволена, нечисло е `NaN` (и schema-та го спира). */
-function parseNumber(text: string): number | undefined {
+export function parseNumber(text: string): number | undefined {
   const trimmed = text.trim();
   return trimmed === '' ? undefined : Number(trimmed.replace(',', '.'));
 }

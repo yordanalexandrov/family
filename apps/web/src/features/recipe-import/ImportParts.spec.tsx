@@ -175,6 +175,75 @@ async function createProduct(
   await user.click(line.getByRole('button', { name: 'Готово' }));
 }
 
+/** Поправката с AI на основната: отговорът ѝ (2 порции, пиле с нов винен оцет, една стъпка) е готов веднага. */
+function answerRevision() {
+  const revisionId = 'eeeeeeee-0000-4000-8000-000000000002';
+  const request: RecipeRevisionRequest = {
+    id: revisionId,
+    suggestionId: importedSuggestion.id,
+    instruction: 'за 2 порции, с малко оцет',
+    applied: [],
+    status: 'pending',
+    requestedBy: dani.id,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    stale: false,
+  };
+  server.use(
+    http.post(
+      `/api/recipe-suggestions/${importedSuggestion.id}/revisions`,
+      () => HttpResponse.json({ request }, { status: 202 }),
+    ),
+    http.get(`/api/recipes/revisions/${revisionId}`, () =>
+      HttpResponse.json({
+        request: {
+          ...request,
+          status: 'done',
+          finishedAt: '2026-11-01T10:00:40.000Z',
+          revision: {
+            changes: 'За 2 порции, с оцет.',
+            servings: 2,
+            prepMinutes: 40,
+            ingredients: [
+              {
+                ingredient: chicken,
+                quantity: 300,
+                unit: 'g',
+                component: null,
+              },
+              {
+                newProduct: {
+                  name: 'винен оцет',
+                  unit: 'ml',
+                  aisle: 'spices',
+                },
+                quantity: 1,
+                unit: 'tbsp',
+                component: null,
+              },
+            ],
+            steps: [{ text: 'Изпечи пилето с оцета.' }],
+            preparation: [],
+            components: [],
+            droppedPhotos: 0,
+          },
+        },
+      }),
+    ),
+  );
+  return { revisionId, instruction: request.instruction };
+}
+
+/** Отваря „Поправи с AI“ и праща указанието; връща листа. */
+async function askRevision(user: User, instruction: string) {
+  await user.click(screen.getByRole('button', { name: '✏️ Поправи с AI' }));
+  const sheet = within(
+    await screen.findByRole('dialog', { name: 'Поправи с AI' }),
+  );
+  await user.type(sheet.getByLabelText('Какво да се промени?'), instruction);
+  await user.click(sheet.getByRole('button', { name: 'Изпрати' }));
+  return sheet;
+}
+
 describe('Отделените части при преглед на внасяне', () => {
   it('„Нова рецепта“ е по подразбиране; редакцията се пази при затваряне и „Одобри“ я праща', async () => {
     const { approved, user } = await review({ parts: [ricePart] });
@@ -395,74 +464,14 @@ describe('Отделените части при преглед на внася�
         [ricePart.id]: { id: riceSide.id, title: riceSide.title },
       },
     });
-    const revisionId = 'eeeeeeee-0000-4000-8000-000000000002';
-    const request: RecipeRevisionRequest = {
-      id: revisionId,
-      suggestionId: importedSuggestion.id,
-      instruction: 'за 2 порции, с малко оцет',
-      applied: [],
-      status: 'pending',
-      requestedBy: dani.id,
-      createdAt: '2026-11-01T10:00:00.000Z',
-      stale: false,
-    };
-    server.use(
-      http.post(
-        `/api/recipe-suggestions/${importedSuggestion.id}/revisions`,
-        () => HttpResponse.json({ request }, { status: 202 }),
-      ),
-      http.get(`/api/recipes/revisions/${revisionId}`, () =>
-        HttpResponse.json({
-          request: {
-            ...request,
-            status: 'done',
-            finishedAt: '2026-11-01T10:00:40.000Z',
-            revision: {
-              changes: 'За 2 порции, с оцет.',
-              servings: 2,
-              prepMinutes: 40,
-              ingredients: [
-                {
-                  ingredient: chicken,
-                  quantity: 300,
-                  unit: 'g',
-                  component: null,
-                },
-                {
-                  newProduct: {
-                    name: 'винен оцет',
-                    unit: 'ml',
-                    aisle: 'spices',
-                  },
-                  quantity: 1,
-                  unit: 'tbsp',
-                  component: null,
-                },
-              ],
-              steps: [{ text: 'Изпечи пилето с оцета.' }],
-              preparation: [],
-              components: [],
-              droppedPhotos: 0,
-            },
-          },
-        }),
-      ),
-    );
+    const { revisionId, instruction } = answerRevision();
     const sheet = await edit(user, 'Чимичури');
     await createProduct(user, sheet, 'винен оцет');
     const title = sheet.getByRole('textbox', { name: 'Заглавие' });
     await user.type(title, ' с оцет');
     await user.click(sheet.getByRole('button', { name: 'Готово' }));
 
-    await user.click(screen.getByRole('button', { name: '✏️ Поправи с AI' }));
-    const revise = within(
-      await screen.findByRole('dialog', { name: 'Поправи с AI' }),
-    );
-    await user.type(
-      revise.getByLabelText('Какво да се промени?'),
-      request.instruction,
-    );
-    await user.click(revise.getByRole('button', { name: 'Изпрати' }));
+    const revise = await askRevision(user, instruction);
     await user.click(await revise.findByRole('button', { name: 'Приеми' }));
     await approve(user);
 
@@ -643,5 +652,178 @@ describe('Отделените части при преглед на внася�
     await waitFor(() => expect(approved).toHaveLength(1));
     expect(approved[0]?.linkedRecipes).toHaveLength(2);
     expect(approved[0]?.parts).toHaveLength(4);
+  });
+
+  const keep = 'Остави в рецептата';
+  const stepsOf = () =>
+    within(screen.getByRole('list', { name: 'Стъпки' }))
+      .getAllByRole('button')
+      .map((step) => step.textContent);
+  const productsOf = (list: string) =>
+    within(screen.getByRole('list', { name: list }))
+      .getAllByRole('listitem')
+      .map((line) => line.textContent);
+
+  it('„Остави в рецептата“ влива редактираната част във формата и „Одобри“ не я създава', async () => {
+    const { approved, user } = await review({ parts: [chimichurriPart] });
+    const sheet = await edit(user, 'Чимичури');
+    await createProduct(user, sheet, 'винен оцет');
+    const title = sheet.getByRole('textbox', { name: 'Заглавие' });
+    await user.clear(title);
+    await user.type(title, 'Зелен сос');
+    await user.click(sheet.getByRole('button', { name: 'Готово' }));
+
+    await user.click(part('Зелен сос').getByRole('radio', { name: keep }));
+
+    expect(stepsOf()).toEqual([
+      'Накълцайте магданоза.',
+      'Разбъркайте всичко.',
+      'Овкусете пилето.',
+      'Изпечете го 30 минути.',
+    ]);
+    expect(productsOf('Зелен сос')).toEqual([
+      expect.stringContaining('сол'),
+      expect.stringContaining('винен оцет'),
+    ]);
+    const card = part('Зелен сос');
+    expect(card.getByText(/са в рецептата горе/)).toBeInTheDocument();
+    expect(
+      card.getByText(/Не влизат: времето, добивът, съветите/),
+    ).toBeInTheDocument();
+    expect(
+      card.queryByRole('button', { name: /Редактирай/ }),
+    ).not.toBeInTheDocument();
+    await approve(user);
+
+    await waitFor(() => expect(approved).toHaveLength(1));
+    expect(approved[0]).toMatchObject({
+      title: 'Пилешко филе със сумак',
+      components: [{ name: 'Зелен сос', servings: 6 }],
+      ingredients: [
+        { ingredientId: chicken.id, component: null },
+        { ingredientId: salt.id, component: null },
+        { ingredientId: salt.id, component: 0 },
+        { component: 0, quantity: 3, unit: 'tbsp' },
+      ],
+      steps: [...chimichurriPart.steps, ...payload.steps],
+      preparation: chimichurriPart.preparation,
+      parts: [{ partId: chimichurriPart.id, choice: 'merged' }],
+    });
+  });
+
+  it('изборът се връща: рецептата остава с другите промени, а частта е със своите стойности', async () => {
+    const { approved, user } = await review({ parts: [ricePart] });
+    const radio = (name: string) =>
+      part('Ориз с масло').getByRole('radio', { name });
+    const before = productsOf('Продукти');
+    await user.click(radio(keep));
+    expect(stepsOf()[0]).toBe('Сварете ориза.');
+
+    await user.click(screen.getByRole('button', { name: 'Сварете ориза.' }));
+    const step = within(screen.getByRole('dialog', { name: 'Стъпка' }));
+    await user.type(step.getByRole('textbox'), ' С масло.');
+    await user.click(step.getByRole('button', { name: 'Готово' }));
+    const title = screen.getByRole('textbox', { name: 'Заглавие' });
+    await user.type(title, ' и ориз');
+    expect(stepsOf()[0]).toBe('Сварете ориза. С масло.');
+
+    // Затворено търсене не променя избора.
+    await user.click(radio('Ползвай моята…'));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Затвори',
+      }),
+    );
+    expect(radio(keep)).toBeChecked();
+    expect(stepsOf()).toHaveLength(3);
+
+    await user.click(radio('Нова рецепта'));
+    expect(stepsOf()).toEqual(['Овкусете пилето.', 'Изпечете го 30 минути.']);
+    expect(productsOf('Продукти')).toEqual(before);
+    expect(title).toHaveValue('Пилешко филе със сумак и ориз');
+    await approve(user);
+
+    await waitFor(() => expect(approved).toHaveLength(1));
+    expect(approved[0]).toMatchObject({
+      components: [],
+      parts: [
+        {
+          partId: ricePart.id,
+          choice: 'new',
+          recipe: { servings: 6, steps: ricePart.steps },
+        },
+      ],
+    });
+  });
+
+  it('част, която не се събира, остава отделна; прегледът казва защо, докато не се оправи', async () => {
+    const { user } = await review({
+      parts: [
+        { ...ricePart, title: 'Ориз с масло, магданоз и много кълцан чесън' },
+      ],
+    });
+    const card = () => within(screen.getByRole('article'));
+    await user.click(card().getByRole('radio', { name: keep }));
+
+    expect(card().getByRole('alert')).toHaveTextContent(/до 40 знака/);
+    expect(card().getByRole('radio', { name: 'Нова рецепта' })).toBeChecked();
+    expect(stepsOf()).toHaveLength(2);
+
+    const sheet = await edit(
+      user,
+      'Ориз с масло, магданоз и много кълцан чесън',
+    );
+    const title = sheet.getByRole('textbox', { name: 'Заглавие' });
+    await user.clear(title);
+    await user.type(title, 'Ориз');
+    await user.click(sheet.getByRole('button', { name: 'Готово' }));
+    expect(card().queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(card().getByRole('radio', { name: keep }));
+    expect(productsOf('Ориз')).toHaveLength(1);
+  });
+
+  it('след приета поправка слятата част остава без връщане, а другата се слива и връща', async () => {
+    const { user } = await review({
+      parts: [{ ...ricePart, title: 'Ориз' }, ricePart].map((item, n) => ({
+        ...item,
+        id: `dddddddd-0000-4000-8000-00000000004${n}`,
+      })),
+    });
+    const { instruction } = answerRevision();
+    await user.click(part('Ориз').getByRole('radio', { name: keep }));
+    const revise = await askRevision(user, instruction);
+    await user.click(await revise.findByRole('button', { name: 'Приеми' }));
+
+    expect(stepsOf()).toEqual(['Изпечи пилето с оцета.']);
+    expect(part('Ориз').queryByRole('radio')).not.toBeInTheDocument();
+    expect(part('Ориз').getByText(/не може да се отдели/)).toBeInTheDocument();
+
+    const other = part('Ориз с масло');
+    await user.click(other.getByRole('radio', { name: keep }));
+    expect(stepsOf()).toEqual(['Сварете ориза.', 'Изпечи пилето с оцета.']);
+    await user.click(other.getByRole('radio', { name: 'Нова рецепта' }));
+    expect(stepsOf()).toEqual(['Изпечи пилето с оцета.']);
+  });
+
+  it('част, слята докато поправката чака, пак е отделна след „Приеми“: поправката е без нея', async () => {
+    const { user } = await review({ parts: [ricePart] });
+    const { instruction } = answerRevision();
+    const revise = await askRevision(user, instruction);
+    await revise.findByRole('button', { name: 'Приеми' });
+    await user.keyboard('{Escape}');
+    await user.click(part('Ориз с масло').getByRole('radio', { name: keep }));
+    expect(stepsOf()).toHaveLength(3);
+
+    await user.click(screen.getByRole('button', { name: '✏️ Поправи с AI' }));
+    await user.click(
+      await within(
+        screen.getByRole('dialog', { name: 'Поправи с AI' }),
+      ).findByRole('button', { name: 'Приеми' }),
+    );
+
+    expect(stepsOf()).toEqual(['Изпечи пилето с оцета.']);
+    expect(
+      part('Ориз с масло').getByRole('radio', { name: 'Нова рецепта' }),
+    ).toBeChecked();
   });
 });

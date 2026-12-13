@@ -29,12 +29,16 @@ import {
 } from '../recipes/revisions';
 import { DuplicateWarning } from './DuplicateWarning';
 import { ImportParts, showPart } from './ImportParts';
+import { mergePart, unmergePart } from './merge-part';
 import {
   checkPart,
   linkLimitText,
+  type PartChoice,
+  type PartReview,
   partBlocker,
   partDecisions,
   partReviews,
+  partsAfterRevision,
   sameTitleRecipe,
 } from './part-review';
 import {
@@ -201,7 +205,8 @@ interface ReviewSuggestionProps {
  * „защо“ при внасянето са допусканията на агента; новите продукти се свързват или създават в листа на реда, преди „Одобри“.
  * „✏️ Поправи с AI“ поправя рецептата от формата, както е сега; „Приеми“ я сменя, а „Одобри“ маркира поправката приета.
  * Отделените части на внасянето са под формата (`ImportParts`), всяка с избор и свои полета; „Одобри“ праща решение за
- * всяка, а непълна част или твърде много свързани рецепти го спират.
+ * всяка, а непълна част или твърде много свързани рецепти го спират. Част с „Остави в рецептата“ се влива във формата на
+ * основната (`mergePart`) и излиза оттам при друг избор, докато поправка с AI не е сменила редовете.
  */
 export function ReviewSuggestion({
   suggestion,
@@ -241,6 +246,32 @@ export function ReviewSuggestion({
   const [parts, setParts] = useState(() =>
     suggestion.origin === 'import' ? partReviews(suggestion, linked) : [],
   );
+  /** Защо частта не може да остане в рецептата, с полетата, както са сега; `undefined`, ако може. */
+  const mergeProblem = (part: PartReview) => {
+    const result = values && mergePart(values, part);
+    return result && !result.ok ? result.reason : undefined;
+  };
+  /** „Остави в рецептата“ влива частта в основната, а друг избор за слята част я вади оттам. */
+  const choosePart = (id: string, next: PartChoice) => {
+    const part = parts.find((candidate) => candidate.id === id);
+    if (!values || !part) {
+      return;
+    }
+    if (next.choice === 'merged') {
+      const result = mergePart(values, part);
+      if (!result.ok) {
+        return;
+      }
+      setValues(result.values);
+    } else if (part.choice === 'merged') {
+      setValues(unmergePart(values, id));
+    }
+    setParts((current) =>
+      current.map((candidate) =>
+        candidate.id === id ? { ...candidate, ...next } : candidate,
+      ),
+    );
+  };
   /** „Одобри“ е спряно от част: оттук нататък прегледът показва какво липсва, докато не се оправи. */
   const [attempted, setAttempted] = useState(false);
   /** Новите продукти, вече свързани в прегледа, по предложеното име: поправка, която ги връща, не ги иска пак. */
@@ -294,6 +325,8 @@ export function ReviewSuggestion({
   const [snapshot, setSnapshot] = useState<{
     base: RevisionBase;
     target: RevisionTarget;
+    /** Частите, слети в нея. */
+    mergedParts: readonly string[];
   }>();
   /** Поправката, която още чака или не е решена: затвореният и отворен пак лист продължава нея, със същата рецепта. */
   const [revisionId, setRevisionId] = useState<string>();
@@ -459,6 +492,9 @@ export function ReviewSuggestion({
                           suggestionId: suggestion.id,
                           recipe: revisable.recipe,
                         },
+                        mergedParts: parts
+                          .filter(({ choice }) => choice === 'merged')
+                          .map(({ id }) => id),
                       });
                     }
                     setRevising(true);
@@ -476,6 +512,8 @@ export function ReviewSuggestion({
             limitText={limitText}
             showMissing={attempted}
             onNewProductLinked={linkProduct}
+            mergeProblem={mergeProblem}
+            onChoose={choosePart}
             onChange={(id, change) =>
               setParts((current) =>
                 current.map((part) => (part.id === id ? change(part) : part)),
@@ -499,6 +537,9 @@ export function ReviewSuggestion({
               }
               return { ...next, ingredients: rows };
             });
+            setParts((current) =>
+              partsAfterRevision(current, snapshot.mergedParts),
+            );
             setAcceptedRevision(accepted);
             setRevisionId(undefined);
             setRevising(false);

@@ -29,14 +29,22 @@ export interface SuggestedTitle {
 export interface PartReview {
   /** Id-то на частта в предложението (`ImportPart.id`). */
   id: string;
-  choice: 'new' | 'existing';
+  /** `merged` = „Остави в рецептата“: продуктите и стъпките ѝ са във формата на основната (`mergePart`). */
+  choice: 'new' | 'existing' | 'merged';
   values: RecipeFormValues;
   /** Рецептата от регистъра за „Ползвай моята…“: последно избраната или тази със същото име; остава и при „Нова рецепта“. */
   existing?: DuplicateOf | undefined;
   suggested: SuggestedTitle;
   /** Рецептата със същото заглавие, до която човекът е избрал „Създай въпреки това“. */
   acceptedDuplicate?: string;
+  /** Слятата част мина през приета поправка: кои редове са нейни вече не се знае и изборът не се връща. */
+  revised?: true;
 }
+
+/** Нов избор за част; `existing` — рецептата, избрана с „Ползвай моята…“. */
+export type PartChoice = Pick<PartReview, 'choice'> & {
+  existing?: DuplicateOf;
+};
 
 /** Частите на внасяне в началото на прегледа: „Нова рецепта“, а при рецепта със същото име — тя. */
 export function partReviews(
@@ -47,12 +55,34 @@ export function partReviews(
     const existing = suggestion.partDuplicates?.[part.id];
     return {
       id: part.id,
-      choice: existing ? 'existing' : 'new',
+      choice: defaultChoice(existing),
       values: partToFormValues(part, linked),
       existing,
       suggested: { title: part.title, duplicateOf: existing },
     };
   });
+}
+
+function defaultChoice(sameTitle: DuplicateOf | undefined) {
+  return sameTitle ? 'existing' : 'new';
+}
+
+/**
+ * Частите след приета поправка на основната: тя сменя цялата рецепта, затова изборът следва рецептата, от която е
+ * направена. `inRecipe` са частите, слети в нея тогава: остават слети, без връщане. Слята по-късно вече я няма в
+ * рецептата и пак е отделна.
+ */
+export function partsAfterRevision(
+  parts: readonly PartReview[],
+  inRecipe: readonly string[],
+): PartReview[] {
+  return parts.map((part) =>
+    inRecipe.includes(part.id)
+      ? { ...part, choice: 'merged', revised: true }
+      : part.choice === 'merged'
+        ? { ...part, choice: defaultChoice(part.suggested.duplicateOf) }
+        : part,
+  );
 }
 
 /**
@@ -79,7 +109,7 @@ export function sameTitleRecipe(
 export interface CheckedPart extends PartReview {
   /** Рецептата със същото заглавие, за която човекът още не е решил. */
   duplicate?: DuplicateOf | undefined;
-  /** Какво липсва в новата рецепта („1 продукт за свързване“, „Въведи заглавие“); `[]` при пълна и при „Ползвай моята“. */
+  /** Какво липсва в новата рецепта („1 продукт за свързване“, „Въведи заглавие“); `[]` при пълна и когато не се създава. */
   missing: string[];
 }
 
@@ -112,7 +142,9 @@ function missingIn(values: RecipeFormValues): string[] {
 }
 
 /** Частта по име в съобщенията, и с изтрито заглавие. */
-export function partTitle(part: PartReview): string {
+export function partTitle(
+  part: Pick<PartReview, 'values' | 'suggested'>,
+): string {
   return part.values.title.trim() || part.suggested.title;
 }
 
@@ -129,7 +161,7 @@ export function partBlocker(part: CheckedPart): string | undefined {
 
 /**
  * Съобщението, когато „Върви с“ и частите заедно са над лимита, като при api-то (всяка рецепта се брои веднъж).
- * Частите сами не го минават, затова се маха от „Върви с“.
+ * Частите сами не го минават, затова се маха от „Върви с“ или част остава в рецептата.
  */
 export function linkLimitText(
   linkedRecipes: readonly LinkedRecipe[],
@@ -140,13 +172,13 @@ export function linkLimitText(
   for (const { choice, existing } of parts) {
     if (choice === 'new') {
       created += 1;
-    } else if (existing) {
+    } else if (choice === 'existing' && existing) {
       linked.add(existing.id);
     }
   }
   const count = linked.size + created;
   return count > LINKED_RECIPES_MAX
-    ? `Една рецепта върви най-много с ${LINKED_RECIPES_MAX} други, а с отделените стават ${count}. Махни някоя от „Върви с“.`
+    ? `Една рецепта върви най-много с ${LINKED_RECIPES_MAX} други, а с отделените стават ${count}. Махни някоя от „Върви с“ или остави част в рецептата.`
     : undefined;
 }
 
@@ -155,6 +187,9 @@ export function partDecisions(parts: readonly PartReview[]): PartDecision[] {
   return parts.flatMap(({ id, choice, values, existing }): PartDecision[] => {
     if (choice === 'existing') {
       return existing ? [{ partId: id, choice, recipeId: existing.id }] : [];
+    }
+    if (choice === 'merged') {
+      return [{ partId: id, choice }];
     }
     const result = toRecipeInput(values);
     return result.ok ? [{ partId: id, choice, recipe: result.input }] : [];
