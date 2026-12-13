@@ -99,7 +99,7 @@ async function searchByWords(
 
 /** The ingredient whose canonical name equals `name` (already normalized), as the unique index compares it. */
 export async function findIngredientByName(
-  db: Db,
+  db: DbExecutor,
   name: string,
 ): Promise<Ingredient | undefined> {
   const [row] = await db
@@ -112,7 +112,7 @@ export async function findIngredientByName(
 
 /** Rejects with a unique violation (see `isUniqueViolation`) when the name is taken. */
 export async function insertIngredient(
-  db: Db,
+  db: DbExecutor,
   values: CreateIngredient,
 ): Promise<Ingredient> {
   const [row] = await db

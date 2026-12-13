@@ -17,7 +17,7 @@
 - `contract-recipe.ts:photosByRef, contractRecipe, revisableContractRecipe` – рецептата, както я четат `recipe.refine` и `recipe.revise` (снимките като препратки `e1`, `e2`, …).
 - `imported-step-photos.ts:prepareStepPhotos, stepsWithPhotos, withDroppedPhotos, PreparedStepPhotos` – изтегля избраните от агента снимки на стъпки и ги записва.
 - `recipes.ts:findRecipes, getRecipe, createRecipe, addRecipe, replaceRecipe, setRecipeArchived, rateRecipe` – Регистър рецепти, Архивиране, Оценка. `findRecipes` с `ingredientIds` (само от външния чат) дава рецептите с всички тези продукти, и в компонент. Без `kind` новата рецепта е `dish`, а замяната пази записания вид; замяна без `yieldText`, `tips` (Добив, Съвети) ги пази, а `null` ги маха; слот таговете остават само при `dish`, по вида след записа. Свързаните рецепти: неподадени се пазят, `[]` ги маха, непозната или самата рецепта е `InvalidReferenceError`.
-- `ingredients.ts:findIngredients, createIngredient, changeIngredient` – Продукти.
+- `ingredients.ts:findIngredients, createIngredient, changeIngredient` – Продукти. `createIngredient` може да е част от транзакция на извикващия.
 - `ingredient-names.ts:findNamedIngredients` – продуктите по име за външния чат: намерените и непознатите с близките им имена (`closest-names.ts:closestNames`, чиста функция). Близко име никога не се приема за намерено.
 - `appliances.ts:getAppliances, getApplianceByName, addAppliance, changeAppliance, removeAppliance` – Уреди. Новото име в `changeAppliance` влиза и в рецептите със старото, и в архивираните, без да мести `updatedAt`; предложенията за рецепти не се пипат.
 - `step-photos.ts:storeStepPhoto, stepPhotoJpeg, stepPhotoImage, stepPhotoIds, removeOrphanStepPhotos` – Снимка на стъпка (ADR-0008).
