@@ -22,7 +22,7 @@
 
 ## Invariants
 
-- `vitest.config.ts` – `fileParallelism: false`: всички spec файлове делят една тестова база и се пускат един след друг.
+- `vitest.config.ts` – spec файловете вървят паралелно в най-много 8 worker-а, всеки със своя тестова база (`src/test/db.ts`).
 - `vitest.config.ts` – fixtures с AI отговори (`@family/shared/fixtures`) са само за specs и не се импортират от приложението.
 - `tsconfig.build.json` – `src/test` и `*.spec.ts` не влизат в `dist`.
 - `drizzle.config.ts` – drizzle-kit се пуска от `apps/api` (`pnpm --filter api db:*`). Без `.env` `DATABASE_URL` трябва да идва от средата.

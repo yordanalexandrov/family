@@ -12,17 +12,19 @@ const TEST_SERVER_URL =
   'postgres://family:test@127.0.0.1:5433/family';
 
 /**
- * The test database of this checkout: same server, own database `family_<hash of the checkout path>`, so parallel
- * worktrees never truncate each other's tables. Created by {@link ensureTestDatabase}.
+ * The test database of this worker: same server, own database `family_<hash of the checkout path>_w<worker>`, so neither
+ * parallel worktrees nor the spec files Vitest runs in parallel truncate each other's tables. A worker runs one file at a
+ * time and the next run reuses the number. Created by {@link ensureTestDatabase}.
  */
 export const TEST_DATABASE_URL = (() => {
   const checkout = fileURLToPath(new URL('../../../..', import.meta.url));
   const url = new URL(TEST_SERVER_URL);
-  url.pathname = `/family_${createHash('sha256').update(checkout).digest('hex').slice(0, 12)}`;
+  const hash = createHash('sha256').update(checkout).digest('hex').slice(0, 12);
+  url.pathname = `/family_${hash}_w${process.env.VITEST_POOL_ID ?? 1}`;
   return url.href;
 })();
 
-/** Creates this checkout's test database on the test server when it is not there yet. */
+/** Creates this worker's test database on the test server when it is not there yet. */
 export async function ensureTestDatabase(): Promise<void> {
   const name = new URL(TEST_DATABASE_URL).pathname.slice(1);
   const client = new pg.Client({ connectionString: TEST_SERVER_URL });
