@@ -25,7 +25,7 @@
 - `ActionBar.tsx:SPACE_PROPERTY` — една лента на екран: `--action-bar-space` се задава и маха при размонтиране; второстепенните действия се ключват по `label`
 - `Toast.tsx:Toast` — 4000 ms (`DURATION_MS`), 8000 ms (`ACTION_DURATION_MS`) с действие; `action` има предимство пред `undo`
 - `ErrorBox.tsx:describeError` — само `ApiError` носи свое съобщение; `isSessionExpired()` (401/403 или код `session_expired` при пренасочване) дава „Презареди“; друга грешка е „Няма връзка със сървъра“
-- `Sheet.tsx:Sheet` — фокусът се слага само при монтиране (`focusRef` или бутона за затваряне; при `hideClose` без `focusRef` фокусът се слага отвън, от съдържанието); Escape и фонът викат `onClose`
+- `Sheet.tsx:Sheet` — фокусът се слага само при монтиране (`focusRef` или бутона за затваряне; при `hideClose` без `focusRef` фокусът се слага отвън, от съдържанието); Escape и фонът викат `onClose`; от лист над лист Escape и плъзгането затварят само горния
 - `sheet-drag.ts:onEnd` — затваря при плъзгане над `CLOSE_FRACTION` = 0.25 от височината или при `FLICK_VELOCITY` = 0.5 px/ms и поне `FLICK_MIN_PX` = 24 px; не работи в режим прозорец и при превъртяно съдържание
 - `sheet-history.ts:useSheetHistory` — всеки лист (и под-изглед на лист, напр. в листа на деня) добавя запис с маркер `familySheet`; при затваряне записите се махат само ако текущият запис е на затварящ се лист, а листове, затворени в едно действие (долният заедно с горния), се махат с една стъпка `history.go(-n)` (`scheduleClose` ги събира в `closing`, `flushClosing` ги маха в microtask); при StrictMode не се добавя втори запис
 - `sheet-history.ts:replacePushOverSheet` — докато има отворен лист, `pushState` над него става `replaceState`

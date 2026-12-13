@@ -11,6 +11,12 @@ function noLeadingDot(title: string): string {
   return title.replaceAll(' · ', '\u00a0· ');
 }
 
+/** Най-горният от отворените листове и прозорци: последният в документа. */
+function isTopDialog(panel: HTMLElement | null): boolean {
+  const dialogs = document.querySelectorAll('[aria-modal="true"]');
+  return dialogs[dialogs.length - 1] === panel;
+}
+
 interface SheetProps {
   title: string;
   onClose: () => void;
@@ -26,7 +32,8 @@ interface SheetProps {
 /**
  * Лист отдолу на телефона, прозорец на таблета: „Готово“ в лепкавото заглавие, Escape и фонът го затварят, а на телефона
  * и плъзгане надолу за дръжката (или съдържанието, превъртяно до горе). Съдържанието е в `.sheet__section` (и
- * `.sheet__row` за ред от полета). Отвореният лист е запис в историята: „назад“ го затваря.
+ * `.sheet__row` за ред от полета). Отвореният лист е запис в историята: „назад“ го затваря. От лист
+ * над лист се затваря само горният.
  */
 export function Sheet({
   title,
@@ -47,7 +54,9 @@ export function Sheet({
   }, []);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && isTopDialog(panelRef.current)) {
+        // Листът под този слуша същия клавиш, а след затварянето би бил най-горният.
+        event.stopImmediatePropagation();
         onClose();
       }
     }
