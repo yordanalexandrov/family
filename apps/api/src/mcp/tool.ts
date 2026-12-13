@@ -48,3 +48,13 @@ export const READ_ONLY: ToolAnnotations = {
   readOnlyHint: true,
   openWorldHint: false,
 };
+
+/**
+ * Annotations of a tool that writes but loses nothing. `destructiveHint` is explicit, because a client takes a missing
+ * one as destructive.
+ */
+export const WRITES: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: false,
+};

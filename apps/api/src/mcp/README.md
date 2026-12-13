@@ -7,10 +7,10 @@ MCP сървърът на външния чат (GLOSSARY: Външен чат, 
 ## Interface
 
 - `server.ts:createMcpServer` – сървърът върху списък от групи, за една връзка.
-- `tool.ts:defineTool, Tool, ToolGroup, ToolContext, READ_ONLY` – как се описва инструмент. `context.db` е базата, `context.about({ recipeId | applianceId })` слага записа в лога.
+- `tool.ts:defineTool, Tool, ToolGroup, ToolContext, READ_ONLY, WRITES` – как се описва инструмент. `context.db` е базата, `context.about({ recipeId | applianceId })` слага записа в лога.
 - `tool-groups.ts:TOOL_GROUPS` – всички групи, в реда на инструкциите.
 - `instructions.ts:buildInstructions` – общите инструкции и по един раздел на група.
-- `tools/appliances.ts` – `list_appliances`. `tools/ingredients.ts` – `list_ingredients`.
+- `tools/appliances.ts` – `list_appliances`, `add_appliance`, `update_appliance`, `delete_appliance`. `tools/ingredients.ts` – `list_ingredients`.
 
 ## Invariants
 
