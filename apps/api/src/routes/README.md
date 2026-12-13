@@ -7,7 +7,7 @@ HTTP повърхността на API-то: по един Fastify плъгин 
 ## Interface
 
 - `health.ts:healthRoutes` – `GET /healthz` (извън `/api`: 200 при `ok`, 503 при `degraded`).
-- `users.ts:usersRoutes` – `GET /api/users` (само хората, без служебния Рецептурко, ADR-0014). `me.ts:meRoutes` – `GET /api/me`.
+- `users.ts:usersRoutes` – `GET /api/users` (само хората, без служебния Рецептурко, ADR-0014). `me.ts:meRoutes` – `GET /api/me`. `login.ts:loginRoutes` – `GET /api/login?next=<път>`: нов вход след изтекла Access сесия, пренасочва към `next`, а всичко извън приложението води до `/`; без действащ потребител.
 - `sync.ts:syncRoutes` – `POST /api/sync/calendar`, `POST /api/sync/budget` („Обнови сега“; 202 докато тече, `unconfigured` без конфигурация).
 - `calendar-events.ts:calendarEventsRoutes` – `GET /api/calendar/events?from&to` (по подразбиране от днес в София до `from + CALENDAR_MAX_DAYS`). `dashboard.ts:dashboardRoutes` – `GET /api/dashboard`.
 - `events.ts:eventsRoutes` – `GET /api/events` (Server-Sent Events със сигнали за промяна).

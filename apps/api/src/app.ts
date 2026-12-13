@@ -36,6 +36,7 @@ import { eventsRoutes } from './routes/events.js';
 import { healthRoutes } from './routes/health.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { ingredientsRoutes } from './routes/ingredients.js';
+import { loginRoutes } from './routes/login.js';
 import { meRoutes } from './routes/me.js';
 import { mealReplacementsRoutes } from './routes/meal-replacements.js';
 import { menuRoutes } from './routes/menu.js';
@@ -391,6 +392,7 @@ export function buildApp({
   app.register(healthRoutes);
   app.register(usersRoutes);
   app.register(meRoutes);
+  app.register(loginRoutes);
   app.register(syncRoutes);
   app.register(calendarEventsRoutes);
   app.register(dashboardRoutes);

@@ -77,7 +77,7 @@ function get(url: string, token?: string) {
 }
 
 describe('Cloudflare Access (AUTH_MODE=cloudflare)', () => {
-  it.each(['/api/me', '/api/users'])(
+  it.each(['/api/me', '/api/users', '/api/login'])(
     'answers 401 missing_access_token on %s without a token',
     async (url) => {
       const response = await get(url);
