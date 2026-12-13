@@ -4,11 +4,12 @@ import type {
   IngredientsQuery,
   UpdateIngredient,
 } from '@family/shared';
-import type { Db } from '../db/client.js';
+import type { Db, DbExecutor } from '../db/client.js';
 import { isUniqueViolation } from '../db/errors.js';
 import {
   findIngredientByName,
   insertIngredient,
+  listIngredients,
   searchIngredients,
   updateIngredient,
 } from '../db/repositories/ingredients.js';
@@ -25,13 +26,21 @@ export function findIngredients(
   return searchIngredients(db, { q, limit: SEARCH_LIMIT });
 }
 
-/** `input.name` is canonical already (`createIngredientSchema` normalizes it); a taken name is a `ConflictError`. */
+/** The whole registry, by name: the external chat picks from it, where the screens search. */
+export function getIngredientRegistry(db: Db): Promise<Ingredient[]> {
+  return listIngredients(db);
+}
+
+/**
+ * `input.name` is canonical already (`createIngredientSchema` normalizes it); a taken name is a `ConflictError`. It can
+ * be part of a transaction of the caller: the insert has its own (a savepoint there), so a taken name does not abort it.
+ */
 export async function createIngredient(
-  db: Db,
+  db: DbExecutor,
   input: CreateIngredient,
 ): Promise<Ingredient> {
   try {
-    return await insertIngredient(db, input);
+    return await db.transaction((tx) => insertIngredient(tx, input));
   } catch (error) {
     throw await conflictOrRethrow(db, error, input.name);
   }
@@ -60,7 +69,7 @@ export async function changeIngredient(
 
 /** A duplicate name becomes a `ConflictError` carrying the existing ingredient; anything else is passed on. */
 async function conflictOrRethrow(
-  db: Db,
+  db: DbExecutor,
   error: unknown,
   name: string,
 ): Promise<unknown> {

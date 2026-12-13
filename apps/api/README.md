@@ -2,7 +2,7 @@
 
 ## Overview
 
-Пакетът `api` е Fastify сървърът на семейната платформа. Той е единственият процес, който пише в Postgres (Drizzle ORM). Обслужва REST `/api/*` зад Cloudflare Access и `/healthz` и пуска собствен cron: Синхронизация с Google Calendar и Wallet, Предложение за меню, Напомняния, почистване. Праща AI заявки към OpenClaw и Известия през Web Push. Договорите (zod схемите на API-то и AI контрактите) идват от `packages/shared` (`@family/shared`). Клиентът е `apps/web`.
+Пакетът `api` е Fastify сървърът на семейната платформа. Той е единственият процес, който пише в Postgres (Drizzle ORM). Обслужва REST `/api/*` зад Cloudflare Access, MCP сървъра на външния чат на `/mcp` и `/healthz` и пуска собствен cron: Синхронизация с Google Calendar и Wallet, Предложение за меню, Напомняния, почистване. Праща AI заявки към OpenClaw и Известия през Web Push. Договорите (zod схемите на API-то и AI контрактите) идват от `packages/shared` (`@family/shared`). Клиентът е `apps/web`.
 
 ## Interface
 

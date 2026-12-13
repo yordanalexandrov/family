@@ -99,7 +99,7 @@ async function searchByWords(
 
 /** The ingredient whose canonical name equals `name` (already normalized), as the unique index compares it. */
 export async function findIngredientByName(
-  db: Db,
+  db: DbExecutor,
   name: string,
 ): Promise<Ingredient | undefined> {
   const [row] = await db
@@ -112,7 +112,7 @@ export async function findIngredientByName(
 
 /** Rejects with a unique violation (see `isUniqueViolation`) when the name is taken. */
 export async function insertIngredient(
-  db: Db,
+  db: DbExecutor,
   values: CreateIngredient,
 ): Promise<Ingredient> {
   const [row] = await db
@@ -179,6 +179,11 @@ export async function listIngredientNames(db: DbExecutor): Promise<string[]> {
     .from(ingredient)
     .orderBy(ingredient.name);
   return rows.map((row) => row.name);
+}
+
+/** Every ingredient, by name. */
+export function listIngredients(db: DbExecutor): Promise<Ingredient[]> {
+  return db.select(ingredientColumns).from(ingredient).orderBy(ingredient.name);
 }
 
 /** The whole registry as `recipe.normalize` links lines to it: id, canonical name and base unit, by name. */

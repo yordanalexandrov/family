@@ -8,3 +8,14 @@ import type { FastifyRequest } from 'fastify';
 export function isApiRequest(request: FastifyRequest): boolean {
   return (request.routeOptions.url ?? request.url).startsWith('/api/');
 }
+
+/** The path of the external chat (GLOSSARY: Външен чат, ADR-0018). */
+export const MCP_PATH = '/mcp';
+
+/**
+ * Whether a request targets the MCP server, behind an Access application of its own. Judged by the matched route like
+ * {@link isApiRequest}; without the route (no MCP audience) the path is an ordinary 404.
+ */
+export function isMcpRequest(request: FastifyRequest): boolean {
+  return request.routeOptions.url === MCP_PATH;
+}

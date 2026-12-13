@@ -9,7 +9,7 @@ import {
 } from 'jose';
 import type { AuthConfig } from '../config.js';
 import { HttpError } from './error-handler.js';
-import { isApiRequest } from './scope.js';
+import { isApiRequest, isMcpRequest } from './scope.js';
 
 /** Who passed Cloudflare Access: the verified e-mail and Access's stable user id. Not the acting user. */
 export interface AccessUser {
@@ -19,14 +19,15 @@ export interface AccessUser {
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** Set on every `/api/*` request that passed Access. */
+    /** Set on every `/api/*` and `/mcp` request that passed Access. */
     user: AccessUser;
   }
 }
 
 /**
  * `config.auth`: in dev mode no token is checked and every request comes from `email` (local development and tests only);
- * in cloudflare mode the token must come from `teamDomain` for `audience`, with an e-mail in `allowedEmails`.
+ * in cloudflare mode the token must come from `teamDomain` with an e-mail in `allowedEmails`, and for `audience` on
+ * `/api/*` but for `mcpAudience` on `/mcp`: neither opens the other (ADR-0018).
  */
 export type CloudflareAccessOptions = AuthConfig & {
   /**
@@ -46,7 +47,7 @@ const cloudflareAccess: FastifyPluginAsync<CloudflareAccessOptions> = async (
   if (options.mode === 'dev') {
     app.log.warn('AUTH_MODE=dev: Cloudflare Access tokens are not verified');
     app.addHook('onRequest', async (request) => {
-      if (isApiRequest(request)) {
+      if (isApiRequest(request) || isMcpRequest(request)) {
         request.user = { email: options.email, sub: 'dev' };
       }
     });
@@ -59,8 +60,17 @@ const cloudflareAccess: FastifyPluginAsync<CloudflareAccessOptions> = async (
   const allowedEmails = new Set(options.allowedEmails);
 
   app.addHook('onRequest', async (request) => {
-    if (!isApiRequest(request)) {
+    let audience: string | undefined;
+    if (isApiRequest(request)) {
+      audience = options.audience;
+    } else if (isMcpRequest(request)) {
+      audience = options.mcpAudience;
+    } else {
       return;
+    }
+    if (!audience) {
+      // jose skips the audience check without one, so this must never reach it.
+      throw new Error('no Access audience for this path');
     }
 
     const token = request.headers['cf-access-jwt-assertion'];
@@ -77,7 +87,7 @@ const cloudflareAccess: FastifyPluginAsync<CloudflareAccessOptions> = async (
       // Signature, exp/nbf, issuer and audience; Access signs with RS256 only.
       ({ payload } = await jwtVerify(token, jwks, {
         issuer: options.teamDomain,
-        audience: options.audience,
+        audience,
         algorithms: ['RS256'],
       }));
     } catch (error) {

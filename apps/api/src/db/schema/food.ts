@@ -94,7 +94,10 @@ export const recipe = pgTable(
     prepMinutes: integer('prep_minutes'),
     tags: text('tags').array().$type<Tag[]>().notNull().default(sql`'{}'`),
     nutritionPer100g: jsonb('nutrition_per_100g').$type<Nutrition>(),
-    /** GLOSSARY: Уред. The appliance's name as text, not a reference: removing the appliance keeps it here. */
+    /**
+     * GLOSSARY: Уред. The appliance's name as text, not a reference: removing the appliance keeps it here, renaming it
+     * changes it here too.
+     */
     appliance: text('appliance'),
     /** GLOSSARY: Подготовка. A JSON array of `PreparationItem`; recipes from before it have `[]`. */
     preparation: jsonb('preparation')

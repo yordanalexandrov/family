@@ -14,12 +14,13 @@ Fastify плъгините, които `buildApp()` (`src/app.ts`) регист�
 - `acting-user.ts:actorOf` – действащият потребител на route с `actingUser: 'optional'`, `undefined` без такъв (kiosk).
 - `scheduler.ts` (default, `fp` с име `scheduler`) – cron задачи: `calendar` (5 мин), `budget` (60 мин), `menu-propose` (15 мин), `reminders` (5 мин), `prune-runs` (24 ч; трие `sync_run` по-стари от `KEEP_RUNS_DAYS` = 7 дни, без последния успех на всеки източник), `prune-inbox` (24 ч; `app.inbox.prune()` трие записите на Входящата кутия, необновявани 30 дни), `step-photo-orphans` (60 мин), `source-photo-orphans` (60 мин).
 - `scheduler.ts:SchedulerOptions, Job` – `firstRunDelayMs` (по подразбиране 5 s); задача с `name`, `intervalMs`, `jitter`, `run`.
-- `scope.ts:isApiRequest` – дали заявката е към `/api/*`.
+- `scope.ts:isApiRequest, isMcpRequest, MCP_PATH` – дали заявката е към `/api/*`, съответно към `/mcp` (външния чат).
 
 ## Invariants
 
 - `scope.ts:isApiRequest` – решава се по намерения route (`routeOptions.url`), не по суровия URL (`/%61pi/users` се декодира до `/api/users`). Само при 404 се ползва суровият URL.
 - `cloudflare-access.ts` – при `mode` `cloudflare` всяка `/api/*` заявка трябва да има `cf-access-jwt-assertion`. Липсата е 401 `missing_access_token`. `jwtVerify` проверява подпис, `exp`/`nbf`, issuer = team domain, audience, само `RS256`; провалът е 401 `invalid_access_token`.
+- `cloudflare-access.ts` – `/mcp` минава през същата проверка, но с `mcpAudience`: token на едното приложение не отваря другото (ADR-0018). Действащ потребител там няма.
 - `cloudflare-access.ts` – e-mail-ът от token-а (lowercase) трябва да е в `ALLOWED_EMAILS`, иначе 403 `forbidden`. Service token-и без e-mail не се пускат.
 - `cloudflare-access.ts` – при `mode` `dev` token не се проверява (логва се предупреждение) и всяка заявка идва от `DEV_USER_EMAIL`. `src/config.ts:loadConfig` отказва `dev` в production.
 - `acting-user.ts` – за `/api/*` routes без `actingUser: false` липсващ header е 400 `missing_acting_user` (при `'optional'` е позволен). Header, който не е uuid или не е познат потребител, е 400 `unknown_acting_user`.

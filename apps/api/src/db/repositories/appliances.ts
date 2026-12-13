@@ -1,5 +1,5 @@
 import type { Appliance, CreateAppliance } from '@family/shared';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { appliance } from '../schema/appliance.js';
 
@@ -32,6 +32,34 @@ export async function listEnabledApplianceNames(
   return rows.map((row) => row.name);
 }
 
+/** The appliance with this name in any case, as {@link APPLIANCE_NAME_UNIQUE} compares them. */
+export async function findApplianceByName(
+  db: DbExecutor,
+  name: string,
+): Promise<Appliance | undefined> {
+  const [row] = await db
+    .select(columns)
+    .from(appliance)
+    .where(eq(sql`lower(${appliance.name})`, sql`lower(${name})`));
+  return row;
+}
+
+/**
+ * {@link findApplianceByName} with the row locked `FOR SHARE` until the transaction ends: a recipe that takes the name
+ * is written before a rename ({@link lockAppliance}), which then renames it there too, or sees the new name.
+ */
+export async function holdApplianceByName(
+  db: DbExecutor,
+  name: string,
+): Promise<Appliance | undefined> {
+  const [row] = await db
+    .select(columns)
+    .from(appliance)
+    .where(eq(sql`lower(${appliance.name})`, sql`lower(${name})`))
+    .for('share');
+  return row;
+}
+
 export async function insertAppliance(
   db: DbExecutor,
   values: CreateAppliance,
@@ -43,28 +71,44 @@ export async function insertAppliance(
   return row;
 }
 
-/** `undefined` when there is no such appliance. */
-export async function setApplianceEnabled(
+/**
+ * The appliance with its row locked until the transaction ends, so that its name holds while the recipes are renamed;
+ * `undefined` when there is no such appliance.
+ */
+export async function lockAppliance(
   db: DbExecutor,
   id: string,
-  enabled: boolean,
+): Promise<Appliance | undefined> {
+  const [row] = await db
+    .select(columns)
+    .from(appliance)
+    .where(eq(appliance.id, id))
+    .for('update');
+  return row;
+}
+
+/** Changes the given fields; `undefined` when there is no such appliance. */
+export async function updateAppliance(
+  db: DbExecutor,
+  id: string,
+  values: { name?: string; enabled?: boolean },
 ): Promise<Appliance | undefined> {
   const [row] = await db
     .update(appliance)
-    .set({ enabled })
+    .set(values)
     .where(eq(appliance.id, id))
     .returning(columns);
   return row;
 }
 
-/** `false` when there was no such appliance. */
+/** The deleted appliance; `undefined` when there was no such. */
 export async function deleteAppliance(
   db: DbExecutor,
   id: string,
-): Promise<boolean> {
-  const rows = await db
+): Promise<Appliance | undefined> {
+  const [row] = await db
     .delete(appliance)
     .where(eq(appliance.id, id))
-    .returning({ id: appliance.id });
-  return rows.length > 0;
+    .returning(columns);
+  return row;
 }

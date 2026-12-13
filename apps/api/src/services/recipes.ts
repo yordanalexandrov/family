@@ -31,10 +31,13 @@ import { stepPhotoIds } from './step-photos.js';
 
 const NO_SUCH_RECIPE = 'Няма такава рецепта';
 
-/** The registry (GLOSSARY: Регистър рецепти) ordered by title or by rating; archived recipes only with `includeArchived`. */
+/**
+ * The registry (GLOSSARY: Регистър рецепти) ordered by title or by rating; archived recipes only with `includeArchived`.
+ * `ingredientIds` keeps the recipes with all of them, also in a component; only the external chat searches by them.
+ */
 export function findRecipes(
   db: Db,
-  query: RecipesQuery,
+  query: RecipesQuery & { ingredientIds?: readonly string[] },
 ): Promise<RecipeSummary[]> {
   return listRecipes(db, query);
 }
@@ -46,6 +49,15 @@ export async function getRecipe(db: DbExecutor, id: string): Promise<Recipe> {
     throw new NotFoundError(NO_SUCH_RECIPE);
   }
   return found;
+}
+
+/** `getRecipe` with the recipe's row locked until the transaction ends, so nobody changes it before the caller does. */
+export async function getLockedRecipe(
+  tx: DbExecutor,
+  id: string,
+): Promise<Recipe> {
+  await lockRecipeKind(tx, id);
+  return getRecipe(tx, id);
 }
 
 /** The input as it is stored: of `kind`, unless it names its own, and without the slot tags that kind does not have. */
@@ -93,19 +105,28 @@ export function replaceRecipe(
     if (revisionId !== undefined) {
       await acceptRevision(tx, revisionId, id, actingUserId);
     }
-    await checkReferencesExist(tx, input);
-    if (input.linkedRecipes?.some((linked) => linked.id === id)) {
-      throw new InvalidReferenceError('Рецептата не може да върви със себе си');
-    }
-    const kind = await lockRecipeKind(tx, id);
-    if (kind === undefined) {
-      throw new NotFoundError(NO_SUCH_RECIPE);
-    }
-    await updateRecipe(tx, id, ofKind(input, kind));
-    await replaceRecipeLines(tx, id, input);
-    await replaceLinkedRecipes(tx, id, input.linkedRecipes);
-    return getRecipe(tx, id);
+    return saveRecipe(tx, id, input);
   });
+}
+
+/** `replaceRecipe` inside a transaction the caller owns, without a revision. */
+export async function saveRecipe(
+  tx: DbExecutor,
+  id: string,
+  input: RecipeInput,
+): Promise<Recipe> {
+  await checkReferencesExist(tx, input);
+  if (input.linkedRecipes?.some((linked) => linked.id === id)) {
+    throw new InvalidReferenceError('Рецептата не може да върви със себе си');
+  }
+  const kind = await lockRecipeKind(tx, id);
+  if (kind === undefined) {
+    throw new NotFoundError(NO_SUCH_RECIPE);
+  }
+  await updateRecipe(tx, id, ofKind(input, kind));
+  await replaceRecipeLines(tx, id, input);
+  await replaceLinkedRecipes(tx, id, input.linkedRecipes);
+  return getRecipe(tx, id);
 }
 
 /**

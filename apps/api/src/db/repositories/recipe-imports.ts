@@ -1,5 +1,6 @@
 import {
   type AlreadyImported,
+  canonicalTitle,
   IMPORT_FIRST_LINE_MAX,
   type ImportedSuggestion,
   type ImportPayload,
@@ -10,11 +11,13 @@ import {
 } from '@family/shared';
 import {
   and,
+  asc,
   desc,
   eq,
   getTableColumns,
   isNotNull,
   isNull,
+  not,
   sql,
 } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
@@ -24,6 +27,15 @@ import {
   recipeSuggestion,
 } from '../schema/food.js';
 import { toImportedSuggestion } from './recipe-suggestions.js';
+
+/**
+ * Whether the recipe was made of a separated part of an import, so it has the link of its main recipe. `recipe.id` is
+ * written with its table: among the selected columns Drizzle leaves the table out, and `id` would be the suggestion's.
+ */
+const isSeparatedPart = sql<boolean>`exists (
+  select 1 from recipe_suggestion, jsonb_path_query(recipe_suggestion.payload, '$.parts[*].createdRecipeId') created
+    where created #>> '{}' = ${recipe}.id::text
+)`;
 
 type RequestRow = typeof recipeImportRequest.$inferSelect;
 
@@ -192,6 +204,65 @@ export async function setImportUrl(
     .where(eq(recipeImportRequest.id, id));
 }
 
+/** A recipe of the registry that a new one would repeat. */
+export interface SameRecipe {
+  id: string;
+  title: string;
+  sourceUrl: string | null;
+  archived: boolean;
+}
+
+/**
+ * Serializes the creating of recipes by the external chat until the transaction ends, so that {@link findSameRecipes}
+ * still holds when the row is inserted. One lock for all: a title and a link can each match another recipe.
+ */
+export async function lockRecipeCreation(db: DbExecutor): Promise<void> {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtext('recipe_creation'))`,
+  );
+}
+
+/**
+ * The recipes, the archived too, with the canonical title of `title` or the source link `sourceUrl` (compared as in
+ * {@link findSourceUrlMatches}, so a separated part never matches by its link): the active first, then the oldest.
+ */
+export async function findSameRecipes(
+  db: DbExecutor,
+  { title, sourceUrl }: { title: string; sourceUrl?: string | null },
+): Promise<SameRecipe[]> {
+  const wantedTitle = canonicalTitle(title);
+  const wantedUrl = sourceUrl ? normalizeSourceUrl(sourceUrl) : null;
+  const rows = await db
+    .select({
+      id: recipe.id,
+      title: recipe.title,
+      sourceUrl: recipe.sourceUrl,
+      archivedAt: recipe.archivedAt,
+      separatedPart: isSeparatedPart,
+    })
+    .from(recipe)
+    .orderBy(
+      sql`${recipe.archivedAt} is not null`,
+      asc(recipe.createdAt),
+      asc(recipe.id),
+    );
+  return rows
+    .filter(
+      (row) =>
+        canonicalTitle(row.title) === wantedTitle ||
+        (wantedUrl !== null &&
+          row.sourceUrl !== null &&
+          !row.separatedPart &&
+          normalizeSourceUrl(row.sourceUrl) === wantedUrl),
+    )
+    .map(({ id, title, sourceUrl, archivedAt }) => ({
+      id,
+      title,
+      sourceUrl,
+      archived: archivedAt !== null,
+    }));
+}
+
 /**
  * The recipe (not archived) and the proposed suggestion whose source link is `url`, compared by
  * `normalizeSourceUrl`: the link of an imported suggestion is its import's (the final URL), a suggested one's is in
@@ -213,10 +284,7 @@ export async function findSourceUrlMatches(
       and(
         isNull(recipe.archivedAt),
         isNotNull(recipe.sourceUrl),
-        sql`not exists (
-          select 1 from recipe_suggestion, jsonb_path_query(recipe_suggestion.payload, '$.parts[*].createdRecipeId') created
-            where created #>> '{}' = ${recipe.id}::text
-        )`,
+        not(isSeparatedPart),
       ),
     );
   const suggestions = await db

@@ -25,6 +25,7 @@ import {
   asc,
   count,
   eq,
+  exists,
   gt,
   ilike,
   inArray,
@@ -33,6 +34,7 @@ import {
   lt,
   lte,
   max,
+  ne,
   or,
   type SQL,
   sql,
@@ -213,6 +215,28 @@ function timeFilter(ranges: readonly PrepTimeRange[]): SQL | undefined {
   );
 }
 
+/** Has a line, a main one or of a component, of each of the ingredients; those of linked recipes do not count. */
+function ingredientsFilter(
+  db: DbExecutor,
+  ingredientIds: readonly string[],
+): SQL | undefined {
+  return and(
+    ...ingredientIds.map((id) =>
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(recipeIngredient)
+          .where(
+            and(
+              eq(recipeIngredient.recipeId, recipe.id),
+              eq(recipeIngredient.ingredientId, id),
+            ),
+          ),
+      ),
+    ),
+  );
+}
+
 export async function listRecipes(
   db: DbExecutor,
   {
@@ -220,6 +244,7 @@ export async function listRecipes(
     kind = [],
     tag = [],
     time = [],
+    ingredientIds = [],
     includeArchived,
     sort = 'title',
   }: {
@@ -227,6 +252,7 @@ export async function listRecipes(
     kind?: readonly RecipeKind[];
     tag?: readonly Tag[];
     time?: readonly PrepTimeRange[];
+    ingredientIds?: readonly string[];
     includeArchived: boolean;
     sort?: RecipesSort;
   },
@@ -249,6 +275,7 @@ export async function listRecipes(
         kind.length > 0 ? inArray(recipe.kind, [...kind]) : undefined,
         tagsFilter(tag),
         timeFilter(time),
+        ingredientsFilter(db, ingredientIds),
         includeArchived ? undefined : isNull(recipe.archivedAt),
       ),
     )
@@ -365,6 +392,28 @@ export async function setRecipeRating(
     .where(eq(recipe.id, id))
     .returning({ id: recipe.id });
   return rows.length > 0;
+}
+
+/**
+ * Renames the appliance (GLOSSARY: Уред) in every recipe that carries `from`, in any case, the archived too;
+ * `updated_at` stays, it is not an edit of the recipe. Returns how many recipes changed.
+ */
+export async function renameRecipeAppliance(
+  db: DbExecutor,
+  from: string,
+  to: string,
+): Promise<number> {
+  const rows = await db
+    .update(recipe)
+    .set({ appliance: to })
+    .where(
+      and(
+        eq(sql`lower(${recipe.appliance})`, sql`lower(${from})`),
+        ne(recipe.appliance, to),
+      ),
+    )
+    .returning({ id: recipe.id });
+  return rows.length;
 }
 
 /**

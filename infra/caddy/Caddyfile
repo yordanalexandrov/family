@@ -6,6 +6,18 @@
 	admin off
 }
 
+# The external chat (ADR-0018): cloudflared sends its own hostname here, http://localhost:18098, behind its own Access
+# application. Only /mcp exists on this address; the PWA and /api/* stay on the family one.
+:18098 {
+	bind 127.0.0.1
+	handle /mcp {
+		reverse_proxy 127.0.0.1:{$API_PORT:18091}
+	}
+	handle {
+		respond 404
+	}
+}
+
 :18090 {
 	bind 127.0.0.1
 	# Not the event stream (`GET /api/events`): compressed, its signals could wait in the encoder's buffer.
@@ -16,6 +28,7 @@
 	handle /healthz {
 		reverse_proxy 127.0.0.1:{$API_PORT:18091}
 	}
+	# /mcp is not proxied here (it falls through to the PWA below): the external chat has its own address above.
 	handle /api/* {
 		reverse_proxy 127.0.0.1:{$API_PORT:18091}
 	}
