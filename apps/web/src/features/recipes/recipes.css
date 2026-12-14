@@ -161,6 +161,12 @@
   font-size: var(--font-size-sm);
 }
 
+/* Дългото име на уред е на няколко реда: ъглите на хапчето биха влезли в текста. */
+.badge.appliance-long {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+}
+
 /* Значка на уред с описание или упътване: докосва се и отваря панела му (useAppliancePanel). */
 .appliance-badge {
   display: inline-flex;
@@ -171,7 +177,8 @@
   min-block-size: var(--touch-target);
   padding: var(--space-1) var(--space-4);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-pill);
+  /* Хапче на един ред; на повече ъглите остават същите и не влизат в текста. */
+  border-radius: calc(var(--touch-target) / 2);
   background: var(--color-surface-2);
   color: var(--color-accent);
   font: inherit;
@@ -180,11 +187,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Името се вижда цяло (#419): дългото се пренася. */
 .appliance-badge__name {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 /* Описанието и упътването са обикновен текст: новите редове са тези, които човекът е написал. */
