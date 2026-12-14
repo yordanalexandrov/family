@@ -1,16 +1,22 @@
 import { z } from 'zod';
 import { refusalBody } from './error.js';
+import { removableTextSchema } from './removable-text.js';
 
-/** Longest name of an appliance: „вид (модел) — какво може / ограничение“. */
+/** Longest name of an appliance. A name is short („мултикукър“); those kept whole from before #419 may be longer. */
 export const APPLIANCE_NAME_MAX = 200;
 
+/** Longest description of an appliance. */
+export const APPLIANCE_DESCRIPTION_MAX = 500;
+
 /**
- * A special appliance of the household (GLOSSARY: Уред), household data changed from „Настройки“. `name` is in Bulgarian,
- * „вид (модел) — какво може / ограничение“; only enabled ones reach `recipe.suggest`.
+ * A special appliance of the household (GLOSSARY: Уред), household data changed from „Настройки“ or the external chat. `name` is
+ * short and in Bulgarian („мултикукър“); `description` is the model, what it can do and its limits, `null` without one.
+ * Only enabled ones reach the AI.
  */
 export const applianceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  description: z.string().nullable(),
   enabled: z.boolean(),
 });
 
@@ -29,16 +35,23 @@ export type ListedAppliance = z.infer<typeof listedApplianceSchema>;
  */
 export const createApplianceSchema = z.object({
   name: z.string().trim().min(1).max(APPLIANCE_NAME_MAX),
+  description: removableTextSchema(APPLIANCE_DESCRIPTION_MAX),
   enabled: z.boolean().default(true),
   recipeIds: z.array(z.uuid()).default([]),
 });
 
 export type CreateAppliance = z.infer<typeof createApplianceSchema>;
 
-/** `PUT /api/appliances/:id`: on or off. */
-export const updateApplianceSchema = z.object({
-  enabled: z.boolean(),
-});
+/** `PUT /api/appliances/:id`: changes only the given fields, at least one; `description: null` removes it. */
+export const updateApplianceSchema = z
+  .object({
+    name: createApplianceSchema.shape.name.optional(),
+    description: createApplianceSchema.shape.description,
+    enabled: z.boolean().optional(),
+  })
+  .refine((change) => Object.values(change).some((v) => v !== undefined), {
+    message: 'Подай поне едно от name, description и enabled',
+  });
 
 export type UpdateAppliance = z.infer<typeof updateApplianceSchema>;
 
@@ -64,7 +77,7 @@ export type RemovedApplianceResponse = z.infer<
   typeof removedApplianceResponseSchema
 >;
 
-/** 409 of `POST /api/appliances`: the household has an appliance with this name already, in any case. */
+/** 409 of `POST /api/appliances` and `PUT /api/appliances/:id`: the household has another appliance with this name already, in any case. */
 export const applianceExistsSchema = refusalBody(
   'conflict',
   'appliance_exists',

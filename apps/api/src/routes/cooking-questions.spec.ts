@@ -236,8 +236,13 @@ describe('POST /api/recipes/:id/questions', () => {
       history: [],
       question: QUESTION.question,
     });
-    expect(input?.appliances).toHaveLength(5);
-    expect(input?.appliances).not.toContain('пасатор');
+    expect(input?.appliances).toEqual([
+      'air fryer — Cosori CAF-R121-KEU',
+      'мултикукър — Ninja SmartLid OL750EU; готвене под налягане, на пара, бавно готвене, air fryer',
+      'sous vide',
+      'вакуум машина — само за сухи продукти, не за течности и маринати с течност',
+      'кухненски робот ×2 — Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+    ]);
   });
 
   it('is allowed without an acting user, as on the kiosk', async () => {

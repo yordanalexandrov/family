@@ -467,13 +467,13 @@ describe('RecipeView', () => {
     expect(screen.queryByText('Ястие')).not.toBeInTheDocument();
   });
 
-  it('рецепта за наш уред показва значка с краткото му име', async () => {
+  it('рецепта за наш уред показва значка с цялото му име', async () => {
     setUpDevice('phone', dani.id);
-    serveRecipe({ ...chickenWithRice, appliance: 'sous vide' });
+    serveRecipe({ ...chickenWithRice, appliance: 'грил (Tefal)' });
 
     renderApp(`/recipes/${chickenWithRice.id}`);
 
-    expect(await screen.findByText('🔌 sous vide')).toBeInTheDocument();
+    expect(await screen.findByText('🔌 грил (Tefal)')).toBeInTheDocument();
   });
 
   it('рецепта без уред няма значка', async () => {

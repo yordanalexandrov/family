@@ -1152,9 +1152,9 @@ describe('PUT /api/recipes/:id', () => {
 
   it('sets, changes and clears the appliance the recipe is for', async () => {
     const created = await createdRecipe(
-      recipeInput({ appliance: 'air fryer (Cosori CAF-R121-KEU)' }),
+      recipeInput({ appliance: 'air fryer' }),
     );
-    expect(created.appliance).toBe('air fryer (Cosori CAF-R121-KEU)');
+    expect(created.appliance).toBe('air fryer');
 
     const replace = (payload: object) =>
       app.inject({

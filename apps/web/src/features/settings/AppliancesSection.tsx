@@ -76,11 +76,24 @@ export function AppliancesSection() {
                   <span className="settings__choice-label">
                     {appliance.name}
                   </span>
+                  {appliance.description && (
+                    <span
+                      id={`appliance-description-${appliance.id}`}
+                      className="settings__choice-description"
+                    >
+                      {appliance.description}
+                    </span>
+                  )}
                 </span>
                 <input
                   type="checkbox"
                   role="switch"
                   aria-label={appliance.name}
+                  aria-describedby={
+                    appliance.description
+                      ? `appliance-description-${appliance.id}`
+                      : undefined
+                  }
                   checked={appliance.enabled}
                   aria-checked={appliance.enabled}
                   onChange={(event) =>
@@ -139,6 +152,7 @@ export function AppliancesSection() {
                 addAppliance.mutate(
                   {
                     name: removed.appliance.name,
+                    description: removed.appliance.description,
                     enabled: removed.appliance.enabled,
                     recipeIds: removed.recipeIds,
                   },

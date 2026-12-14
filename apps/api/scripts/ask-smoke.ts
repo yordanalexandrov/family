@@ -15,7 +15,7 @@
 // steps the agent sees never changes (steps are never added or removed), and a mismatch is a failure.
 // Without `--recipe` the recipe is the fixture `cooking-ask.input.json` (for 4, shown for 2). `--recipe` is a recipe as
 // `GET /api/recipes/:id` answers it (the body or its `recipe`), built into the input as the api does
-// (`cookingAskInput`) with the enabled appliances of the seed; `--servings` and `--step` (from 1) are then the
+// (`cookingAskInput`) with the household appliances (`household-appliances.ts`); `--servings` and `--step` (from 1) are then the
 // screen's, and `--components` the counters of its components on the screen (GLOSSARY: Компонент, #326), by index,
 // as Готвене sends them; without it a component is at the counter Готвене starts it with. `--expect` is a pattern
 // (a regular expression, case-insensitive) every answer must match, e.g. the amount of pesto for the counter.
@@ -40,6 +40,7 @@ import { z } from 'zod';
 import { loadOpenClawConfig } from '../src/config.js';
 import { createOpenClawClient } from '../src/openclaw/client.js';
 import { cookingAskInput } from '../src/services/cooking-questions.js';
+import { HOUSEHOLD_APPLIANCES } from './household-appliances.js';
 
 const USAGE = `Usage: pnpm --filter api ask:smoke -- [--recipe <file.json>] [--servings N] [--components N,N] [--step N] [--question "…" ...] [--expect <pattern>] [--chain] [--repeat N] [--save out.json]
   no options          the built-in cases on the fixture recipe
@@ -242,16 +243,6 @@ const chains: Chain[] = values.question
       chain.map((each) => ({ ...each, step: step ?? each.step })),
     );
 
-/** The appliances of the seed (`drizzle/0023_seed_appliances.sql`), all enabled, for a recipe from `--recipe`. */
-const SEED_APPLIANCES = [
-  'air fryer (Cosori CAF-R121-KEU)',
-  'мултикукър (Ninja SmartLid OL750EU) — готвене под налягане, на пара, бавно готвене, air fryer',
-  'sous vide',
-  'вакуум машина — само за сухи продукти, не за течности и маринати с течност',
-  'кухненски робот ×2 (Bosch MUM5, Philips 7778) — месене, разбиване, рендосване, нарязване',
-  'пасатор',
-];
-
 type History = CookingAskInput['history'];
 
 /** The fixture's steps with the changes applied in this chain (as the api does): the new text marked `changed`. */
@@ -322,7 +313,7 @@ async function inputFor(): Promise<{
           servings: servings ?? recipe.servings,
           components,
         },
-        SEED_APPLIANCES,
+        HOUSEHOLD_APPLIANCES,
         history,
         applied,
       ),

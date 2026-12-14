@@ -27,7 +27,7 @@ import { type Action, ActionBar } from '../../components/ActionBar';
 import { ErrorBox } from '../../components/ErrorBox';
 import { Field } from '../../components/Field';
 import { move } from '../../lib/move';
-import { applianceShortName, useAppliances } from '../appliances/queries';
+import { useAppliances } from '../appliances/queries';
 import { PreparationField } from '../preparation/PreparationField';
 import { preparationToValues } from '../preparation/preparation-values';
 import { StepPhotoImage } from '../step-photos/StepPhotoThumbnail';
@@ -813,7 +813,7 @@ export function RecipeForm({
                 <option value="">Без уред</option>
                 {applianceNames.map((name) => (
                   <option key={name} value={name}>
-                    {applianceShortName(name)}
+                    {name}
                   </option>
                 ))}
               </select>

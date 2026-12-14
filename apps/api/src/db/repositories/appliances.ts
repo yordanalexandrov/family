@@ -10,6 +10,7 @@ export const APPLIANCE_NAME_UNIQUE = 'appliance_name_unique';
 const columns = {
   id: appliance.id,
   name: appliance.name,
+  description: appliance.description,
   enabled: appliance.enabled,
 };
 
@@ -23,16 +24,18 @@ export function listAppliances(db: DbExecutor): Promise<ListedAppliance[]> {
     .orderBy(asc(appliance.createdAt), asc(appliance.id));
 }
 
-/** The names of the enabled appliances, in their order: what `recipe.suggest` gets. */
-export async function listEnabledApplianceNames(
+/** An enabled appliance as the AI reads it. */
+export type EnabledAppliance = Pick<Appliance, 'name' | 'description'>;
+
+/** The enabled appliances, in their order: what the AI gets. */
+export function listEnabledAppliances(
   db: DbExecutor,
-): Promise<string[]> {
-  const rows = await db
-    .select({ name: appliance.name })
+): Promise<EnabledAppliance[]> {
+  return db
+    .select({ name: appliance.name, description: appliance.description })
     .from(appliance)
     .where(eq(appliance.enabled, true))
     .orderBy(asc(appliance.createdAt), asc(appliance.id));
-  return rows.map((row) => row.name);
 }
 
 /** The appliance with this name in any case, as {@link APPLIANCE_NAME_UNIQUE} compares them. */
@@ -65,7 +68,7 @@ export async function holdApplianceByName(
 
 export async function insertAppliance(
   db: DbExecutor,
-  values: { name: string; enabled: boolean },
+  values: { name: string; description?: string | null; enabled: boolean },
 ): Promise<Appliance> {
   const [row] = await db.insert(appliance).values(values).returning(columns);
   if (!row) {
@@ -90,11 +93,18 @@ export async function lockAppliance(
   return row;
 }
 
+/** The fields to change; `description: null` removes it. */
+export interface ApplianceChange {
+  name?: string;
+  description?: string | null;
+  enabled?: boolean;
+}
+
 /** Changes the given fields; `undefined` when there is no such appliance. */
 export async function updateAppliance(
   db: DbExecutor,
   id: string,
-  values: { name?: string; enabled?: boolean },
+  values: ApplianceChange,
 ): Promise<Appliance | undefined> {
   const [row] = await db
     .update(appliance)

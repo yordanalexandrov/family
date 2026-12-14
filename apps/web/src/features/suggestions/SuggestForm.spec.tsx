@@ -233,18 +233,22 @@ describe('SuggestForm', () => {
     setUpDevice('phone', dani.id);
     serveRequests();
     serveAppliances(
-      seedAppliances.map((appliance) =>
-        appliance.name === 'sous vide'
-          ? { ...appliance, enabled: false }
-          : appliance,
-      ),
+      seedAppliances.map((appliance) => {
+        if (appliance.name === 'sous vide') {
+          return { ...appliance, enabled: false };
+        }
+        // Име, запазено цяло, защото краткото съвпада с друго.
+        return appliance.name === 'пасатор'
+          ? { ...appliance, name: 'пасатор (Bosch)' }
+          : appliance;
+      }),
     );
 
     renderApp('/recipes/suggest');
 
     const line = await screen.findByText(/^Уреди:/);
     expect(line).toHaveTextContent(
-      'Уреди: air fryer, мултикукър, вакуум машина, кухненски робот ×2, пасатор — предпочитани',
+      'Уреди: air fryer, мултикукър, вакуум машина, кухненски робот ×2, пасатор (Bosch) — предпочитани',
     );
     expect(
       screen.getByRole('link', { name: 'Промени уредите' }),

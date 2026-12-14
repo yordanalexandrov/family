@@ -52,16 +52,25 @@ async function byName(start: string): Promise<ListedAppliance> {
 }
 
 describe('/api/appliances', () => {
-  it('lists the household appliances of the data migration, all enabled, in their order', async () => {
+  it('lists the household appliances of the data migrations, with short names and descriptions, all enabled, in their order', async () => {
     const appliances = await list();
 
-    expect(appliances.map((a) => a.name)).toEqual([
-      'air fryer (Cosori CAF-R121-KEU)',
-      'мултикукър (Ninja SmartLid OL750EU) — готвене под налягане, на пара, бавно готвене, air fryer',
-      'sous vide',
-      'вакуум машина — само за сухи продукти, не за течности и маринати с течност',
-      'кухненски робот ×2 (Bosch MUM5, Philips 7778) — месене, разбиване, рендосване, нарязване',
-      'пасатор',
+    expect(appliances.map((a) => [a.name, a.description])).toEqual([
+      ['air fryer', 'Cosori CAF-R121-KEU'],
+      [
+        'мултикукър',
+        'Ninja SmartLid OL750EU; готвене под налягане, на пара, бавно готвене, air fryer',
+      ],
+      ['sous vide', null],
+      [
+        'вакуум машина',
+        'само за сухи продукти, не за течности и маринати с течност',
+      ],
+      [
+        'кухненски робот ×2',
+        'Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+      ],
+      ['пасатор', null],
     ]);
     expect(appliances.every((a) => a.enabled)).toBe(true);
   });
@@ -76,6 +85,7 @@ describe('/api/appliances', () => {
     expect(applianceResponseSchema.parse(off.json()).appliance).toEqual({
       id: sousVide.id,
       name: 'sous vide',
+      description: null,
       enabled: false,
     });
     expect((await byName('sous vide')).enabled).toBe(false);
@@ -101,6 +111,64 @@ describe('/api/appliances', () => {
     expect(off.json().appliance).toMatchObject({ name: 'уок', enabled: false });
   });
 
+  it('keeps a description, and a change touches only what it is given', async () => {
+    const created = await inject('POST', '/api/appliances', {
+      name: 'грил',
+      description: '  Tefal OptiGrill; до 6 порции  ',
+    });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json().appliance;
+    const change = async (payload: object) => {
+      const response = await inject('PUT', `/api/appliances/${id}`, payload);
+      expect(response.statusCode).toBe(200);
+      const { appliance } = applianceResponseSchema.parse(response.json());
+      expect(await byName(appliance.name)).toEqual({
+        ...appliance,
+        recipeCount: 0,
+      });
+      return appliance;
+    };
+
+    expect(await change({ enabled: false })).toEqual({
+      id,
+      name: 'грил',
+      description: 'Tefal OptiGrill; до 6 порции',
+      enabled: false,
+    });
+    expect(await change({ name: 'контактен грил' })).toEqual({
+      id,
+      name: 'контактен грил',
+      description: 'Tefal OptiGrill; до 6 порции',
+      enabled: false,
+    });
+    expect((await change({ description: 'до 4 порции' })).description).toBe(
+      'до 4 порции',
+    );
+    expect(await change({ description: null })).toEqual({
+      id,
+      name: 'контактен грил',
+      description: null,
+      enabled: false,
+    });
+  });
+
+  it('refuses a change of nothing, a too long description and a name of another appliance', async () => {
+    const sousVide = await byName('sous vide');
+    const put = (payload: object) =>
+      inject('PUT', `/api/appliances/${sousVide.id}`, payload);
+
+    expect((await put({})).statusCode).toBe(400);
+    expect((await put({ description: 'о'.repeat(501) })).statusCode).toBe(400);
+    const taken = await put({ name: 'Пасатор', description: 'ново' });
+
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toMatchObject({
+      error: 'conflict',
+      code: 'appliance_exists',
+    });
+    expect(await byName('sous vide')).toEqual(sousVide);
+  });
+
   it('refuses a blank name and one the household already has (any case)', async () => {
     expect(
       (await inject('POST', '/api/appliances', { name: '   ' })).statusCode,
@@ -123,7 +191,12 @@ describe('/api/appliances', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      appliance: { id: blender.id, name: 'пасатор', enabled: true },
+      appliance: {
+        id: blender.id,
+        name: 'пасатор',
+        description: null,
+        enabled: true,
+      },
       recipeIds: [],
     });
     expect((await list()).map((a) => a.name)).not.toContain('пасатор');
@@ -274,5 +347,80 @@ describe('the migration to a link from the recipe', () => {
     });
     expect(await readRecipe(unknown.id)).toEqual(unknown);
     expect(await readRecipe(none.id)).toEqual(none);
+  });
+});
+
+describe('the migration to a short name and a description', () => {
+  /** An appliance as it was before: everything in its name. */
+  async function old(name: string): Promise<string> {
+    const response = await inject('POST', '/api/appliances', { name });
+    expect(response.statusCode).toBe(201);
+    return response.json().appliance.id;
+  }
+
+  async function migrated(id: string) {
+    const found = (await list()).find((appliance) => appliance.id === id);
+    return [found?.name, found?.description];
+  }
+
+  it.each([
+    ['грил (Tefal GC712) — до 6 порции', 'грил', 'Tefal GC712; до 6 порции'],
+    ['грил (Tefal GC712)', 'грил', 'Tefal GC712'],
+    ['грил — до 6 порции', 'грил', 'до 6 порции'],
+    ['грил', 'грил', null],
+    [
+      'грил — до 6 порции (по 100 г) — без риба',
+      'грил',
+      'до 6 порции (по 100 г) — без риба',
+    ],
+    [
+      'грил (Tefal (2024)) — до 6 порции (по 100 г)',
+      'грил',
+      'Tefal (2024); до 6 порции (по 100 г)',
+    ],
+    ['грил (Tefal) до 6 порции', 'грил', 'Tefal; до 6 порции'],
+    ['грил (Tefal — до 6 порции', 'грил', 'Tefal — до 6 порции'],
+    ['грил-тостер', 'грил-тостер', null],
+  ])('splits „%s“', async (before, name, description) => {
+    const id = await old(before);
+
+    await rerunMigration(testDb(), '_seed_appliance_descriptions');
+
+    expect(await migrated(id)).toEqual([name, description]);
+  });
+
+  it('keeps the whole names of appliances whose short ones are the same in any case', async () => {
+    const ids = [];
+    for (const name of [
+      'грил (Tefal)',
+      'Грил — за навън',
+      'тостер',
+      'Тостер (Bosch)',
+      'уок (Ikea)',
+    ]) {
+      ids.push(await old(name));
+    }
+
+    await rerunMigration(testDb(), '_seed_appliance_descriptions');
+
+    expect(await Promise.all(ids.map(migrated))).toEqual([
+      ['грил (Tefal)', null],
+      ['Грил — за навън', null],
+      ['тостер', null],
+      ['Тостер (Bosch)', null],
+      ['уок', 'Ikea'],
+    ]);
+  });
+
+  it('leaves the recipe at its appliance, as no edit of its', async () => {
+    await old('грил (Tefal)');
+    const before = await createRecipe('Картофи', 'грил (Tefal)');
+
+    await rerunMigration(testDb(), '_seed_appliance_descriptions');
+
+    expect(await readRecipe(before.id)).toEqual({
+      ...before,
+      appliance: 'грил',
+    });
   });
 });

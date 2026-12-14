@@ -12,8 +12,17 @@ import { ConflictError } from '../../services/errors.js';
 import { withKnownId } from '../known-id.js';
 import { defineTool, READ_ONLY, type ToolGroup, WRITES } from '../tool.js';
 
-const { name: applianceName, enabled: applianceEnabled } =
-  createApplianceSchema.shape;
+const {
+  name: applianceName,
+  description: applianceDescription,
+  enabled: applianceEnabled,
+} = createApplianceSchema.shape;
+
+const NAME =
+  'Кратко име на вида, без модел и възможности: „мултикукър“, „вакуум машина“.';
+
+const DESCRIPTION =
+  'Модел, какво може и ограничения, напр. „Ninja OL750; готвене под налягане, на пара“.';
 
 const applianceId = z.uuid().describe('id от list_appliances');
 
@@ -49,9 +58,9 @@ async function withFreeName<T>(
 /** GLOSSARY: Уред. */
 export const applianceTools: ToolGroup = {
   topic: 'Уреди',
-  instructions: `Това са специалните кухненски уреди вкъщи. Рецепта се пише само за включен уред (\`enabled: true\`); изключеният сега не се ползва.
+  instructions: `Специалните кухненски уреди вкъщи. Рецепта се пише само за включен уред (\`enabled: true\`) и според описанието му.
 
-Името е „вид (модел) — какво може / ограничение“, напр. „мултикукър (Ninja OL750) — готвене под налягане, на пара“; моделът и останалото са по избор. Фурната, котлонът и обикновените съдове не са уреди.
+Името е кратко („мултикукър“), моделът, какво може и ограниченията са в \`description\`. Фурната, котлонът и обикновените съдове не са уреди.
 
 Преди изтриване назови уреда и колко рецепти остават без него и изчакай „да“. Добавяй, преименувай, включвай и изключвай без въпрос.`,
   tools: [
@@ -59,7 +68,7 @@ export const applianceTools: ToolGroup = {
       name: 'list_appliances',
       title: 'Уреди',
       description:
-        'Всички уреди на семейството: id, име („вид (модел) — какво може / ограничение“), дали е включен (`enabled`) и колко рецепти са за него, с архивираните (`recipeCount`).',
+        'Всички уреди на семейството: id, име, описание (`description`: модел, какво може, ограничения; null, ако няма), дали е включен (`enabled`) и колко рецепти са за него, с архивираните (`recipeCount`).',
       input: z.strictObject({}),
       annotations: READ_ONLY,
       run: async ({ db }) => ({ appliances: await getAppliances(db) }),
@@ -70,9 +79,8 @@ export const applianceTools: ToolGroup = {
       description:
         'Добавя уред и го връща. Име, което вече го има (без значение от главни и малки букви), се отказва със съществуващия уред.',
       input: z.strictObject({
-        name: applianceName.describe(
-          '„вид (модел) — какво може / ограничение“',
-        ),
+        name: applianceName.describe(NAME),
+        description: applianceDescription.describe(DESCRIPTION),
         enabled: applianceEnabled.describe('Дали се ползва сега'),
       }),
       annotations: WRITES,
@@ -88,32 +96,31 @@ export const applianceTools: ToolGroup = {
       name: 'update_appliance',
       title: 'Промяна на уред',
       description:
-        'Включва, изключва или преименува уред; сменя само подадените полета. Новото име се вижда и в рецептите за уреда. Име на друг уред се отказва.',
+        'Преименува уред, сменя описанието му, включва го или го изключва; сменя само подадените полета. Връща уреда и предишния (`previous`). Новото име се вижда и в рецептите за уреда. Име на друг уред се отказва.',
       input: z
         .strictObject({
           applianceId,
-          name: applianceName
-            .optional()
-            .describe(
-              'Цялото ново име, с това от старото, което остава вярно: „вид (модел) — какво може / ограничение“',
-            ),
+          name: applianceName.optional().describe(NAME),
+          description: applianceDescription.describe(
+            `${DESCRIPTION} Целият нов текст, с това от стария, което остава вярно; null го маха.`,
+          ),
           enabled: z.boolean().optional().describe('Дали се ползва сега'),
         })
         .refine(
-          ({ name, enabled }) => name !== undefined || enabled !== undefined,
-          'Подай `name`, `enabled` или и двете.',
+          ({ name, description, enabled }) =>
+            name !== undefined ||
+            description !== undefined ||
+            enabled !== undefined,
+          'Подай поне едно от `name`, `description` и `enabled`.',
         ),
       annotations: WRITES,
       run: async ({ db, about }, { applianceId, ...change }) => {
         about({ applianceId });
         const write = () =>
           knownAppliance(changeAppliance(db, applianceId, change));
-        return {
-          appliance:
-            change.name === undefined
-              ? await write()
-              : await withFreeName(db, change.name, write),
-        };
+        return change.name === undefined
+          ? write()
+          : withFreeName(db, change.name, write);
       },
     }),
     defineTool({

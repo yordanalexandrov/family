@@ -11,7 +11,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { ErrorBox } from '../../components/ErrorBox';
-import { applianceShortName, useAppliances } from '../appliances/queries';
+import { useAppliances } from '../appliances/queries';
 import { TagChips, TimeChips, toggled } from '../recipes/TagChips';
 import { MealContext } from './MealContext';
 import { slotLabel } from './messages';
@@ -144,7 +144,7 @@ function AppliancesLine() {
   }
   const names = appliances.data
     .filter((appliance) => appliance.enabled)
-    .map((appliance) => applianceShortName(appliance.name));
+    .map((appliance) => appliance.name);
   return (
     <p className="suggest-form__appliances">
       <span>

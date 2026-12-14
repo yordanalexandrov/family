@@ -7,6 +7,7 @@ import type { Db } from '../db/client.js';
 import { isUniqueViolation } from '../db/errors.js';
 import {
   APPLIANCE_NAME_UNIQUE,
+  type ApplianceChange,
   deleteAppliance,
   findApplianceByName,
   insertAppliance,
@@ -55,21 +56,25 @@ export function addAppliance(
 }
 
 /**
- * Turns an appliance on or off and/or renames it. The recipes point at it, so they show the new name; recipe suggestions
- * keep the old one. A name of another appliance, in any case, is a `ConflictError` `appliance_exists`.
+ * Changes the given fields of an appliance (`description: null` removes it) and returns it with how it was before. The
+ * recipes point at it, so they show the new name; recipe suggestions keep the old one. A name of another appliance, in
+ * any case, is a `ConflictError` `appliance_exists`.
  */
-export async function changeAppliance(
+export function changeAppliance(
   db: Db,
   id: string,
-  change: { name?: string; enabled?: boolean },
-): Promise<Appliance> {
-  const appliance = await refusingTakenName(() =>
-    updateAppliance(db, id, change),
+  change: ApplianceChange,
+): Promise<{ appliance: Appliance; previous: Appliance }> {
+  return refusingTakenName(() =>
+    db.transaction(async (tx) => {
+      const previous = await lockAppliance(tx, id);
+      const appliance = previous && (await updateAppliance(tx, id, change));
+      if (!appliance) {
+        throw notFound();
+      }
+      return { appliance, previous };
+    }),
   );
-  if (!appliance) {
-    throw notFound();
-  }
-  return appliance;
 }
 
 /** Returns the removed appliance and the ids of the recipes, the archived too, that are now without one. */

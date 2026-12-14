@@ -2,7 +2,7 @@
 
 ## Overview
 
-SQL миграциите на базата (55 файла, `0000_users.sql` … `0054_recipe_appliance_id.sql`), генерирани от `drizzle-kit generate` по `src/db/schema`. Има и custom data миграции, писани на ръка. API-то ги прилага при старт (`src/db/migrate.ts:runMigrations`) по реда на журнала `meta/_journal.json`. `meta/` е служебна папка на drizzle-kit (snapshots и журнал).
+SQL миграциите на базата (57 файла, `0000_users.sql` … `0056_seed_appliance_descriptions.sql`), генерирани от `drizzle-kit generate` по `src/db/schema`. Има и custom data миграции, писани на ръка. API-то ги прилага при старт (`src/db/migrate.ts:runMigrations`) по реда на журнала `meta/_journal.json`. `meta/` е служебна папка на drizzle-kit (snapshots и журнал).
 
 ## Interface
 
@@ -14,6 +14,7 @@ SQL миграциите на базата (55 файла, `0000_users.sql` … 
   - `0003_seed_ingredients.sql` – Продуктите от `src/db/seed/ingredients.json`, генерирани с `db:seed-ingredients`.
   - `0023_seed_appliances.sql` – Уредите, които преди #176 бяха константата `APPLIANCES` в `packages/shared`.
   - `0040_seed_app_user.sql` – служебният потребител Рецептурко (роля `app`, ADR-0014) с фиксиран UUID.
+  - `0056_seed_appliance_descriptions.sql` – дели старото име на уреда („вид (модел) — какво може“) на кратко име и описание (колоната е от `0055`), а чакащите предложения получават краткото име. Уреди с еднакво кратко име запазват цялото си. `_seed_` в името е, за да мине в specs пак след `0023`.
 - Преобразуващи миграции:
   - `0007_suggestion_slots_times.sql` – един слот става списък.
   - `0020_shopping_item_per_ingredient.sql` – по един изчислен ред на продукт.
@@ -27,7 +28,7 @@ SQL миграциите на базата (55 файла, `0000_users.sql` … 
 ## Invariants
 
 - `0003_seed_ingredients.sql` (коментар) – генериран е, не се редактира на ръка; идемпотентен е по каноничното име. Приложена миграция не се пренаписва: новите продукти влизат в нова миграция (`src/db/seed/ingredients.ts`).
-- `0001_seed_users.sql`, `0003_seed_ingredients.sql`, `0023_seed_appliances.sql`, `0040_seed_app_user.sql` – идемпотентни (`ON CONFLICT DO NOTHING`), защото specs пускат отново всяка `<n>_seed_*` миграция (`src/db/seed/migrations.ts:dataMigrations`, `DATA_MIGRATION_TAG`).
+- `0001_seed_users.sql`, `0003_seed_ingredients.sql`, `0023_seed_appliances.sql`, `0040_seed_app_user.sql` – идемпотентни (`ON CONFLICT DO NOTHING`; `0056` не сменя вече разделено име), защото specs пускат отново всяка `<n>_seed_*` миграция (`src/db/seed/migrations.ts:dataMigrations`, `DATA_MIGRATION_TAG`).
 - `0033_shopping_meal_listed.sql` (коментар) – също `ON CONFLICT DO NOTHING`, за да може да мине отново над вече добавени редове; specs не я пускат отново.
 - `0012_menu_proposal_trigger.sql` – `CHECK` `trigger in ('user', 'schedule')` и `trigger <> 'user' or requested_by is not null`.
 - `0014_recipe_rating.sql` – `CHECK` `rating between 1 and 5`.

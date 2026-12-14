@@ -42,6 +42,25 @@ describe('Настройки → Уреди', () => {
     expect(api.appliances[2]?.enabled).toBe(false);
   });
 
+  it('описанието е под името; уред без описание е само с името', async () => {
+    serveAppliances();
+    renderApp('/settings');
+
+    const section = await findSection();
+    const robot = await within(section).findByRole('switch', {
+      name: 'кухненски робот ×2',
+    });
+    expect(robot).toHaveAccessibleDescription(
+      'Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+    );
+    expect(
+      within(section).getByText('само за сухи продукти', { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByRole('switch', { name: 'пасатор' }),
+    ).not.toHaveAccessibleDescription();
+  });
+
   it('„Добави уред“ праща името и уредът се появява последен, включен', async () => {
     const api = serveAppliances();
     const user = userEvent.setup();
@@ -73,11 +92,13 @@ describe('Настройки → Уреди', () => {
     ).toHaveValue('');
   });
 
-  it('махането праща DELETE и „Върни“ връща уреда със същото име, състояние и рецепти', async () => {
+  it('махането праща DELETE и „Върни“ връща уреда със същото име, описание, състояние и рецепти', async () => {
     const recipeIds = ['c0000000-0000-4000-8000-000000000001'];
     const api = serveAppliances(
       seedAppliances.map((a) =>
-        a.id === sousVide?.id ? { ...a, enabled: false } : a,
+        a.id === sousVide?.id
+          ? { ...a, enabled: false, description: 'Anova; до 95 °C' }
+          : a,
       ),
       recipeIds,
     );
@@ -106,7 +127,12 @@ describe('Настройки → Уреди', () => {
       {
         method: 'POST',
         path: '/api/appliances',
-        body: { name: 'sous vide', enabled: false, recipeIds },
+        body: {
+          name: 'sous vide',
+          description: 'Anova; до 95 °C',
+          enabled: false,
+          recipeIds,
+        },
       },
     ]);
   });

@@ -6,7 +6,7 @@
 // `--comment "Автор: текст"` (any number of them) asks as from a menu meal (GLOSSARY: Разговор): the meal is next
 // Wednesday's dinner of `--current` (a recipe title), with these comments as its thread; read the `why` against it.
 //   pnpm --filter api suggest:smoke -- --slots lunch,dinner [--times 0-15,15-30] [--tags batch,quick] [--hint "..."] [--current "..." --comment "Поли: ..."] [--no-component] [--repeat N] [--save out.json]
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import {
   preparationKind,
@@ -20,8 +20,8 @@ import {
 import { z } from 'zod';
 import { loadOpenClawConfig } from '../src/config.js';
 import seed from '../src/db/seed/ingredients.json' with { type: 'json' };
-import { migrationPath } from '../src/db/seed/migrations.js';
 import { createOpenClawClient } from '../src/openclaw/client.js';
+import { HOUSEHOLD_APPLIANCES } from './household-appliances.js';
 
 const { values } = parseArgs({
   // pnpm passes the `--` of `pnpm … suggest:smoke -- --slots lunch` through.
@@ -116,31 +116,13 @@ if (!client) {
   process.exit(2);
 }
 
-// The household appliances of the data migration (GLOSSARY: Уред), the enabled ones: the second string of each row.
-// Every row has to match: a changed row format stops the smoke instead of asking with fewer appliances.
-const seedRows = (
-  await readFile(migrationPath('0023_seed_appliances'), 'utf8')
-).match(/^\s*\('.*$/gm);
-const parsedRows = (seedRows ?? []).map((row) =>
-  /^\s*\('[^']+', '([^']+)', (true|false),/.exec(row),
-);
-if (parsedRows.length === 0 || parsedRows.some((row) => row === null)) {
-  process.stderr.write(
-    `Cannot read the appliances of 0023_seed_appliances.sql (${parsedRows.length} rows); update the parser in suggest-smoke.ts.\n`,
-  );
-  process.exit(2);
-}
-const appliances = parsedRows
-  .filter((row) => row?.[2] === 'true')
-  .map((row) => row?.[1] as string);
-
 // The context the api would add: the seed ingredients, an empty registry and the household appliances.
 const input: RecipeSuggestInput = {
   ...params.data,
   ...(meal ? { meal } : {}),
   existingRecipeTitles: [],
   ingredientNames: seed.ingredients.map((ingredient) => ingredient.name),
-  appliances,
+  appliances: HOUSEHOLD_APPLIANCES,
 };
 
 /** A step that names a temperature: its degrees are compared with the oven of the preparation. */

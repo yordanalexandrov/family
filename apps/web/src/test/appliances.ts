@@ -32,6 +32,7 @@ export function serveAppliances(
     http.post('/api/appliances', async ({ request }) => {
       const body = (await request.json()) as {
         name: string;
+        description?: string | null;
         enabled?: boolean;
         recipeIds?: string[];
       };
@@ -39,6 +40,7 @@ export function serveAppliances(
       const appliance: Appliance = {
         id: `b0000000-0000-4000-8000-${String(next++).padStart(12, '0')}`,
         name: body.name.trim(),
+        description: body.description ?? null,
         enabled: body.enabled ?? true,
       };
       api.appliances.push({
