@@ -121,3 +121,25 @@ export function waitingForLock(db: Db, count: number): Promise<void> {
     { timeout: 3_000, interval: 20 },
   );
 }
+
+/**
+ * Starts `first`, which must stop at the row of recipe `heldId`, and only then `second`, which must wait for `first`;
+ * both go on once the row is let go. Answers what they answered.
+ */
+export async function overlapping<A, B>(
+  db: Db,
+  heldId: string,
+  first: () => PromiseLike<A>,
+  second: () => PromiseLike<B>,
+): Promise<[A, B]> {
+  const running = await db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from recipe where id = ${heldId} for update`);
+    // `inject` sends nothing until it is awaited, hence `Promise.resolve`.
+    const started = Promise.resolve(first());
+    await waitingForLock(db, 1);
+    const next = Promise.resolve(second());
+    await waitingForLock(db, 2);
+    return [started, next] as const;
+  });
+  return Promise.all(running);
+}

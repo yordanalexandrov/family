@@ -9,7 +9,12 @@ import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildTestApp } from '../test/app.js';
-import { rerunMigration, testDb } from '../test/db.js';
+import {
+  overlapping,
+  rerunMigration,
+  testDb,
+  waitingForLock,
+} from '../test/db.js';
 import { DANI } from '../test/users.js';
 
 let app: FastifyInstance;
@@ -191,6 +196,29 @@ describe('/api/appliances', () => {
       code: 'appliance_exists',
     });
     expect(await byName('sous vide')).toEqual(sousVide);
+  });
+
+  it('gives a name to one of two appliances renamed to it at the same time', async () => {
+    const ids = [(await byName('sous vide')).id, (await byName('пасатор')).id];
+
+    // Holds both, so neither change can finish before the other has started.
+    const changes = await app.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from appliance for update`);
+      const started = ['Грил', 'грил'].map((name, index) =>
+        Promise.resolve(
+          inject('PUT', `/api/appliances/${ids[index]}`, { name }),
+        ),
+      );
+      await waitingForLock(app.db, 2);
+      return started;
+    });
+    const responses = await Promise.all(changes);
+
+    const refused = responses.find((r) => r.statusCode === 409);
+    expect(responses.map((r) => r.statusCode).toSorted()).toEqual([200, 409]);
+    expect(refused?.json()).toMatchObject({ code: 'appliance_exists' });
+    const names = (await list()).map((a) => a.name.toLowerCase());
+    expect(names.filter((name) => name === 'грил')).toHaveLength(1);
   });
 
   it('keeps a manual of up to 4000 characters with its new lines, changes only it and clears it with null', async () => {
@@ -397,6 +425,65 @@ describe('the recipes of an appliance', () => {
     expect(await readRecipe(archived.id)).toEqual(archived);
     expect(await readRecipe(soup.id)).toEqual(changed.json().recipe);
     expect(await byName('sous vide')).toMatchObject({ manual, recipeCount: 2 });
+  });
+});
+
+describe('an appliance deleted while a recipe for it is being written', () => {
+  const remove = (id: string) => () =>
+    inject('DELETE', `/api/appliances/${id}`);
+
+  it('is taken off a new recipe written first, which comes back with „Върни“', async () => {
+    const sousVide = await byName('sous vide');
+    const sauce = await createRecipe('Сос');
+
+    const [written, removed] = await overlapping(
+      app.db,
+      sauce.id,
+      () =>
+        inject('POST', '/api/recipes', {
+          ...recipe('Картофи', 'sous vide'),
+          linkedRecipes: [{ id: sauce.id }],
+        }),
+      remove(sousVide.id),
+    );
+
+    expect(written.statusCode).toBe(201);
+    const { id } = written.json().recipe;
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json().recipeIds).toEqual([id]);
+    expect(await readRecipe(id)).not.toHaveProperty('appliance');
+  });
+
+  it('is taken off a recipe changed to it first', async () => {
+    const sousVide = await byName('sous vide');
+    const { id } = await createRecipe('Картофи');
+
+    const [written, removed] = await overlapping(
+      app.db,
+      id,
+      () => inject('PUT', `/api/recipes/${id}`, recipe('Картофи', 'sous vide')),
+      remove(sousVide.id),
+    );
+
+    expect(written.statusCode).toBe(200);
+    expect(removed.json().recipeIds).toEqual([id]);
+    expect(await readRecipe(id)).not.toHaveProperty('appliance');
+  });
+
+  it('refuses a recipe written after it', async () => {
+    const sousVide = await byName('sous vide');
+    const held = await createRecipe('Стари картофи', 'sous vide');
+
+    const [removed, written] = await overlapping(
+      app.db,
+      held.id,
+      remove(sousVide.id),
+      () => inject('POST', '/api/recipes', recipe('Картофи', 'sous vide')),
+    );
+
+    expect(removed.statusCode).toBe(200);
+    expect(written.statusCode).toBe(400);
+    expect(written.json()).toMatchObject({ error: 'invalid_reference' });
   });
 });
 

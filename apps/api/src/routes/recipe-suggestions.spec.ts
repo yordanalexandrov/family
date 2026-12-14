@@ -15,7 +15,7 @@ import { recipe } from '../db/schema/food.js';
 import type { CloudflareAccessOptions } from '../plugins/cloudflare-access.js';
 import { changeAppliance, removeAppliance } from '../services/appliances.js';
 import { buildTestApp } from '../test/app.js';
-import { rerunMigration, testDb } from '../test/db.js';
+import { overlapping, rerunMigration, testDb } from '../test/db.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -901,6 +901,114 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
     }
 
     expect(taken).toEqual(['sous vide', undefined, undefined]);
+  });
+
+  describe('while its appliance is being deleted', () => {
+    const NAME = 'sous vide';
+
+    /** A suggestion for the appliance with what the client sends, the appliance's id and a recipe that already has it. */
+    async function suggested() {
+      const fixture = suggestFixture();
+      const suggestions = fixture.suggestions.map((s) => ({
+        ...s,
+        appliance: NAME,
+      }));
+      openclaw.use(
+        http.post(CHAT_COMPLETIONS_URL, () =>
+          HttpResponse.json(
+            completion(JSON.stringify({ ...fixture, suggestions })),
+          ),
+        ),
+      );
+      const suggestion = await aSuggestion();
+      const { appliances } = (
+        await app.inject({ method: 'GET', url: '/api/appliances', headers })
+      ).json() as { appliances: { id: string; name: string }[] };
+      const stored = await app.inject({
+        method: 'POST',
+        url: '/api/recipes',
+        headers,
+        payload: {
+          title: 'Стари картофи',
+          servings: 4,
+          steps: [{ text: 'Изпечи.' }],
+          tags: [],
+          ingredients: [],
+          appliance: NAME,
+        },
+      });
+      expect(stored.statusCode).toBe(201);
+      return {
+        suggestion,
+        input: await editedInput(suggestion),
+        applianceId: appliances.find((a) => a.name === NAME)?.id ?? '',
+        recipeId: stored.json().recipe.id as string,
+      };
+    }
+
+    const remove = (id: string) => () =>
+      app.inject({ method: 'DELETE', url: `/api/appliances/${id}`, headers });
+
+    it('approved first, the recipe is left without it', async () => {
+      const { suggestion, input, applianceId, recipeId } = await suggested();
+
+      const [approved, removed] = await overlapping(
+        app.db,
+        recipeId,
+        () =>
+          decide(suggestion.id, 'approve', {
+            ...input,
+            linkedRecipes: [{ id: recipeId }],
+          }),
+        remove(applianceId),
+      );
+
+      expect(approved.statusCode).toBe(201);
+      const { id } = approved.json().recipe;
+      expect(removed.statusCode).toBe(200);
+      expect(removed.json().recipeIds.toSorted()).toEqual(
+        [id, recipeId].toSorted(),
+      );
+      const registry = await app.inject({
+        method: 'GET',
+        url: `/api/recipes/${id}`,
+        headers,
+      });
+      expect(registry.json().recipe).not.toHaveProperty('appliance');
+    });
+
+    it('approved after it with its name, it is refused and still waits', async () => {
+      const { suggestion, input, applianceId, recipeId } = await suggested();
+
+      const [removed, approved] = await overlapping(
+        app.db,
+        recipeId,
+        remove(applianceId),
+        () => decide(suggestion.id, 'approve', input),
+      );
+
+      expect(removed.statusCode).toBe(200);
+      expect(approved.statusCode).toBe(400);
+      expect(approved.json()).toMatchObject({ error: 'invalid_reference' });
+      const detail = (await getRequest(suggestion.requestId)).json();
+      expect(detail.suggestions[0]).toMatchObject({ status: 'proposed' });
+    });
+
+    it('approved after it without an appliance from the client, the recipe has none', async () => {
+      const { suggestion, input, applianceId, recipeId } = await suggested();
+      const { appliance: _client, ...rest } = input;
+
+      const [removed, approved] = await overlapping(
+        app.db,
+        recipeId,
+        remove(applianceId),
+        () => decide(suggestion.id, 'approve', rest),
+      );
+
+      expect(removed.statusCode).toBe(200);
+      expect(approved.statusCode).toBe(201);
+      expect(approved.json().recipe).not.toHaveProperty('appliance');
+    });
   });
 
   it('the migration to short names gives a waiting suggestion the short name of its appliance, and leaves a decided one', async () => {
