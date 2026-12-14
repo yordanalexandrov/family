@@ -53,13 +53,13 @@ export const applianceTools: ToolGroup = {
 
 Името е „вид (модел) — какво може / ограничение“, напр. „мултикукър (Ninja OL750) — готвене под налягане, на пара“; моделът и останалото са по избор. Фурната, котлонът и обикновените съдове не са уреди.
 
-Преди изтриване и преименуване назови уреда (при преименуване и новото име) и изчакай „да“. Добавяй, включвай и изключвай без въпрос.`,
+Преди изтриване назови уреда и колко рецепти остават без него и изчакай „да“. Добавяй, преименувай, включвай и изключвай без въпрос.`,
   tools: [
     defineTool({
       name: 'list_appliances',
       title: 'Уреди',
       description:
-        'Всички уреди на семейството: id, име („вид (модел) — какво може / ограничение“) и дали е включен (`enabled`).',
+        'Всички уреди на семейството: id, име („вид (модел) — какво може / ограничение“), дали е включен (`enabled`) и колко рецепти са за него, с архивираните (`recipeCount`).',
       input: z.strictObject({}),
       annotations: READ_ONLY,
       run: async ({ db }) => ({ appliances: await getAppliances(db) }),
@@ -78,7 +78,7 @@ export const applianceTools: ToolGroup = {
       annotations: WRITES,
       run: async ({ db, about }, input) => {
         const appliance = await withFreeName(db, input.name, () =>
-          addAppliance(db, input),
+          addAppliance(db, { ...input, recipeIds: [] }),
         );
         about({ applianceId: appliance.id });
         return { appliance };
@@ -88,7 +88,7 @@ export const applianceTools: ToolGroup = {
       name: 'update_appliance',
       title: 'Промяна на уред',
       description:
-        'Включва, изключва или преименува уред; сменя само подадените полета. Новото име влиза и в рецептите за уреда, и в архивираните; `renamedInRecipes` е броят им. Име на друг уред се отказва.',
+        'Включва, изключва или преименува уред; сменя само подадените полета. Новото име се вижда и в рецептите за уреда. Име на друг уред се отказва.',
       input: z
         .strictObject({
           applianceId,
@@ -104,27 +104,31 @@ export const applianceTools: ToolGroup = {
           'Подай `name`, `enabled` или и двете.',
         ),
       annotations: WRITES,
-      run: ({ db, about }, { applianceId, ...change }) => {
+      run: async ({ db, about }, { applianceId, ...change }) => {
         about({ applianceId });
         const write = () =>
           knownAppliance(changeAppliance(db, applianceId, change));
-        return change.name === undefined
-          ? write()
-          : withFreeName(db, change.name, write);
+        return {
+          appliance:
+            change.name === undefined
+              ? await write()
+              : await withFreeName(db, change.name, write),
+        };
       },
     }),
     defineTool({
       name: 'delete_appliance',
       title: 'Изтриване на уред',
       description:
-        'Изтрива уред и го връща в `deleted`. Рецептите за него остават и пазят името му като текст. За уред, който само не се ползва сега, го изключи с update_appliance.',
+        'Изтрива уред и го връща в `deleted`. Рецептите за него (`recipeCount`, с архивираните) остават, но без уред. За уред, който само не се ползва сега, го изключи с update_appliance.',
       input: z.strictObject({ applianceId }),
       annotations: { ...WRITES, destructiveHint: true },
       run: async ({ db, about }, { applianceId }) => {
         about({ applianceId });
-        return {
-          deleted: await knownAppliance(removeAppliance(db, applianceId)),
-        };
+        const { appliance, recipeIds } = await knownAppliance(
+          removeAppliance(db, applianceId),
+        );
+        return { deleted: { ...appliance, recipeCount: recipeIds.length } };
       },
     }),
   ],

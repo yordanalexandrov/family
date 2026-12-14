@@ -1,7 +1,8 @@
 import {
-  type Appliance,
   applianceResponseSchema,
   appliancesResponseSchema,
+  type ListedAppliance,
+  removedApplianceResponseSchema,
 } from '@family/shared';
 import {
   type QueryClient,
@@ -10,6 +11,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { apiFetch, JSON_HEADERS } from '../../api/client';
+import { recipeKeys } from '../recipes/queries';
 
 export const applianceKeys = {
   all: ['appliances'] as const,
@@ -37,13 +39,15 @@ export function applianceShortName(name: string): string {
  */
 function optimisticList<TInput>(
   queryClient: QueryClient,
-  change: (current: Appliance[], input: TInput) => Appliance[],
+  change: (current: ListedAppliance[], input: TInput) => ListedAppliance[],
 ) {
   return {
     onMutate: async (input: TInput) => {
       await queryClient.cancelQueries({ queryKey: applianceKeys.all });
-      const previous = queryClient.getQueryData<Appliance[]>(applianceKeys.all);
-      queryClient.setQueryData<Appliance[]>(
+      const previous = queryClient.getQueryData<ListedAppliance[]>(
+        applianceKeys.all,
+      );
+      queryClient.setQueryData<ListedAppliance[]>(
         applianceKeys.all,
         (current) => current && change(current, input),
       );
@@ -52,7 +56,7 @@ function optimisticList<TInput>(
     onError: (
       _error: unknown,
       _input: TInput,
-      context: { previous: Appliance[] | undefined } | undefined,
+      context: { previous: ListedAppliance[] | undefined } | undefined,
     ) => {
       queryClient.setQueryData(applianceKeys.all, context?.previous);
     },
@@ -79,32 +83,44 @@ export function useSwitchAppliance() {
   });
 }
 
-/** „Добави уред“, а и „Върни“ след махане (същото име и състояние, нов запис). */
+/**
+ * „Добави уред“, а и „Върни“ след махане: нов запис със същото име и състояние, а `recipeIds` са рецептите, останали без
+ * уред при махането.
+ */
 export function useAddAppliance() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; enabled?: boolean }) =>
+    mutationFn: (input: {
+      name: string;
+      enabled?: boolean;
+      recipeIds?: string[];
+    }) =>
       apiFetch('/appliances', applianceResponseSchema, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(input),
       }).then((body) => body.appliance),
+    onSuccess: () => {
+      // „Върни“ връща уреда и в рецептите.
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.all });
+    },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: applianceKeys.all }),
   });
 }
 
-/** Махане: уредът изчезва веднага, при грешка се връща. */
+/** Махане: уредът изчезва веднага, при грешка се връща. Отговорът носи рецептите, останали без уред, за „Върни“. */
 export function useRemoveAppliance() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (appliance: Appliance) =>
-      apiFetch(
-        `/appliances/${appliance.id}`,
-        { parse: () => undefined },
-        { method: 'DELETE' },
-      ),
-    ...optimisticList(queryClient, (current, appliance: Appliance) =>
+    mutationFn: (appliance: ListedAppliance) =>
+      apiFetch(`/appliances/${appliance.id}`, removedApplianceResponseSchema, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.all });
+    },
+    ...optimisticList(queryClient, (current, appliance: ListedAppliance) =>
       current.filter((a) => a.id !== appliance.id),
     ),
   });

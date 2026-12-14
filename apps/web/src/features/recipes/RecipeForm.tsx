@@ -387,7 +387,8 @@ export function RecipeForm({
     [flagged, values],
   );
   const appliances = useAppliances();
-  // Всички уреди, и изключените; уред, махнат от Настройки, остава избран, докато не се смени.
+  // Всички уреди, и изключените. Избраният остава, докато списъкът се зарежда, и ако междувременно е преименуван или
+  // махнат: api-то отказва записа с ясен текст, вместо рецептата мълчаливо да остане без уред.
   const applianceNames = appliances.data?.map((a) => a.name) ?? [];
   if (values.appliance !== '' && !applianceNames.includes(values.appliance)) {
     applianceNames.push(values.appliance);

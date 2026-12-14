@@ -3,6 +3,7 @@ import {
   applianceResponseSchema,
   appliancesResponseSchema,
   createApplianceSchema,
+  removedApplianceResponseSchema,
   updateApplianceSchema,
 } from '@family/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -45,22 +46,19 @@ export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
         response: { 200: applianceResponseSchema },
       },
     },
-    async (request) => {
-      const { appliance } = await changeAppliance(
-        app.db,
-        request.params.id,
-        request.body,
-      );
-      return { appliance };
-    },
+    async (request) => ({
+      appliance: await changeAppliance(app.db, request.params.id, request.body),
+    }),
   );
 
   app.delete(
     '/api/appliances/:id',
-    { schema: { params: idParamsSchema } },
-    async (request, reply) => {
-      await removeAppliance(app.db, request.params.id);
-      return reply.code(204).send();
+    {
+      schema: {
+        params: idParamsSchema,
+        response: { 200: removedApplianceResponseSchema },
+      },
     },
+    (request) => removeAppliance(app.db, request.params.id),
   );
 };

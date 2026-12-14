@@ -132,8 +132,8 @@ export const recipeInputFieldsSchema = z.object({
   nutritionPer100g: nutritionSchema.optional(),
   /**
    * The household appliance (GLOSSARY: Уред) the recipe is for, by its name as in „Настройки“; absent for the oven or
-   * the hob. Text, not a reference: the recipe keeps it when the appliance is removed, and renaming the appliance
-   * changes it here too.
+   * the hob. The api keeps a link to the appliance: a new name shows here, a removed appliance leaves the recipe
+   * without one, and a name the household does not have is refused.
    */
   appliance: z.string().trim().min(1).max(APPLIANCE_NAME_MAX).optional(),
   /** GLOSSARY: Подготовка. A client that does not send it (and a recipe from before it) has none. */

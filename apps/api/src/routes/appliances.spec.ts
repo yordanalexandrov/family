@@ -1,11 +1,15 @@
 import {
-  type Appliance,
   applianceResponseSchema,
   appliancesResponseSchema,
+  type ListedAppliance,
+  type Recipe,
+  removedApplianceResponseSchema,
 } from '@family/shared';
+import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildTestApp } from '../test/app.js';
+import { rerunMigration, testDb } from '../test/db.js';
 import { DANI } from '../test/users.js';
 
 let app: FastifyInstance;
@@ -33,13 +37,13 @@ function inject(
   });
 }
 
-async function list(): Promise<Appliance[]> {
+async function list(): Promise<ListedAppliance[]> {
   const response = await inject('GET', '/api/appliances');
   expect(response.statusCode).toBe(200);
   return appliancesResponseSchema.parse(response.json()).appliances;
 }
 
-async function byName(start: string): Promise<Appliance> {
+async function byName(start: string): Promise<ListedAppliance> {
   const found = (await list()).find((a) => a.name.startsWith(start));
   if (!found) {
     throw new Error(`no appliance ${start}`);
@@ -70,7 +74,8 @@ describe('/api/appliances', () => {
     });
     expect(off.statusCode).toBe(200);
     expect(applianceResponseSchema.parse(off.json()).appliance).toEqual({
-      ...sousVide,
+      id: sousVide.id,
+      name: 'sous vide',
       enabled: false,
     });
     expect((await byName('sous vide')).enabled).toBe(false);
@@ -87,7 +92,7 @@ describe('/api/appliances', () => {
     expect(response.statusCode).toBe(201);
     const added = applianceResponseSchema.parse(response.json()).appliance;
     expect(added).toMatchObject({ name: 'хлебопекарна', enabled: true });
-    expect((await list()).at(-1)).toEqual(added);
+    expect((await list()).at(-1)).toEqual({ ...added, recipeCount: 0 });
 
     const off = await inject('POST', '/api/appliances', {
       name: 'уок',
@@ -116,7 +121,11 @@ describe('/api/appliances', () => {
 
     const response = await inject('DELETE', `/api/appliances/${blender.id}`);
 
-    expect(response.statusCode).toBe(204);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      appliance: { id: blender.id, name: 'пасатор', enabled: true },
+      recipeIds: [],
+    });
     expect((await list()).map((a) => a.name)).not.toContain('пасатор');
     expect(
       (await inject('DELETE', `/api/appliances/${blender.id}`)).statusCode,
@@ -128,5 +137,142 @@ describe('/api/appliances', () => {
       enabled: false,
     });
     expect(response.statusCode).toBe(404);
+  });
+});
+
+async function createRecipe(
+  title: string,
+  appliance?: string,
+): Promise<Recipe> {
+  const response = await inject(
+    'POST',
+    '/api/recipes',
+    recipe(title, appliance),
+  );
+  expect(response.statusCode).toBe(201);
+  return response.json().recipe;
+}
+
+function recipe(title: string, appliance?: string) {
+  return {
+    title,
+    servings: 4,
+    steps: [{ text: 'Изпечи.' }],
+    tags: [],
+    ingredients: [],
+    ...(appliance === undefined ? {} : { appliance }),
+  };
+}
+
+async function readRecipe(id: string): Promise<Recipe> {
+  const response = await inject('GET', `/api/recipes/${id}`);
+  expect(response.statusCode).toBe(200);
+  return response.json().recipe;
+}
+
+async function archivedRecipe(
+  title: string,
+  appliance?: string,
+): Promise<Recipe> {
+  const { id } = await createRecipe(title, appliance);
+  const response = await inject('POST', `/api/recipes/${id}/archive`);
+  expect(response.statusCode).toBe(200);
+  return response.json().recipe;
+}
+
+describe('the recipes of an appliance', () => {
+  it('are counted in the list, the archived too', async () => {
+    await createRecipe('Картофи', 'sous vide');
+    await archivedRecipe('Стари картофи', 'Sous Vide');
+    await createRecipe('Палачинки');
+
+    const counts = new Map(
+      (await list()).map(({ name, recipeCount }) => [name, recipeCount]),
+    );
+
+    expect(counts.get('sous vide')).toBe(2);
+    expect(counts.get('пасатор')).toBe(0);
+  });
+
+  it('are without it when it is removed, as no edit of theirs', async () => {
+    const sousVide = await byName('sous vide');
+    const potatoes = await createRecipe('Картофи', 'sous vide');
+    const archived = await archivedRecipe('Стари картофи', 'sous vide');
+    const soup = await createRecipe('Супа', 'пасатор');
+
+    const response = await inject('DELETE', `/api/appliances/${sousVide.id}`);
+
+    const removed = removedApplianceResponseSchema.parse(response.json());
+    expect(removed.recipeIds.toSorted()).toEqual(
+      [potatoes.id, archived.id].toSorted(),
+    );
+    for (const before of [potatoes, archived]) {
+      const { appliance: _removed, ...rest } = before;
+      // `updatedAt` is the one from before.
+      expect(await readRecipe(before.id)).toEqual(rest);
+    }
+    expect(await readRecipe(soup.id)).toEqual(soup);
+  });
+
+  it('come back with it, except the one that took another meanwhile', async () => {
+    const sousVide = await byName('sous vide');
+    const potatoes = await createRecipe('Картофи', 'sous vide');
+    const archived = await archivedRecipe('Стари картофи', 'sous vide');
+    const soup = await createRecipe('Супа', 'sous vide');
+    const { appliance, recipeIds } = removedApplianceResponseSchema.parse(
+      (await inject('DELETE', `/api/appliances/${sousVide.id}`)).json(),
+    );
+    const changed = await inject(
+      'PUT',
+      `/api/recipes/${soup.id}`,
+      recipe('Супа', 'пасатор'),
+    );
+    expect(changed.statusCode).toBe(200);
+
+    const response = await inject('POST', '/api/appliances', {
+      name: appliance.name,
+      enabled: appliance.enabled,
+      recipeIds: [...recipeIds, UNKNOWN_ID],
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(await readRecipe(potatoes.id)).toEqual(potatoes);
+    expect(await readRecipe(archived.id)).toEqual(archived);
+    expect(await readRecipe(soup.id)).toEqual(changed.json().recipe);
+    expect((await byName('sous vide')).recipeCount).toBe(2);
+  });
+});
+
+describe('the migration to a link from the recipe', () => {
+  it('links by name in any case, the archived too, and leaves a recipe of an unknown appliance without one', async () => {
+    const potatoes = await createRecipe('Картофи');
+    const archived = await archivedRecipe('Стари картофи');
+    const unknown = await createRecipe('Гювеч');
+    const none = await createRecipe('Палачинки');
+    await testDb().transaction(async (tx) => {
+      await tx.execute(sql`alter table recipe drop column appliance_id`);
+      await tx.execute(sql`alter table recipe add column appliance text`);
+      for (const [id, name] of [
+        [potatoes.id, 'Пасатор'],
+        [archived.id, 'sous vide'],
+        [unknown.id, 'тенджера под налягане'],
+      ]) {
+        await tx.execute(
+          sql`update recipe set appliance = ${name} where id = ${id}`,
+        );
+      }
+      await rerunMigration(tx, '_recipe_appliance_id');
+    });
+
+    expect(await readRecipe(potatoes.id)).toEqual({
+      ...potatoes,
+      appliance: 'пасатор',
+    });
+    expect(await readRecipe(archived.id)).toEqual({
+      ...archived,
+      appliance: 'sous vide',
+    });
+    expect(await readRecipe(unknown.id)).toEqual(unknown);
+    expect(await readRecipe(none.id)).toEqual(none);
   });
 });

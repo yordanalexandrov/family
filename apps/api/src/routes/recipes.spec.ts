@@ -1175,6 +1175,55 @@ describe('PUT /api/recipes/:id', () => {
     );
   });
 
+  it('keeps an appliance that is turned off, and refuses one the household does not have', async () => {
+    const created = await createdRecipe(
+      recipeInput({ appliance: 'sous vide' }),
+    );
+    const { appliances } = (
+      await app.inject({ method: 'GET', url: '/api/appliances', headers })
+    ).json() as { appliances: { id: string; name: string }[] };
+    const sousVide = appliances.find(({ name }) => name === 'sous vide');
+    const off = await app.inject({
+      method: 'PUT',
+      url: `/api/appliances/${sousVide?.id}`,
+      headers,
+      payload: { enabled: false },
+    });
+    expect(off.statusCode).toBe(200);
+
+    const replace = (appliance: string) =>
+      app.inject({
+        method: 'PUT',
+        url: `/api/recipes/${created.id}`,
+        headers,
+        payload: recipeInput({ appliance }),
+      });
+
+    const kept = await replace('Sous Vide');
+    expect(kept.statusCode).toBe(200);
+    expect(kept.json().recipe.appliance).toBe('sous vide');
+
+    const unknown = [
+      await replace('хлебопекарна'),
+      await app.inject({
+        method: 'POST',
+        url: '/api/recipes',
+        headers,
+        payload: recipeInput({ appliance: 'хлебопекарна' }),
+      }),
+    ];
+    for (const response of unknown) {
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        error: 'invalid_reference',
+        message: expect.stringContaining('Няма уред „хлебопекарна“'),
+      });
+    }
+    expect((await getRecipe(created.id)).json().recipe.appliance).toBe(
+      'sous vide',
+    );
+  });
+
   it('answers 400 invalid_reference for an unknown ingredientId and keeps the recipe as it was', async () => {
     const potato = await seedIngredient('картоф');
     const created = await createdRecipe(

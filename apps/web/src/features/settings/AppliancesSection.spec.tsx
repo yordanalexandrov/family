@@ -73,11 +73,13 @@ describe('Настройки → Уреди', () => {
     ).toHaveValue('');
   });
 
-  it('махането праща DELETE и „Върни“ връща уреда със същото име и състояние', async () => {
+  it('махането праща DELETE и „Върни“ връща уреда със същото име, състояние и рецепти', async () => {
+    const recipeIds = ['c0000000-0000-4000-8000-000000000001'];
     const api = serveAppliances(
       seedAppliances.map((a) =>
         a.id === sousVide?.id ? { ...a, enabled: false } : a,
       ),
+      recipeIds,
     );
     const user = userEvent.setup();
     renderApp('/settings');
@@ -104,7 +106,7 @@ describe('Настройки → Уреди', () => {
       {
         method: 'POST',
         path: '/api/appliances',
-        body: { name: 'sous vide', enabled: false },
+        body: { name: 'sous vide', enabled: false, recipeIds },
       },
     ]);
   });

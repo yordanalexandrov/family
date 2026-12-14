@@ -384,7 +384,7 @@ describe('RecipeForm', () => {
     ]);
   });
 
-  it('уредът се избира и маха в редакцията; махнат от Настройки уред остава избран', async () => {
+  it('уредът се избира и маха в редакцията; уред, който още не е в списъка, остава избран', async () => {
     const user = userEvent.setup();
     setUpDevice('phone', dani.id);
     const put: RecipeInput[] = [];

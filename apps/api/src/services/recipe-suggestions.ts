@@ -14,7 +14,10 @@ import {
   stepsOfText,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
-import { listEnabledApplianceNames } from '../db/repositories/appliances.js';
+import {
+  holdApplianceByName,
+  listEnabledApplianceNames,
+} from '../db/repositories/appliances.js';
 import { listIngredientNames } from '../db/repositories/ingredients.js';
 import { findMeal } from '../db/repositories/menu.js';
 import { findImportSource } from '../db/repositories/recipe-imports.js';
@@ -47,7 +50,7 @@ import {
 } from './import-parts.js';
 import { agentThread, NO_SUCH_MEAL } from './menu.js';
 import { acceptSuggestionRevision } from './recipe-revisions.js';
-import { addRecipe } from './recipes.js';
+import { addRecipe, applianceIdOf } from './recipes.js';
 import { stepPhotoIds } from './step-photos.js';
 
 /**
@@ -80,8 +83,9 @@ export interface RecipeSuggestionsService {
   getRequest(id: string): Promise<SuggestionRequestDetail>;
   /**
    * Copies the (edited) suggestion into the registry and marks it approved, in one transaction. Without `appliance` in
-   * the input the recipe takes the suggestion's; `null` is none. So with `yieldText` and `tips`, and with `kind`. The
-   * separated parts of an import are approved with it and linked to it (`approveParts`).
+   * the input the recipe takes the suggestion's, if the household still has it; `null` is none. Without `yieldText`,
+   * `tips` or `kind` it takes the suggestion's too. The separated parts of an import are approved with it and linked to
+   * it (`approveParts`).
    */
   approveSuggestion(
     id: string,
@@ -208,11 +212,17 @@ export async function withDuplicateOf<T extends AnyRecipeSuggestion>(
   });
 }
 
-/** The appliance the agent gave the suggestion, `null` for none; a suggestion of an import has none. */
-function applianceOf(suggestion: AnyRecipeSuggestion): string | null {
-  return 'appliance' in suggestion.payload
-    ? (suggestion.payload.appliance ?? null)
-    : null;
+/**
+ * The id of the household's appliance with the name the agent gave the suggestion, turned off too, held until the
+ * transaction ends; `null` without a name or when it was renamed or removed meanwhile. A suggestion of an import has none.
+ */
+async function suggestedApplianceId(
+  tx: DbExecutor,
+  { payload }: AnyRecipeSuggestion,
+): Promise<string | null> {
+  const name = 'appliance' in payload ? payload.appliance : undefined;
+  const held = name && (await holdApplianceByName(tx, name));
+  return held ? held.id : null;
 }
 
 /**
@@ -283,7 +293,7 @@ export function createRecipeSuggestionsService({
         const proposed = await lockWith(tx, id, 'proposed', ALREADY_DECIDED);
         const fromAgent = importFieldsOf(proposed);
         const {
-          appliance = applianceOf(proposed),
+          appliance,
           kind = fromAgent.kind,
           yieldText = fromAgent.yieldText,
           tips = fromAgent.tips,
@@ -292,6 +302,10 @@ export function createRecipeSuggestionsService({
           linkedRecipes,
           ...rest
         } = input;
+        const applianceId =
+          appliance === undefined
+            ? await suggestedApplianceId(tx, proposed)
+            : await applianceIdOf(tx, appliance);
         if (revisionId !== undefined) {
           await acceptSuggestionRevision(tx, revisionId, id, actingUserId);
         }
@@ -313,7 +327,7 @@ export function createRecipeSuggestionsService({
             kind,
             yieldText,
             tips,
-            ...(appliance === null ? {} : { appliance }),
+            applianceId,
           },
           source,
         );

@@ -12,12 +12,13 @@
 ## Invariants
 - `queries.ts:optimisticList` — превключването и махането са оптимистични: спират се заявките, пази се предишният списък и се връща при грешка; `onSettled` винаги инвалидира `applianceKeys.all`
 - `queries.ts:useAddAppliance` — не е оптимистично, само инвалидира след завършване
+- `queries.ts:useAddAppliance`, `useRemoveAppliance` — инвалидират и `recipeKeys.all`: уредът се сменя и в рецептите
 
 ## Side Effects
 - `queries.ts:useAppliances` — GET `/api/appliances`
 - `queries.ts:useSwitchAppliance` — PUT `/api/appliances/:id` с `{ enabled }`
-- `queries.ts:useAddAppliance` — POST `/api/appliances` с `{ name, enabled? }`
-- `queries.ts:useRemoveAppliance` — DELETE `/api/appliances/:id`
+- `queries.ts:useAddAppliance` — POST `/api/appliances` с `{ name, enabled?, recipeIds? }`
+- `queries.ts:useRemoveAppliance` — DELETE `/api/appliances/:id`; отговорът носи `recipeIds`, рецептите, останали без уред
 
 ## Verification
 - Run: `pnpm --filter web test` (директорията няма собствени `*.spec.*`)

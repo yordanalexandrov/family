@@ -2,7 +2,7 @@
 
 ## Overview
 
-SQL миграциите на базата (54 файла, `0000_users.sql` … `0053_meal_extra.sql`), генерирани от `drizzle-kit generate` по `src/db/schema`. Има и custom data миграции, писани на ръка. API-то ги прилага при старт (`src/db/migrate.ts:runMigrations`) по реда на журнала `meta/_journal.json`. `meta/` е служебна папка на drizzle-kit (snapshots и журнал).
+SQL миграциите на базата (55 файла, `0000_users.sql` … `0054_recipe_appliance_id.sql`), генерирани от `drizzle-kit generate` по `src/db/schema`. Има и custom data миграции, писани на ръка. API-то ги прилага при старт (`src/db/migrate.ts:runMigrations`) по реда на журнала `meta/_journal.json`. `meta/` е служебна папка на drizzle-kit (snapshots и журнал).
 
 ## Interface
 
@@ -22,6 +22,7 @@ SQL миграциите на базата (54 файла, `0000_users.sql` … 
   - `0030_cooking_question_follows.sql` – `chain_id` = `id`.
   - `0033_shopping_meal_listed.sql` – ястията на минали седмици влизат в списъка им.
   - `0047_recipe_source.sql` – колоните на източника на рецептата (`source_text`, `source_photos`); рецептите, одобрени от текстово внасяне, получават текста му. `ADD COLUMN IF NOT EXISTS`, за да я пусне spec-ът отново.
+  - `0054_recipe_appliance_id.sql` – рецептата сочи към уреда (`appliance_id`, FK `ON DELETE set null`) вместо да пази името му; свързва и архивираните по `lower(name)`, а непознат уред остава `null`.
 
 ## Invariants
 

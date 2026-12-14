@@ -230,7 +230,7 @@ export type PartDecision = z.infer<typeof partDecisionSchema>;
 
 /**
  * `POST /api/recipe-suggestions/:id/approve`: the (edited) recipe. Without `appliance` the recipe takes the suggestion's,
- * `null` is none (the user chose „Без уред“). So do `yieldText` and `tips`, and without `kind` the recipe is of the
+ * if the household still has one with that name; `null` is none (the user chose „Без уред“). So do `yieldText` and `tips`, and without `kind` the recipe is of the
  * suggestion's, so a client with an older schema (Рецептурникът) keeps what it does not know.
  *
  * `parts` decides on every separated part of an import, each once. Left out (an older client), each part is the recipe

@@ -19,7 +19,10 @@ import {
   lockRecipeCreation,
   type SameRecipe,
 } from '../db/repositories/recipe-imports.js';
-import { existingRecipeIds } from '../db/repositories/recipes.js';
+import {
+  existingRecipeIds,
+  type ResolvedRecipeInput,
+} from '../db/repositories/recipes.js';
 import { existingStepPhotoIds } from '../db/repositories/step-photos.js';
 import { ConflictError, InvalidReferenceError } from './errors.js';
 import {
@@ -112,7 +115,7 @@ export function updateNamedRecipe(
   newIngredients: Ingredient[];
 }> {
   return db.transaction(async (tx) => {
-    // The appliance before the recipe, the order in which renaming one locks them; the other way they could deadlock.
+    // The appliance before the recipe, the order in which deleting one locks them; the other way they could deadlock.
     const held = change.appliance
       ? await holdApplianceByName(tx, change.appliance)
       : undefined;
@@ -151,7 +154,7 @@ export function updateNamedRecipe(
         change.nutritionPer100g,
         previous.nutritionPer100g,
       ),
-      appliance: await changedAppliance(
+      applianceId: await changedApplianceId(
         tx,
         previous.appliance,
         change.appliance,
@@ -185,19 +188,22 @@ async function changedLinks(
   return linked;
 }
 
-/** A recipe keeps the appliance it has, also one that is turned off or no longer in the list; a new one is enabled. */
-async function changedAppliance(
+/**
+ * A recipe keeps the appliance it has, given or left out (`undefined`), also one that is turned off; a new one is
+ * enabled.
+ */
+async function changedApplianceId(
   tx: DbExecutor,
   stored: string | undefined,
   given: string | null | undefined,
   held: Appliance | undefined,
-): Promise<string | undefined> {
-  if (given === null) {
-    return undefined;
+): Promise<string | null | undefined> {
+  if (given === undefined || given === null) {
+    return given;
   }
-  return given === undefined || given.toLowerCase() === stored?.toLowerCase()
-    ? stored
-    : enabledAppliance(tx, given, held);
+  return held !== undefined && held.name === stored
+    ? held.id
+    : enabledApplianceId(tx, given, held);
 }
 
 /** The lines and components after the change: both given, or both as they are stored. */
@@ -313,14 +319,15 @@ async function resolveNamedRecipe(
   tx: DbExecutor,
   recipe: NamedRecipe,
   declared: readonly CreateIngredient[],
-): Promise<{ input: RecipeInput; newIngredients: Ingredient[] }> {
-  const appliance = recipe.appliance
-    ? await enabledAppliance(
+): Promise<{ input: ResolvedRecipeInput; newIngredients: Ingredient[] }> {
+  const { appliance, ...named } = recipe;
+  const applianceId = appliance
+    ? await enabledApplianceId(
         tx,
-        recipe.appliance,
-        await holdApplianceByName(tx, recipe.appliance),
+        appliance,
+        await holdApplianceByName(tx, appliance),
       )
-    : undefined;
+    : null;
   await checkLinkedRecipes(tx, recipe.linkedRecipes ?? []);
   const { ingredients, newIngredients } = await resolveLines(
     tx,
@@ -329,9 +336,9 @@ async function resolveNamedRecipe(
   );
   return {
     input: {
-      ...recipe,
+      ...named,
       prepMinutes: recipe.prepMinutes ?? undefined,
-      appliance,
+      applianceId,
       sourceUrl: recipe.sourceUrl ?? undefined,
       nutritionPer100g: recipe.nutritionPer100g ?? undefined,
       ingredients,
@@ -425,10 +432,9 @@ function canonicalComponent(name: string): string {
 }
 
 /**
- * The name of an enabled appliance (GLOSSARY: Уред) as the household wrote it; `held` is the one called `name`, locked
- * by the caller. Any other is refused with those it has.
+ * The id of an enabled appliance (GLOSSARY: Уред); `held` is the one called `name`, locked by the caller. Any other is refused with those it has.
  */
-async function enabledAppliance(
+async function enabledApplianceId(
   tx: DbExecutor,
   name: string,
   held: Appliance | undefined,
@@ -443,7 +449,7 @@ async function enabledAppliance(
       }`,
     );
   }
-  return held.name;
+  return held.id;
 }
 
 /** Refuses the linked recipes (GLOSSARY: Свързана рецепта) that are not in the registry, all at once. */

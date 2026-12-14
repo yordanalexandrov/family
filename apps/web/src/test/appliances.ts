@@ -1,4 +1,4 @@
-import type { Appliance } from '@family/shared';
+import type { Appliance, ListedAppliance } from '@family/shared';
 import { HttpResponse, http } from 'msw';
 import { seedAppliances } from './fixtures/appliances';
 import { server } from './msw';
@@ -7,17 +7,21 @@ export { seedAppliances };
 
 export interface AppliancesApi {
   /** Текущите уреди на „сървъра“. */
-  appliances: Appliance[];
+  appliances: ListedAppliance[];
+  /** Рецептите, които махането оставя без уред. */
+  recipeIds: string[];
   /** Заявките, които са променили нещо, по реда си. */
   requests: { method: string; path: string; body?: unknown }[];
 }
 
 /** `/api/appliances` в паметта: четене, превключване, добавяне и махане. */
 export function serveAppliances(
-  initial: Appliance[] = seedAppliances,
+  initial: ListedAppliance[] = seedAppliances,
+  recipeIds: string[] = [],
 ): AppliancesApi {
   const api: AppliancesApi = {
     appliances: structuredClone(initial),
+    recipeIds,
     requests: [],
   };
   let next = 1;
@@ -29,6 +33,7 @@ export function serveAppliances(
       const body = (await request.json()) as {
         name: string;
         enabled?: boolean;
+        recipeIds?: string[];
       };
       api.requests.push({ method: 'POST', path: '/api/appliances', body });
       const appliance: Appliance = {
@@ -36,7 +41,10 @@ export function serveAppliances(
         name: body.name.trim(),
         enabled: body.enabled ?? true,
       };
-      api.appliances.push(appliance);
+      api.appliances.push({
+        ...appliance,
+        recipeCount: body.recipeIds?.length ?? 0,
+      });
       return HttpResponse.json({ appliance }, { status: 201 });
     }),
     http.put('/api/appliances/:id', async ({ request, params }) => {
@@ -58,8 +66,9 @@ export function serveAppliances(
         method: 'DELETE',
         path: `/api/appliances/${params.id}`,
       });
+      const appliance = api.appliances.find((a) => a.id === params.id);
       api.appliances = api.appliances.filter((a) => a.id !== params.id);
-      return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json({ appliance, recipeIds: api.recipeIds });
     }),
   );
   return api;
