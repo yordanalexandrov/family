@@ -153,6 +153,7 @@ export function AppliancesSection() {
                   {
                     name: removed.appliance.name,
                     description: removed.appliance.description,
+                    manual: removed.appliance.manual,
                     enabled: removed.appliance.enabled,
                     recipeIds: removed.recipeIds,
                   },

@@ -92,12 +92,17 @@ describe('Настройки → Уреди', () => {
     ).toHaveValue('');
   });
 
-  it('махането праща DELETE и „Върни“ връща уреда със същото име, описание, състояние и рецепти', async () => {
+  it('махането праща DELETE и „Върни“ връща уреда със същото име, описание, упътване, състояние и рецепти', async () => {
     const recipeIds = ['c0000000-0000-4000-8000-000000000001'];
     const api = serveAppliances(
       seedAppliances.map((a) =>
         a.id === sousVide?.id
-          ? { ...a, enabled: false, description: 'Anova; до 95 °C' }
+          ? {
+              ...a,
+              enabled: false,
+              description: 'Anova; до 95 °C',
+              manual: 'яйца: 63 °C\nпържола: 56 °C',
+            }
           : a,
       ),
       recipeIds,
@@ -130,6 +135,7 @@ describe('Настройки → Уреди', () => {
         body: {
           name: 'sous vide',
           description: 'Anova; до 95 °C',
+          manual: 'яйца: 63 °C\nпържола: 56 °C',
           enabled: false,
           recipeIds,
         },

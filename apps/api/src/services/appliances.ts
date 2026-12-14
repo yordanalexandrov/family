@@ -9,6 +9,7 @@ import {
   APPLIANCE_NAME_UNIQUE,
   type ApplianceChange,
   deleteAppliance,
+  findAppliance,
   findApplianceByName,
   insertAppliance,
   listAppliances,
@@ -28,6 +29,18 @@ function notFound(): NotFoundError {
 /** GLOSSARY: Уред. In the order they were added, with how many recipes each has. */
 export function getAppliances(db: Db): Promise<ListedAppliance[]> {
   return listAppliances(db);
+}
+
+/** One appliance with how many recipes it has; an unknown id is a `NotFoundError`. */
+export async function getAppliance(
+  db: Db,
+  id: string,
+): Promise<ListedAppliance> {
+  const appliance = await findAppliance(db, id);
+  if (!appliance) {
+    throw notFound();
+  }
+  return appliance;
 }
 
 /** The appliance that takes `name`, in any case; `undefined` when the name is free. */
@@ -56,7 +69,7 @@ export function addAppliance(
 }
 
 /**
- * Changes the given fields of an appliance (`description: null` removes it) and returns it with how it was before. The
+ * Changes the given fields of an appliance (`null` removes the description or the manual) and returns it with how it was before. The
  * recipes point at it, so they show the new name; recipe suggestions keep the old one. A name of another appliance, in
  * any case, is a `ConflictError` `appliance_exists`.
  */

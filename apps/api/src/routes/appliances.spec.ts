@@ -86,6 +86,7 @@ describe('/api/appliances', () => {
       id: sousVide.id,
       name: 'sous vide',
       description: null,
+      manual: null,
       enabled: false,
     });
     expect((await byName('sous vide')).enabled).toBe(false);
@@ -133,12 +134,14 @@ describe('/api/appliances', () => {
       id,
       name: 'грил',
       description: 'Tefal OptiGrill; до 6 порции',
+      manual: null,
       enabled: false,
     });
     expect(await change({ name: 'контактен грил' })).toEqual({
       id,
       name: 'контактен грил',
       description: 'Tefal OptiGrill; до 6 порции',
+      manual: null,
       enabled: false,
     });
     expect((await change({ description: 'до 4 порции' })).description).toBe(
@@ -148,6 +151,7 @@ describe('/api/appliances', () => {
       id,
       name: 'контактен грил',
       description: null,
+      manual: null,
       enabled: false,
     });
   });
@@ -166,6 +170,62 @@ describe('/api/appliances', () => {
       error: 'conflict',
       code: 'appliance_exists',
     });
+    expect(await byName('sous vide')).toEqual(sousVide);
+  });
+
+  it('keeps a manual of up to 4000 characters with its new lines, changes only it and clears it with null', async () => {
+    const manual = `Bake: 160–200 °C\n\nриба: ниво 3, 10–12 мин\n${'о'.repeat(3950)}`;
+    const created = await inject('POST', '/api/appliances', {
+      name: 'грил',
+      description: 'Tefal',
+      manual: `  ${manual}\n`,
+    });
+    expect(created.statusCode).toBe(201);
+    const { appliance } = applianceResponseSchema.parse(created.json());
+    expect(appliance).toMatchObject({ description: 'Tefal', manual });
+    expect(await byName('грил')).toEqual({ ...appliance, recipeCount: 0 });
+    const change = async (payload: object) => {
+      const response = await inject(
+        'PUT',
+        `/api/appliances/${appliance.id}`,
+        payload,
+      );
+      expect(response.statusCode).toBe(200);
+      expect(await byName('грил')).toEqual({
+        ...response.json().appliance,
+        recipeCount: 0,
+      });
+      return response.json().appliance;
+    };
+
+    expect(await change({ enabled: false })).toEqual({
+      ...appliance,
+      enabled: false,
+    });
+    expect(await change({ manual: 'Grill: 200 °C' })).toEqual({
+      ...appliance,
+      enabled: false,
+      manual: 'Grill: 200 °C',
+    });
+    expect(await change({ manual: null })).toEqual({
+      ...appliance,
+      enabled: false,
+      manual: null,
+    });
+  });
+
+  it('refuses a manual of more than 4000 characters', async () => {
+    const sousVide = await byName('sous vide');
+    const manual = 'о'.repeat(4001);
+
+    expect(
+      (await inject('POST', '/api/appliances', { name: 'грил', manual }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (await inject('PUT', `/api/appliances/${sousVide.id}`, { manual }))
+        .statusCode,
+    ).toBe(400);
     expect(await byName('sous vide')).toEqual(sousVide);
   });
 
@@ -195,6 +255,7 @@ describe('/api/appliances', () => {
         id: blender.id,
         name: 'пасатор',
         description: null,
+        manual: null,
         enabled: true,
       },
       recipeIds: [],
@@ -289,6 +350,8 @@ describe('the recipes of an appliance', () => {
 
   it('come back with it, except the one that took another meanwhile', async () => {
     const sousVide = await byName('sous vide');
+    const manual = 'яйца: 63 °C, 60 мин\nпържола: 56 °C, 2 ч';
+    await inject('PUT', `/api/appliances/${sousVide.id}`, { manual });
     const potatoes = await createRecipe('Картофи', 'sous vide');
     const archived = await archivedRecipe('Стари картофи', 'sous vide');
     const soup = await createRecipe('Супа', 'sous vide');
@@ -304,6 +367,7 @@ describe('the recipes of an appliance', () => {
 
     const response = await inject('POST', '/api/appliances', {
       name: appliance.name,
+      manual: appliance.manual,
       enabled: appliance.enabled,
       recipeIds: [...recipeIds, UNKNOWN_ID],
     });
@@ -312,7 +376,7 @@ describe('the recipes of an appliance', () => {
     expect(await readRecipe(potatoes.id)).toEqual(potatoes);
     expect(await readRecipe(archived.id)).toEqual(archived);
     expect(await readRecipe(soup.id)).toEqual(changed.json().recipe);
-    expect((await byName('sous vide')).recipeCount).toBe(2);
+    expect(await byName('sous vide')).toMatchObject({ manual, recipeCount: 2 });
   });
 });
 
