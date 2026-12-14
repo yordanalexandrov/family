@@ -19,7 +19,11 @@ import { idParamsSchema } from './params.js';
 export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/api/appliances',
-    { schema: { response: { 200: appliancesResponseSchema } } },
+    {
+      schema: { response: { 200: appliancesResponseSchema } },
+      // The kiosk opens the manual from the recipe and from Готвене, without an acting user.
+      config: { actingUser: false },
+    },
     async () => ({ appliances: await getAppliances(app.db) }),
   );
 

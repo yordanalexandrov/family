@@ -5,6 +5,7 @@ import { SHEET_WINDOW_QUERY } from '../../components/sheet-drag';
 import { afterSheetClosed } from '../../components/sheet-history';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { CookingFeedbackSheet } from '../recipes/CookingFeedbackSheet';
+import { useAppliancePanel } from '../recipes/useAppliancePanel';
 import { AskButton } from './AskButton';
 import { type CookingProducts, productsLabel } from './CookingChecklist';
 import {
@@ -99,6 +100,7 @@ export function CookingView({
     questions.results.map((result) => result.data),
     reading,
   );
+  const appliance = useAppliancePanel(recipe.appliance);
   const wide = useMediaQuery(SHEET_WINDOW_QUERY, true);
   const products: CookingProducts = {
     lines: changes.lines,
@@ -132,6 +134,7 @@ export function CookingView({
         rememberLastCooking(recipe.id, changes.applied);
         setFeedbackOpen(true);
       }}
+      appliance={wide && appliance.badge}
       ask={<AskButton open={askOpen} onOpen={() => setAskOpen(true)} />}
       readStep={<ReadStepButton reading={reading} />}
       listen={<ListenButton listening={listening} />}
@@ -201,6 +204,7 @@ export function CookingView({
           >
             {productsLabel(products)}
           </button>
+          {appliance.badge}
           {linked}
         </div>
         {steps}
@@ -211,6 +215,7 @@ export function CookingView({
             </div>
           </Sheet>
         )}
+        {appliance.panel}
         {questionSheet}
         {feedbackSheet}
       </main>
@@ -228,6 +233,7 @@ export function CookingView({
         onOpenChange={setIngredientsOpen}
       />
       {steps}
+      {appliance.panel}
       {questionSheet}
       {feedbackSheet}
     </main>
