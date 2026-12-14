@@ -161,6 +161,47 @@
   font-size: var(--font-size-sm);
 }
 
+/* Дългото име на уред е на няколко реда: ъглите на хапчето биха влезли в текста. */
+.badge.appliance-long {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+/* Значка на уред с описание или упътване: докосва се и отваря панела му (useAppliancePanel). */
+.appliance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--touch-target);
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--color-line);
+  /* Хапче на един ред; на повече ъглите остават същите и не влизат в текста. */
+  border-radius: calc(var(--touch-target) / 2);
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Името се вижда цяло (#419): дългото се пренася. */
+.appliance-badge__name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* Описанието и упътването са обикновен текст: новите редове са тези, които човекът е написал. */
+.appliance-panel__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
 /* „Поправка чака преглед“ (GLOSSARY: Поправка на рецепта): иска действие, затова е с акцента. */
 .badge--revision {
   background: var(--color-accent);
@@ -230,6 +271,11 @@
   gap: var(--space-2) var(--space-4);
   margin: 0;
   color: var(--color-text-muted);
+}
+
+/* До високата значка на уреда другите остават с височината на текста си. */
+.recipe-view__meta:has(> .appliance-badge) {
+  align-items: center;
 }
 
 .recipe-view__yield {
@@ -617,8 +663,6 @@
 /* Височината я дава `StepSheet` по текста; ръчното разтягане само би ѝ пречило. */
 .field__input.step-sheet__text {
   min-block-size: 8rem;
-  resize: none;
-  overflow-y: hidden;
 }
 
 /* Сгънатата част най-долу (хранителна стойност): отваря се с „+ …“ („− …“, когато е разгъната), разгъната само ако има стойности. */

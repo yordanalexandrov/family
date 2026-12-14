@@ -1,7 +1,10 @@
 import {
-  type Appliance,
   applianceResponseSchema,
   appliancesResponseSchema,
+  type CreateApplianceBody,
+  type ListedAppliance,
+  removedApplianceResponseSchema,
+  type UpdateAppliance,
 } from '@family/shared';
 import {
   type QueryClient,
@@ -10,6 +13,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { apiFetch, JSON_HEADERS } from '../../api/client';
+import { recipeKeys } from '../recipes/queries';
 
 export const applianceKeys = {
   all: ['appliances'] as const,
@@ -26,24 +30,21 @@ export function useAppliances() {
   });
 }
 
-/** Кратко име за реда „Уреди: …“: видът без модела и възможностите („мултикукър (Ninja …) — …“ → „мултикукър“). */
-export function applianceShortName(name: string): string {
-  return name.split(/ \(| — /)[0]?.trim() || name;
-}
-
 /**
  * Оптимистичната част на промяна в списъка: `change` се вижда веднага, при грешка се връща предишният списък, а
  * накрая списъкът се чете наново.
  */
 function optimisticList<TInput>(
   queryClient: QueryClient,
-  change: (current: Appliance[], input: TInput) => Appliance[],
+  change: (current: ListedAppliance[], input: TInput) => ListedAppliance[],
 ) {
   return {
     onMutate: async (input: TInput) => {
       await queryClient.cancelQueries({ queryKey: applianceKeys.all });
-      const previous = queryClient.getQueryData<Appliance[]>(applianceKeys.all);
-      queryClient.setQueryData<Appliance[]>(
+      const previous = queryClient.getQueryData<ListedAppliance[]>(
+        applianceKeys.all,
+      );
+      queryClient.setQueryData<ListedAppliance[]>(
         applianceKeys.all,
         (current) => current && change(current, input),
       );
@@ -52,7 +53,7 @@ function optimisticList<TInput>(
     onError: (
       _error: unknown,
       _input: TInput,
-      context: { previous: Appliance[] | undefined } | undefined,
+      context: { previous: ListedAppliance[] | undefined } | undefined,
     ) => {
       queryClient.setQueryData(applianceKeys.all, context?.previous);
     },
@@ -79,32 +80,68 @@ export function useSwitchAppliance() {
   });
 }
 
-/** „Добави уред“, а и „Върни“ след махане (същото име и състояние, нов запис). */
-export function useAddAppliance() {
+/**
+ * Редакцията: сменя само подаденото, `null` чисти описанието или упътването. Не е оптимистична, защото името може да е
+ * заето. Рецептите носят уреда по име, затова се четат наново.
+ */
+export function useUpdateAppliance() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; enabled?: boolean }) =>
-      apiFetch('/appliances', applianceResponseSchema, {
-        method: 'POST',
+    mutationFn: ({ id, change }: { id: string; change: UpdateAppliance }) =>
+      apiFetch(`/appliances/${id}`, applianceResponseSchema, {
+        method: 'PUT',
         headers: JSON_HEADERS,
-        body: JSON.stringify(input),
+        body: JSON.stringify(change),
       }).then((body) => body.appliance),
+    onSuccess: (appliance) => {
+      queryClient.setQueryData<ListedAppliance[]>(
+        applianceKeys.all,
+        (current) =>
+          current?.map((a) =>
+            a.id === appliance.id ? { ...a, ...appliance } : a,
+          ),
+      );
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.all });
+    },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: applianceKeys.all }),
   });
 }
 
-/** Махане: уредът изчезва веднага, при грешка се връща. */
+/**
+ * „Добави уред“, а и „Върни“ след махане: нов запис със същото име, описание, упътване и състояние, а `recipeIds` са рецептите, останали без
+ * уред при махането.
+ */
+export function useAddAppliance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateApplianceBody) =>
+      apiFetch('/appliances', applianceResponseSchema, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(input),
+      }).then((body) => body.appliance),
+    onSuccess: () => {
+      // „Върни“ връща уреда и в рецептите.
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.all });
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: applianceKeys.all }),
+  });
+}
+
+/** Махане: уредът изчезва веднага, при грешка се връща. Отговорът носи рецептите, останали без уред, за „Върни“. */
 export function useRemoveAppliance() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (appliance: Appliance) =>
-      apiFetch(
-        `/appliances/${appliance.id}`,
-        { parse: () => undefined },
-        { method: 'DELETE' },
-      ),
-    ...optimisticList(queryClient, (current, appliance: Appliance) =>
+    mutationFn: (appliance: ListedAppliance) =>
+      apiFetch(`/appliances/${appliance.id}`, removedApplianceResponseSchema, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.all });
+    },
+    ...optimisticList(queryClient, (current, appliance: ListedAppliance) =>
       current.filter((a) => a.id !== appliance.id),
     ),
   });

@@ -384,11 +384,11 @@ describe('RecipeForm', () => {
     ]);
   });
 
-  it('уредът се избира и маха в редакцията; махнат от Настройки уред остава избран', async () => {
+  it('уредът се избира и маха в редакцията; уред, който още не е в списъка, остава избран', async () => {
     const user = userEvent.setup();
     setUpDevice('phone', dani.id);
     const put: RecipeInput[] = [];
-    const removed = 'тенджера под налягане (Tefal)';
+    const removed = 'тенджера под налягане (Tefal) — до 6 порции';
     server.use(
       http.get(`/api/recipes/${chickenWithRice.id}`, () =>
         HttpResponse.json({
@@ -408,13 +408,13 @@ describe('RecipeForm', () => {
 
     renderApp(`/recipes/${chickenWithRice.id}/edit`);
     const appliance = await screen.findByRole('combobox', { name: 'Уред' });
-    expect(appliance).toHaveDisplayValue('тенджера под налягане');
+    expect(appliance).toHaveDisplayValue(removed);
     await screen.findByRole('option', { name: 'air fryer' });
     await user.selectOptions(appliance, 'air fryer');
     await user.click(screen.getByRole('button', { name: 'Запази' }));
     await screen.findByRole('heading', { name: 'Пиле с ориз' });
 
-    expect(put.at(-1)?.appliance).toBe('air fryer (Cosori CAF-R121-KEU)');
+    expect(put.at(-1)?.appliance).toBe('air fryer');
 
     await user.click(screen.getByRole('link', { name: 'Редактирай' }));
     await user.selectOptions(

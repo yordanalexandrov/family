@@ -61,10 +61,17 @@
       }
     ],
     "preparation": [],
-    "components": []
+    "components": [],
+    "appliance": null
   },
   "currentStep": 3,
-  "appliances": ["Мултикукър (Instant Pot) — готви под налягане"],
+  "appliances": [
+    {
+      "name": "мултикукър",
+      "description": "Instant Pot; готви под налягане",
+      "manual": "Sauté: запържване без капак, нива Less, Normal, More.\nPressure Cook: High или Low, клапанът е на Sealing. Ориз: High, 4–5 мин, после 10 мин естествено изпускане.\nПри клапан на Venting не се вдига налягане."
+    }
+  ],
   "history": [],
   "question": "Мога ли да заменя настърганите домати с консерва pulp или с цели доматки и как?"
 }

@@ -117,6 +117,11 @@ export function formatServings(count: number): string {
   return count === 1 ? '1 порция' : `${count} порции`;
 }
 
+/** „1 рецепта“, „3 рецепти“, „0 рецепти“. */
+export function formatRecipes(count: number): string {
+  return count === 1 ? '1 рецепта' : `${count} рецепти`;
+}
+
 /** Дозите на заготовка към ястие (GLOSSARY: Доза): „1 доза“, „3 дози“, „0 дози“. */
 export function formatBatches(count: number): string {
   return count === 1 ? '1 доза' : `${count} дози`;

@@ -211,6 +211,7 @@ describe('search_recipes', () => {
 describe('get_recipe', () => {
   it('gives the whole recipe, its lines by product and component name', async () => {
     const photoId = await storedStepPhoto(app);
+    await readTool(chat, 'add_appliance', { name: 'Грил' });
     const sauce = await stored({ title: 'Чеснов сос', kind: 'sauce' });
     const recipe = await stored({
       title: 'Тиквички с песто',

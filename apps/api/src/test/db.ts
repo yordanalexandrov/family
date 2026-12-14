@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { expect, vi } from 'vitest';
-import { closeDb, createDb, type Db } from '../db/client.js';
+import { closeDb, createDb, type Db, type DbExecutor } from '../db/client.js';
 import { dataMigrations } from '../db/seed/migrations.js';
 
 /** The throwaway Postgres server from `docker compose -p family-test --profile test up -d postgres-test`. */
@@ -86,9 +86,13 @@ export async function resetDatabase(db: Db): Promise<void> {
 
 /**
  * Runs a migration of `apps/api/drizzle` again, found by the end of its name (`_recipe_step_object`), not its number:
- * the setup ran it once over empty tables, so a spec that stores rows in their old shape runs it over them.
+ * the setup ran it once over empty tables, so a spec that stores rows in their old shape runs it over them. One that has
+ * to bring an old column back first does both in one transaction, so that a failure leaves the migrated schema.
  */
-export async function rerunMigration(db: Db, nameEnd: string): Promise<void> {
+export async function rerunMigration(
+  db: DbExecutor,
+  nameEnd: string,
+): Promise<void> {
   const drizzle = new URL('../../drizzle/', import.meta.url);
   const file = (await readdir(drizzle)).find((name) =>
     name.endsWith(`${nameEnd}.sql`),
@@ -116,4 +120,26 @@ export function waitingForLock(db: Db, count: number): Promise<void> {
     },
     { timeout: 3_000, interval: 20 },
   );
+}
+
+/**
+ * Starts `first`, which must stop at the row of recipe `heldId`, and only then `second`, which must wait for `first`;
+ * both go on once the row is let go. Answers what they answered.
+ */
+export async function overlapping<A, B>(
+  db: Db,
+  heldId: string,
+  first: () => PromiseLike<A>,
+  second: () => PromiseLike<B>,
+): Promise<[A, B]> {
+  const running = await db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from recipe where id = ${heldId} for update`);
+    // `inject` sends nothing until it is awaited, hence `Promise.resolve`.
+    const started = Promise.resolve(first());
+    await waitingForLock(db, 1);
+    const next = Promise.resolve(second());
+    await waitingForLock(db, 2);
+    return [started, next] as const;
+  });
+  return Promise.all(running);
 }

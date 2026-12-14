@@ -10,6 +10,7 @@
 - `CookingChecklist.tsx:CookingChecklist`, `productsLabel`; `CookingIngredients.tsx:CookingIngredients`, `CookingIngredientsBody` — продуктите с отметки, „Използвани (N)“ и компоненти
 - `CookingPreparation.tsx:CookingPreparation`, `LOW_SCREEN_QUERY` — чипове „Подготовка“; на нисък екран един обобщен чип
 - `CookingLinkedRecipes.tsx:CookingLinkedRecipes` — „Върви с“: линкове към Готвене на свързаните рецепти; на широк екран под стъпката, на тесен до „Продукти (N)“
+- значката на уреда и панелът ѝ са от `../recipes/useAppliancePanel` — на широк екран до „Стъпка X от N“, на тесен до „Продукти (N)“
 - `ServingsStepper.tsx:ServingsStepper`, `AskButton.tsx:AskButton`, `CookingQuestionSheet.tsx:CookingQuestionSheet` — порции, „Питай“ и листът „Въпрос“
 - `ListeningControls.tsx:ListenButton`, `ReadAloudControls.tsx:ReadStepButton`, `ReadAloudControls.tsx:ReadStepsToggle` — бутоните за слушане и четене на глас
 - `cooking-memory.ts:useCookingProgress`, `rememberLastCooking`, `useRememberedQuestions`, `useAppliedChanges`, `useIngredientsOpen`, `useCookingTextSize`, `useReadSteps` — напредък и настройки на устройството

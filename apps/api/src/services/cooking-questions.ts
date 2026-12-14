@@ -12,7 +12,10 @@ import {
   recipeCookingLines,
   scaleCookingLine,
 } from '@family/shared';
-import { listEnabledApplianceNames } from '../db/repositories/appliances.js';
+import {
+  type CookingAppliance,
+  listCookingAppliances,
+} from '../db/repositories/appliances.js';
 import {
   answeredBefore,
   findAppliedChanges,
@@ -64,7 +67,7 @@ export type AskedBefore = CookingAskInput['history'][number];
 /** What the run read when it started. */
 interface Loaded {
   recipe: Recipe;
-  appliances: string[];
+  appliances: CookingAppliance[];
   history: AskedBefore[];
   applied: AppliedCookingChange[];
 }
@@ -74,8 +77,8 @@ interface Loaded {
  * in their order, the changed and removed lines marked) scaled to the servings on the screen (as Готвене shows them,
  * `scaleCookingLine`: a line of a component to the component's counter in `components`, or the counter Готвене starts
  * it with when none was sent), its components with those counters (GLOSSARY: Компонент), its steps after the same changes numbered from 1 (the ones with new text marked) with the
- * current one by its number, its preparation, the enabled
- * appliances, the earlier questions of the chain with their answers (`history`, oldest first) and the question. Shared
+ * current one by its number, its preparation, the name of its appliance, the `appliances` with their manuals
+ * ({@link listCookingAppliances}), the earlier questions of the chain with their answers (`history`, oldest first) and the question. Shared
  * with `ask:smoke`.
  */
 export function cookingAskInput(
@@ -87,7 +90,7 @@ export function cookingAskInput(
     components = [],
   }: Pick<AskCookingQuestion, 'question' | 'step' | 'servings'> &
     Partial<Pick<AskCookingQuestion, 'components'>>,
-  appliances: string[],
+  appliances: CookingAppliance[],
   history: AskedBefore[] = [],
   applied: readonly AppliedCookingChange[] = [],
 ): CookingAskInput {
@@ -121,6 +124,7 @@ export function cookingAskInput(
           shown.components[index],
         ),
       })),
+      appliance: recipe.appliance ?? null,
     },
     // The recipe may have lost steps since the question was asked.
     currentStep: Math.min(step, recipe.steps.length - 1) + 1,
@@ -135,7 +139,7 @@ export function cookingAskInput(
  * `follows` that is not a question of this recipe (404 `no_earlier_question`), an `applied` that is not a question of
  * this recipe with a change (404 `no_applied_change`, with those ids) and while a question of the chain still waits
  * (409). The run reads the recipe, the last {@link COOKING_HISTORY_MAX} answered questions of the chain and the applied
- * changes from the database when it starts, never from the client; the answer and its change are kept in the request
+ * changes from one snapshot of the database when it starts, never from the client; the answer and its change are kept in the request
  * and the recipe is never changed.
  */
 export function createCookingQuestionStore(): ContractRequestStore<
@@ -184,22 +188,29 @@ export function createCookingQuestionStore(): ContractRequestStore<
 
     find: findCookingQuestion,
 
-    async load(db, request) {
-      const recipe = await findRecipe(db, request.recipeId);
-      if (!recipe) {
-        throw new Error('recipe of a cooking question vanished');
-      }
-      const { applied } = await findAppliedChanges(
-        db,
-        request.recipeId,
-        request.appliedIds,
+    load(db, request) {
+      // One snapshot: the recipe names its appliance, so a rename or a removal between the reads would leave that name
+      // out of `appliances`, which the contract refuses.
+      return db.transaction(
+        async (tx) => {
+          const recipe = await findRecipe(tx, request.recipeId);
+          if (!recipe) {
+            throw new Error('recipe of a cooking question vanished');
+          }
+          const { applied } = await findAppliedChanges(
+            tx,
+            request.recipeId,
+            request.appliedIds,
+          );
+          return {
+            recipe,
+            appliances: await listCookingAppliances(tx, request.recipeId),
+            history: await answeredBefore(tx, request, COOKING_HISTORY_MAX),
+            applied,
+          };
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
       );
-      return {
-        recipe,
-        appliances: await listEnabledApplianceNames(db),
-        history: await answeredBefore(db, request, COOKING_HISTORY_MAX),
-        applied,
-      };
     },
 
     async buildInput(_db, request, { recipe, appliances, history, applied }) {

@@ -1,0 +1,1 @@
+ALTER TABLE "appliance" ADD COLUMN "description" text;

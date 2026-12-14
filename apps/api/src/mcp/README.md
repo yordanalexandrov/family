@@ -15,7 +15,7 @@ MCP сървърът на външния чат (GLOSSARY: Външен чат, 
 - `known-id.ts:withKnownId, knownRecipe, recipeIdField` – отказът за непознато id, който казва откъде се взима.
 - `recipe-input.ts:recipeFields, newIngredientsField` – полетата на рецептата, както ги пише чатът, без стойности по подразбиране; имената стават id в `services/named-recipes.ts`.
 - `legend.ts:legend, BASE_UNIT_LEGEND, AISLE_LEGEND` – ключовете на фиксиран списък с етикетите им, за описание на поле.
-- `tools/appliances.ts` – `list_appliances`, `add_appliance`, `update_appliance`, `delete_appliance`. `tools/ingredients.ts` – `list_ingredients`.
+- `tools/appliances.ts` – `list_appliances` (упътването е само `hasManual`), `get_appliance`, `add_appliance`, `update_appliance`, `delete_appliance`. `tools/ingredients.ts` – `list_ingredients`.
 
 ## Invariants
 

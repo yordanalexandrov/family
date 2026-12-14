@@ -8,7 +8,7 @@
 - `ai-requests.ts:AiRequestKind`, `ai-requests.ts:FailedAiRequest`, `ai-requests.ts:failureMessage`, `ai-requests.ts:requestErrorFor` — видове AI заявки и съобщения за неуспех на български; `FailedAiRequest` носи `error`, `createdAt`, `finishedAt`
 - `cooking-record.ts:COOKING_PROGRESS_KEY`, `readCookingRecord`, `updateCookingRecord`, `lastCookingApplied` — днешният запис на Готвене по рецепта
 - `error-message.ts:errorMessage` — текст за toast от грешка
-- `format.ts:formatTime`, `formatDayLong`, `formatWeekday`, `formatDate`, `formatShortRange`, `formatShortDate`, `formatMoney`, `formatServings`, `formatExtras`, `formatBatches`, `formatNumber`, `formatAmounts`, `formatQuantity`, `capitalize` — форматиране за `bg-BG`
+- `format.ts:formatTime`, `formatDayLong`, `formatWeekday`, `formatDate`, `formatShortRange`, `formatShortDate`, `formatMoney`, `formatServings`, `formatRecipes`, `formatExtras`, `formatBatches`, `formatNumber`, `formatAmounts`, `formatQuantity`, `capitalize` — форматиране за `bg-BG`
 - `login.ts:loginHref` — адресът за нов вход след изтекла Access сесия (`/api/login?next=<текущия екран>`)
 - `move.ts:move` — списъкът с елемент, преместен на друго място
 - `offline-cache.ts:offlineCache` — кеш `write`/`read` в localStorage със Zod проверка

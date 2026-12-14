@@ -13,8 +13,9 @@ import { HttpResponse, http } from 'msw';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { recipe } from '../db/schema/food.js';
 import type { CloudflareAccessOptions } from '../plugins/cloudflare-access.js';
+import { changeAppliance, removeAppliance } from '../services/appliances.js';
 import { buildTestApp } from '../test/app.js';
-import { rerunMigration, testDb } from '../test/db.js';
+import { overlapping, rerunMigration, testDb } from '../test/db.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -191,7 +192,7 @@ describe('the recipe.suggest run', () => {
     expect(input.ingredientNames).toContain('сол');
   });
 
-  it('tells the agent only the enabled household appliances, in their order', async () => {
+  it('tells the agent the name and the description of only the enabled household appliances, in their order', async () => {
     const appliances = (
       await app.inject({ method: 'GET', url: '/api/appliances', headers })
     ).json().appliances as { id: string; name: string }[];
@@ -214,12 +215,24 @@ describe('the recipe.suggest run', () => {
 
     const body = calls.bodies[0] as { messages: { content: string }[] };
     expect(JSON.parse(body.messages[0]?.content ?? '').appliances).toEqual([
-      'air fryer (Cosori CAF-R121-KEU)',
-      'мултикукър (Ninja SmartLid OL750EU) — готвене под налягане, на пара, бавно готвене, air fryer',
-      'вакуум машина — само за сухи продукти, не за течности и маринати с течност',
-      'кухненски робот ×2 (Bosch MUM5, Philips 7778) — месене, разбиване, рендосване, нарязване',
-      'пасатор',
-      'хлебопекарна',
+      { name: 'air fryer', description: 'Cosori CAF-R121-KEU' },
+      {
+        name: 'мултикукър',
+        description:
+          'Ninja SmartLid OL750EU; готвене под налягане, на пара, бавно готвене, air fryer',
+      },
+      {
+        name: 'вакуум машина',
+        description:
+          'само за сухи продукти, не за течности и маринати с течност',
+      },
+      {
+        name: 'кухненски робот ×2',
+        description:
+          'Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+      },
+      { name: 'пасатор', description: null },
+      { name: 'хлебопекарна', description: null },
     ]);
   });
 
@@ -776,7 +789,7 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
   });
 
   it('keeps the appliance of a suggestion for one of our appliances in the recipe', async () => {
-    const airFryer = 'air fryer (Cosori CAF-R121-KEU)';
+    const airFryer = 'air fryer';
     const fixture = suggestFixture();
     const answer = {
       ...fixture,
@@ -810,7 +823,7 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
   });
 
   it('takes the appliance from the suggestion when the client sends none, and none when it sends null', async () => {
-    const airFryer = 'air fryer (Cosori CAF-R121-KEU)';
+    const airFryer = 'air fryer';
     const fixture = suggestFixture();
     const answer = {
       ...fixture,
@@ -848,6 +861,197 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
     expect(
       approvedSuggestionResponseSchema.parse(none.json()).recipe,
     ).not.toHaveProperty('appliance');
+  });
+
+  it('without an appliance from the client takes one that is off, and none when it was renamed or removed', async () => {
+    const asked = ['sous vide', 'пасатор', 'air fryer'];
+    const fixture = suggestFixture();
+    const answer = {
+      ...fixture,
+      suggestions: fixture.suggestions.map((s, index) => ({
+        ...s,
+        appliance: asked[index] ?? null,
+      })),
+    };
+    openclaw.use(
+      http.post(CHAT_COMPLETIONS_URL, () =>
+        HttpResponse.json(completion(JSON.stringify(answer))),
+      ),
+    );
+    const suggestions = (await finished(await requested({ slots: ['dinner'] })))
+      .suggestions as RecipeSuggestion[];
+    const { appliances } = (
+      await app.inject({ method: 'GET', url: '/api/appliances', headers })
+    ).json() as { appliances: { id: string; name: string }[] };
+    const idOf = (name: string | undefined) =>
+      appliances.find((a) => a.name === name)?.id ?? '';
+    await changeAppliance(app.db, idOf(asked[0]), { enabled: false });
+    await changeAppliance(app.db, idOf(asked[1]), { name: 'блендер' });
+    await removeAppliance(app.db, idOf(asked[2]));
+
+    const taken = [];
+    for (const suggestion of suggestions.slice(0, 3)) {
+      const { appliance: _client, ...input } = await editedInput(suggestion);
+      const response = await decide(suggestion.id, 'approve', input);
+      expect(response.statusCode).toBe(201);
+      const { recipe } = approvedSuggestionResponseSchema.parse(
+        response.json(),
+      );
+      taken.push(recipe.appliance);
+    }
+
+    expect(taken).toEqual(['sous vide', undefined, undefined]);
+  });
+
+  describe('while its appliance is being deleted', () => {
+    const NAME = 'sous vide';
+
+    /** A suggestion for the appliance with what the client sends, the appliance's id and a recipe that already has it. */
+    async function suggested() {
+      const fixture = suggestFixture();
+      const suggestions = fixture.suggestions.map((s) => ({
+        ...s,
+        appliance: NAME,
+      }));
+      openclaw.use(
+        http.post(CHAT_COMPLETIONS_URL, () =>
+          HttpResponse.json(
+            completion(JSON.stringify({ ...fixture, suggestions })),
+          ),
+        ),
+      );
+      const suggestion = await aSuggestion();
+      const { appliances } = (
+        await app.inject({ method: 'GET', url: '/api/appliances', headers })
+      ).json() as { appliances: { id: string; name: string }[] };
+      const stored = await app.inject({
+        method: 'POST',
+        url: '/api/recipes',
+        headers,
+        payload: {
+          title: 'Стари картофи',
+          servings: 4,
+          steps: [{ text: 'Изпечи.' }],
+          tags: [],
+          ingredients: [],
+          appliance: NAME,
+        },
+      });
+      expect(stored.statusCode).toBe(201);
+      return {
+        suggestion,
+        input: await editedInput(suggestion),
+        applianceId: appliances.find((a) => a.name === NAME)?.id ?? '',
+        recipeId: stored.json().recipe.id as string,
+      };
+    }
+
+    const remove = (id: string) => () =>
+      app.inject({ method: 'DELETE', url: `/api/appliances/${id}`, headers });
+
+    it('approved first, the recipe is left without it', async () => {
+      const { suggestion, input, applianceId, recipeId } = await suggested();
+
+      const [approved, removed] = await overlapping(
+        app.db,
+        recipeId,
+        () =>
+          decide(suggestion.id, 'approve', {
+            ...input,
+            linkedRecipes: [{ id: recipeId }],
+          }),
+        remove(applianceId),
+      );
+
+      expect(approved.statusCode).toBe(201);
+      const { id } = approved.json().recipe;
+      expect(removed.statusCode).toBe(200);
+      expect(removed.json().recipeIds.toSorted()).toEqual(
+        [id, recipeId].toSorted(),
+      );
+      const registry = await app.inject({
+        method: 'GET',
+        url: `/api/recipes/${id}`,
+        headers,
+      });
+      expect(registry.json().recipe).not.toHaveProperty('appliance');
+    });
+
+    it('approved after it with its name, it is refused and still waits', async () => {
+      const { suggestion, input, applianceId, recipeId } = await suggested();
+
+      const [removed, approved] = await overlapping(
+        app.db,
+        recipeId,
+        remove(applianceId),
+        () => decide(suggestion.id, 'approve', input),
+      );
+
+      expect(removed.statusCode).toBe(200);
+      expect(approved.statusCode).toBe(400);
+      expect(approved.json()).toMatchObject({ error: 'invalid_reference' });
+      const detail = (await getRequest(suggestion.requestId)).json();
+      expect(detail.suggestions[0]).toMatchObject({ status: 'proposed' });
+    });
+
+    it('approved after it without an appliance from the client, the recipe has none', async () => {
+      const { suggestion, input, applianceId, recipeId } = await suggested();
+      const { appliance: _client, ...rest } = input;
+
+      const [removed, approved] = await overlapping(
+        app.db,
+        recipeId,
+        remove(applianceId),
+        () => decide(suggestion.id, 'approve', rest),
+      );
+
+      expect(removed.statusCode).toBe(200);
+      expect(approved.statusCode).toBe(201);
+      expect(approved.json().recipe).not.toHaveProperty('appliance');
+    });
+  });
+
+  it('the migration to short names gives a waiting suggestion the short name of its appliance, and leaves a decided one', async () => {
+    for (const name of ['Грил (Tefal) — до 6 порции', 'уок (Ikea)', 'уок']) {
+      const added = await app.inject({
+        method: 'POST',
+        url: '/api/appliances',
+        headers,
+        payload: { name },
+      });
+      expect(added.statusCode).toBe(201);
+    }
+    const { suggestions } = (await finished(
+      await requested({ slots: ['dinner'] }),
+    )) as { suggestions: RecipeSuggestion[] };
+    const [waiting, rejected, shared] = suggestions;
+    if (!waiting || !rejected || !shared) {
+      throw new Error('expected three suggestions');
+    }
+    expect((await decide(rejected.id, 'reject')).statusCode).toBe(200);
+    for (const [id, name] of [
+      [waiting.id, 'грил (Tefal) — до 6 порции'],
+      [rejected.id, 'Грил (Tefal) — до 6 порции'],
+      [shared.id, 'уок (Ikea)'],
+    ]) {
+      await testDb().execute(
+        sql`update recipe_suggestion set payload = jsonb_set(payload, '{appliance}', to_jsonb(${name}::text)) where id = ${id}`,
+      );
+    }
+
+    await rerunMigration(testDb(), '_seed_appliance_descriptions');
+
+    const detail = (await getRequest(waiting.requestId)).json() as {
+      suggestions: RecipeSuggestion[];
+    };
+    expect(detail.suggestions.map(({ payload }) => payload.appliance)).toEqual([
+      'Грил',
+      'Грил (Tefal) — до 6 порции',
+      'уок (Ikea)',
+    ]);
+    const { appliance: _client, ...input } = await editedInput(waiting);
+    const approved = await decide(waiting.id, 'approve', input);
+    expect(approved.json().recipe.appliance).toBe('Грил');
   });
 
   it('the preparation of the suggestion goes into the recipe with approval, as the review sends it', async () => {

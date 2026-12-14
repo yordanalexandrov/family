@@ -8,7 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { seedAppliances } from '../../test/fixtures/appliances';
+import { seedAppliances, serveAppliances } from '../../test/appliances';
 import {
   doneImport,
   importedSuggestion,
@@ -704,6 +704,50 @@ describe('SuggestionReview', () => {
 
     await screen.findByRole('heading', { name: 'Предложения' });
     expect(approved[0]?.appliance).toBe(ninja);
+  });
+
+  it('предложение за уред, който вече го няма, е „Без уред“ и така се одобрява', async () => {
+    const user = userEvent.setup();
+    setUpDevice('phone', dani.id);
+    const { approved } = serveReview({
+      ...skewersSuggestion,
+      payload: {
+        ...chickenSkewers,
+        appliance: 'тенджера под налягане',
+        ingredients: chickenSkewers.ingredients.map((line) => ({
+          ...line,
+          isNew: false,
+        })),
+      },
+    });
+
+    renderApp(reviewPath);
+
+    expect(
+      await screen.findByRole('combobox', { name: 'Уред' }),
+    ).toHaveDisplayValue('Без уред');
+    expect(screen.queryByText(/🔌/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Одобри' }));
+
+    await screen.findByRole('heading', { name: 'Предложения' });
+    expect(approved[0]?.appliance).toBeNull();
+  });
+
+  it('предложение за изключен уред го избира по името, без значение от главни и малки букви', async () => {
+    setUpDevice('phone', dani.id);
+    serveReview({
+      ...skewersSuggestion,
+      payload: { ...chickenSkewers, appliance: 'Sous Vide' },
+    });
+    serveAppliances(
+      seedAppliances.map((appliance) => ({ ...appliance, enabled: false })),
+    );
+
+    renderApp(reviewPath);
+
+    expect(
+      await screen.findByRole('combobox', { name: 'Уред' }),
+    ).toHaveDisplayValue('sous vide');
   });
 
   it('значката за уред следва избора във формата: при „Без уред“ я няма, при друг уред показва него', async () => {

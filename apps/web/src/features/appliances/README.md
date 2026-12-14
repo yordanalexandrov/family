@@ -1,23 +1,24 @@
 # appliances — уреди на домакинството
 
 ## Overview
-Само слой за данни на уредите (вж. „Уред“ в глосара): списък и мутации за включване, добавяне и махане, плюс кратко име на уред. Ползва се от `features/settings` (секция „Уреди“), от формата за рецепта и `ApplianceBadge` в `features/recipes`, и от `features/suggestions/SuggestForm.tsx`.
+Само слой за данни на уредите (вж. „Уред“ в глосара): списък и мутации за включване, редакция, добавяне и махане. Ползва се от `features/settings` (секция „Уреди“), от формата за рецепта и панела на уреда (`useAppliancePanel`, и в Готвене) в `features/recipes`, и от `features/suggestions/SuggestForm.tsx`.
 
 ## Interface
 - `queries.ts:applianceKeys` — ключ на кеша `['appliances']`
 - `queries.ts:useAppliances` — списъкът уреди
-- `queries.ts:useSwitchAppliance`, `queries.ts:useAddAppliance`, `queries.ts:useRemoveAppliance` — включване, добавяне (и „Върни“), махане
-- `queries.ts:applianceShortName` — частта преди ` (` или ` — `, иначе цялото име
+- `queries.ts:useSwitchAppliance`, `queries.ts:useUpdateAppliance`, `queries.ts:useAddAppliance`, `queries.ts:useRemoveAppliance` — включване, редакция, добавяне (и „Върни“), махане
 
 ## Invariants
 - `queries.ts:optimisticList` — превключването и махането са оптимистични: спират се заявките, пази се предишният списък и се връща при грешка; `onSettled` винаги инвалидира `applianceKeys.all`
-- `queries.ts:useAddAppliance` — не е оптимистично, само инвалидира след завършване
+- `queries.ts:useAddAppliance`, `useUpdateAppliance` — не са оптимистични (името може да е заето, 409 `appliance_exists`); инвалидират след завършване
+- `queries.ts:useUpdateAppliance`, `useAddAppliance`, `useRemoveAppliance` — инвалидират и `recipeKeys.all`: уредът се сменя и в рецептите
 
 ## Side Effects
 - `queries.ts:useAppliances` — GET `/api/appliances`
 - `queries.ts:useSwitchAppliance` — PUT `/api/appliances/:id` с `{ enabled }`
-- `queries.ts:useAddAppliance` — POST `/api/appliances` с `{ name, enabled? }`
-- `queries.ts:useRemoveAppliance` — DELETE `/api/appliances/:id`
+- `queries.ts:useUpdateAppliance` — PUT `/api/appliances/:id` само с промененото от `{ name, description, manual }`
+- `queries.ts:useAddAppliance` — POST `/api/appliances` с `{ name, description?, manual?, enabled?, recipeIds? }`
+- `queries.ts:useRemoveAppliance` — DELETE `/api/appliances/:id`; отговорът носи `recipeIds`, рецептите, останали без уред
 
 ## Verification
 - Run: `pnpm --filter web test` (директорията няма собствени `*.spec.*`)

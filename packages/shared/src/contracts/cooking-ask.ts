@@ -16,8 +16,8 @@ import { isRecord, withoutNulls } from './strict-mode.js';
 
 /**
  * AI contract `cooking.ask` (GLOSSARY: Въпрос в Готвене, ADR-0009): the recipe being cooked, with its products by the
- * servings on the screen, its numbered steps and preparation, the step the cook is on, the enabled appliances and a free
- * question → a short answer in Bulgarian for this recipe, step and servings. The agent (`family-cook`) has `web_search`
+ * servings on the screen, its numbered steps and preparation, its appliance, the step the cook is on, the enabled
+ * appliances with their manuals (GLOSSARY: Упътване) and a free question → a short answer in Bulgarian for this recipe, step and servings. The agent (`family-cook`) has `web_search`
  * and `web_fetch` and searches only when its knowledge is not enough.
  *
  * A follow-up question brings up to {@link COOKING_HISTORY_MAX} earlier questions of its chain with their answers
@@ -93,6 +93,8 @@ const askRecipeSchema = z
     preparation: preparationSchema,
     /** The components with their counters on the screen; `[]` for a recipe without any. */
     components: z.array(askComponentSchema).max(COMPONENTS_MAX).default([]),
+    /** The name of the appliance the recipe is for, one of the input's `appliances`; `null` without one. */
+    appliance: z.string().nullable(),
   })
   .superRefine(checkComponents)
   .refine(
@@ -107,6 +109,15 @@ const askRecipeSchema = z
     },
   );
 
+/** A household appliance (GLOSSARY: Уред) as the agent reads it. */
+const askApplianceSchema = z.strictObject({
+  name: z.string(),
+  /** The model, what it can do and its limits. */
+  description: z.string().nullable(),
+  /** GLOSSARY: Упътване: its functions, settings, levels and times. */
+  manual: z.string().nullable(),
+});
+
 /** An earlier question of the chain and the answer it got. */
 const askHistorySchema = z.object({
   question: z.string().trim().min(1),
@@ -118,8 +129,8 @@ const cookingAskInputSchema = z
     recipe: askRecipeSchema,
     /** The number of the step on the screen. */
     currentStep: z.int().min(1),
-    /** The enabled household appliances (GLOSSARY: Уред), by name. */
-    appliances: z.array(z.string()),
+    /** The enabled appliances of the household, and the recipe's own even when it is turned off. */
+    appliances: z.array(askApplianceSchema),
     /** The earlier questions of the chain with their answers, oldest first; empty for the first question. */
     history: z.array(askHistorySchema).max(COOKING_HISTORY_MAX),
     question: cookingQuestionTextSchema,
@@ -127,7 +138,16 @@ const cookingAskInputSchema = z
   .refine((input) => input.currentStep <= input.recipe.steps.length, {
     path: ['currentStep'],
     message: 'Текущата стъпка не е от стъпките на рецептата.',
-  });
+  })
+  .refine(
+    ({ recipe, appliances }) =>
+      recipe.appliance === null ||
+      appliances.some(({ name }) => name === recipe.appliance),
+    {
+      path: ['recipe', 'appliance'],
+      message: 'Уредът на рецептата го няма в appliances.',
+    },
+  );
 
 export type CookingAskInput = z.infer<typeof cookingAskInputSchema>;
 

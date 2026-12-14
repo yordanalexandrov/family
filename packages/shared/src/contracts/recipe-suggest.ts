@@ -72,7 +72,13 @@ const recipeSuggestInputSchema = recipeSuggestParamsSchema
     existingRecipeTitles: z.array(z.string()),
     ingredientNames: z.array(z.string()),
     /** The special appliances (GLOSSARY: Уред), a soft preference: the enabled ones of the household, from the `appliance` table. */
-    appliances: z.array(z.string()),
+    appliances: z.array(
+      z.strictObject({
+        name: z.string(),
+        /** The model, what it can do and its limits. */
+        description: z.string().nullable(),
+      }),
+    ),
   });
 
 export type RecipeSuggestInput = z.infer<typeof recipeSuggestInputSchema>;
@@ -109,7 +115,7 @@ export const suggestionSchema = z.object({
    */
   preparation: preparationSchema,
   /**
-   * The household appliance (GLOSSARY: Уред) the recipe is for, exactly as one of the input's `appliances`; absent
+   * The household appliance (GLOSSARY: Уред) the recipe is for, exactly the name of one of the input's `appliances`; absent
    * when it is for the oven or the hob. Checked against the input by {@link checkAppliances}.
    */
   appliance: z.string().trim().min(1).optional(),
@@ -182,7 +188,8 @@ function checkAppliances(
   output: RecipeSuggestOutput,
   ctx: z.RefinementCtx,
 ): void {
-  const known = new Set(input.appliances);
+  const names = input.appliances.map(({ name }) => name);
+  const known = new Set(names);
   output.suggestions.forEach((suggestion, index) => {
     if (suggestion.appliance === undefined || known.has(suggestion.appliance)) {
       return;
@@ -191,9 +198,9 @@ function checkAppliances(
       code: 'custom',
       path: ['suggestions', index, 'appliance'],
       message:
-        input.appliances.length === 0
+        names.length === 0
           ? 'appliance е null: семейството няма включени уреди.'
-          : `appliance е точно един от низовете в appliances (${input.appliances.map((name) => `„${name}“`).join(', ')}) или null.`,
+          : `appliance е точно едно от имената (name) в appliances (${names.map((name) => `„${name}“`).join(', ')}) или null.`,
     });
   });
 }

@@ -561,7 +561,7 @@
   gap: var(--space-3);
 }
 
-/* „Продукти (N)“ на цялата ширина, а до „Върви с“ — колкото надписа си. */
+/* „Продукти (N)“ на цялата ширина, а до „Върви с“ или уреда — колкото надписа си. */
 .cooking__top {
   display: flex;
   align-items: center;
@@ -574,9 +574,40 @@
   font-size: var(--font-size-lg);
 }
 
-.cooking__top:has(.cooking-linked) .cooking__ingredients-button {
+.cooking__top:has(> .cooking-linked, > .appliance-badge:not(.appliance-long))
+  > .cooking__ingredients-button {
   flex-grow: 0;
   padding-inline: var(--space-4);
+}
+
+/* И уред, и „Върви с“: трите не се събират на един ред, затова „Върви с“ е на свой. */
+.cooking__top:has(> .appliance-badge, > .badge):has(> .cooking-linked),
+.cooking__top:has(> .appliance-long) {
+  flex-wrap: wrap;
+}
+
+.cooking__top:has(> .appliance-badge, > .badge):not(:has(> .appliance-long))
+  > .cooking-linked {
+  flex-basis: 100%;
+}
+
+/* Значката е до „Продукти (N)“ с остатъка от реда, а името се пренася в нея, вместо тя да мине отдолу. */
+.cooking__top > .appliance-badge {
+  flex: 1 1 0;
+  justify-content: center;
+  padding-inline: var(--space-3);
+}
+
+/* Дългото име би станало висока тясна колона: то е на своя ред отдолу, а „Върви с“ остава до „Продукти (N)“. */
+.cooking__top > .appliance-long.appliance-long {
+  order: 1;
+  flex: 0 1 100%;
+}
+
+/* Много дългото име се превърта в значката, за да останат стъпката и бутоните на екрана. */
+.cooking .appliance-badge__name {
+  max-block-size: 20dvh;
+  overflow-y: auto;
 }
 
 /*

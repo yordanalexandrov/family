@@ -25,7 +25,44 @@ describe('cookingAsk.inputSchema', () => {
     expect(INPUT.recipe.shownServings).toBe(2);
     expect(INPUT.currentStep).toBe(3);
     expect(INPUT.recipe.steps[2]?.text).toMatch(/Настържи 2-та домата/);
-    expect(INPUT.appliances).toHaveLength(1);
+    expect(INPUT.recipe.appliance).toBeNull();
+    expect(INPUT.appliances).toEqual([
+      {
+        name: 'мултикукър',
+        description: 'Instant Pot; готви под налягане',
+        manual: expect.stringContaining('Pressure Cook'),
+      },
+    ]);
+  });
+
+  it('accepts a recipe for one of the appliances, and an appliance without a description and a manual', () => {
+    const input = {
+      ...fixtureInput,
+      recipe: { ...fixtureInput.recipe, appliance: 'пасатор' },
+      appliances: [{ name: 'пасатор', description: null, manual: null }],
+    };
+
+    expect(cookingAsk.inputSchema.parse(input)).toEqual(input);
+  });
+
+  it('accepts a recipe without an appliance when the household has none', () => {
+    const input = { ...fixtureInput, appliances: [] };
+
+    expect(cookingAsk.inputSchema.parse(input)).toEqual(input);
+  });
+
+  it('refuses a recipe for an appliance that is not among the appliances', () => {
+    const result = cookingAsk.inputSchema.safeParse({
+      ...fixtureInput,
+      recipe: { ...fixtureInput.recipe, appliance: 'air fryer' },
+    });
+
+    expect(result.error?.issues).toMatchObject([
+      {
+        path: ['recipe', 'appliance'],
+        message: 'Уредът на рецептата го няма в appliances.',
+      },
+    ]);
   });
 
   it(`accepts a question of ${COOKING_QUESTION_MAX} characters and refuses a longer or an empty one`, () => {

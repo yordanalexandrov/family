@@ -188,26 +188,83 @@
   gap: var(--space-1);
 }
 
-.settings__appliance .settings__switch {
+/* Текстът на реда отваря редакцията; ключът е отделно до него. */
+.settings__appliance-edit {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1em;
   min-inline-size: 0;
+  min-block-size: var(--touch-target);
+  padding: 0.55em 0.7em;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.settings__appliance-remove {
+.settings__appliance-edit:hover {
+  background: var(--glass-bg-strong);
+}
+
+.settings__appliance-switch {
+  display: flex;
   flex: none;
+  justify-content: center;
   min-inline-size: var(--touch-target);
   min-block-size: var(--touch-target);
+  padding-inline: 0.7em;
+  cursor: pointer;
 }
 
-.settings__appliance-add {
+.settings__appliance-form,
+.settings__appliance-warning {
   display: flex;
-  gap: var(--space-2);
-  margin-block-start: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
 }
 
-.settings__appliance-add .field__input {
-  flex: 1;
-  min-inline-size: 0;
+.settings__appliance-form {
+  margin-block: var(--space-2);
+  padding: var(--space-3);
+  background: var(--glass-bg);
+}
+
+/* Фокусът е върху цялата форма само при отварянето; полетата и бутоните имат своя рамка. */
+.settings__appliance-form:focus {
+  outline: none;
+}
+
+.settings__appliance-form .settings__appliance-manual {
+  min-block-size: 8rem;
+}
+
+.settings__appliance-warning {
+  padding: var(--space-4);
+  background: var(--glass-bg-strong);
+}
+
+.settings__appliance-warning > p {
+  margin: 0;
+}
+
+.settings__appliance-remove,
+.settings__appliance-add {
+  align-self: flex-start;
+}
+
+.button.settings__appliance-remove {
+  color: var(--color-danger);
+}
+
+.button.settings__appliance-danger {
+  background: var(--color-danger);
 }
 
 /* Котва за връзка отвън (`/settings#appliances`): малко въздух над картата. */

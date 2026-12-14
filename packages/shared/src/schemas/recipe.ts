@@ -15,6 +15,7 @@ import {
 } from '../food/units.js';
 import { APPLIANCE_NAME_MAX } from './appliance.js';
 import { ingredientSchema } from './ingredient.js';
+import { removableTextSchema } from './removable-text.js';
 
 /** Approximate nutrition per 100 g, shown with "≈". */
 export const nutritionSchema = z.object({
@@ -74,17 +75,6 @@ export const YIELD_TEXT_MAX = 60;
 /** Longest tips of a recipe. */
 export const TIPS_MAX = 500;
 
-/** An optional text a client may set or remove: trimmed, blank and `null` mean none (`null`), left out stays left out. */
-function removableTextSchema(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max)
-    .nullable()
-    .transform((text) => text || null)
-    .optional();
-}
-
 /** At most this many linked recipes (GLOSSARY: Свързана рецепта) in one recipe. */
 export const LINKED_RECIPES_MAX = 5;
 
@@ -132,8 +122,8 @@ export const recipeInputFieldsSchema = z.object({
   nutritionPer100g: nutritionSchema.optional(),
   /**
    * The household appliance (GLOSSARY: Уред) the recipe is for, by its name as in „Настройки“; absent for the oven or
-   * the hob. Text, not a reference: the recipe keeps it when the appliance is removed, and renaming the appliance
-   * changes it here too.
+   * the hob. The api keeps a link to the appliance: a new name shows here, a removed appliance leaves the recipe
+   * without one, and a name the household does not have is refused.
    */
   appliance: z.string().trim().min(1).max(APPLIANCE_NAME_MAX).optional(),
   /** GLOSSARY: Подготовка. A client that does not send it (and a recipe from before it) has none. */

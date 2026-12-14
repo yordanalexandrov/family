@@ -1,7 +1,13 @@
-import type { Appliance, CreateAppliance } from '@family/shared';
-import { asc, eq, sql } from 'drizzle-orm';
+import type {
+  Appliance,
+  CreateAppliance,
+  ListedAppliance,
+  UpdateAppliance,
+} from '@family/shared';
+import { asc, count, eq, or, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { appliance } from '../schema/appliance.js';
+import { recipe } from '../schema/food.js';
 
 /** The unique index that keeps a name once in any case. */
 export const APPLIANCE_NAME_UNIQUE = 'appliance_name_unique';
@@ -9,27 +15,73 @@ export const APPLIANCE_NAME_UNIQUE = 'appliance_name_unique';
 const columns = {
   id: appliance.id,
   name: appliance.name,
+  description: appliance.description,
+  manual: appliance.manual,
   enabled: appliance.enabled,
 };
 
-/** In the order they were added. */
-export function listAppliances(db: DbExecutor): Promise<Appliance[]> {
+/** In the order they were added, with how many recipes each has, the archived too. */
+export function listAppliances(db: DbExecutor): Promise<ListedAppliance[]> {
   return db
-    .select(columns)
+    .select({ ...columns, recipeCount: count(recipe.id) })
     .from(appliance)
+    .leftJoin(recipe, eq(recipe.applianceId, appliance.id))
+    .groupBy(appliance.id)
     .orderBy(asc(appliance.createdAt), asc(appliance.id));
 }
 
-/** The names of the enabled appliances, in their order: what `recipe.suggest` gets. */
-export async function listEnabledApplianceNames(
+/** One appliance with how many recipes it has, the archived too. */
+export async function findAppliance(
   db: DbExecutor,
-): Promise<string[]> {
-  const rows = await db
-    .select({ name: appliance.name })
+  id: string,
+): Promise<ListedAppliance | undefined> {
+  const [row] = await db
+    .select({ ...columns, recipeCount: count(recipe.id) })
+    .from(appliance)
+    .leftJoin(recipe, eq(recipe.applianceId, appliance.id))
+    .where(eq(appliance.id, id))
+    .groupBy(appliance.id);
+  return row;
+}
+
+/** An enabled appliance as the AI reads it. */
+export type EnabledAppliance = Pick<Appliance, 'name' | 'description'>;
+
+/** The enabled appliances, in their order: what `recipe.suggest` gets. */
+export function listEnabledAppliances(
+  db: DbExecutor,
+): Promise<EnabledAppliance[]> {
+  return db
+    .select({ name: appliance.name, description: appliance.description })
     .from(appliance)
     .where(eq(appliance.enabled, true))
     .orderBy(asc(appliance.createdAt), asc(appliance.id));
-  return rows.map((row) => row.name);
+}
+
+/** An appliance as the AI reads it in Готвене, with its manual (GLOSSARY: Упътване). */
+export type CookingAppliance = Pick<
+  Appliance,
+  'name' | 'description' | 'manual'
+>;
+
+/** For a question while cooking the recipe: the enabled appliances and the recipe's own, also turned off, in their order. */
+export function listCookingAppliances(
+  db: DbExecutor,
+  recipeId: string,
+): Promise<CookingAppliance[]> {
+  const ofRecipe = db
+    .select({ id: recipe.applianceId })
+    .from(recipe)
+    .where(eq(recipe.id, recipeId));
+  return db
+    .select({
+      name: appliance.name,
+      description: appliance.description,
+      manual: appliance.manual,
+    })
+    .from(appliance)
+    .where(or(eq(appliance.enabled, true), eq(appliance.id, ofRecipe)))
+    .orderBy(asc(appliance.createdAt), asc(appliance.id));
 }
 
 /** The appliance with this name in any case, as {@link APPLIANCE_NAME_UNIQUE} compares them. */
@@ -45,8 +97,8 @@ export async function findApplianceByName(
 }
 
 /**
- * {@link findApplianceByName} with the row locked `FOR SHARE` until the transaction ends: a recipe that takes the name
- * is written before a rename ({@link lockAppliance}), which then renames it there too, or sees the new name.
+ * {@link findApplianceByName} with the row locked `FOR SHARE` until the transaction ends: nobody renames, turns off or
+ * deletes the appliance before the recipe that takes it is written.
  */
 export async function holdApplianceByName(
   db: DbExecutor,
@@ -62,7 +114,7 @@ export async function holdApplianceByName(
 
 export async function insertAppliance(
   db: DbExecutor,
-  values: CreateAppliance,
+  values: Omit<CreateAppliance, 'recipeIds'>,
 ): Promise<Appliance> {
   const [row] = await db.insert(appliance).values(values).returning(columns);
   if (!row) {
@@ -72,8 +124,8 @@ export async function insertAppliance(
 }
 
 /**
- * The appliance with its row locked until the transaction ends, so that its name holds while the recipes are renamed;
- * `undefined` when there is no such appliance.
+ * The appliance with its row locked until the transaction ends, so that no recipe takes it while it is being deleted
+ * ({@link holdApplianceByName}); `undefined` when there is no such appliance.
  */
 export async function lockAppliance(
   db: DbExecutor,
@@ -91,7 +143,7 @@ export async function lockAppliance(
 export async function updateAppliance(
   db: DbExecutor,
   id: string,
-  values: { name?: string; enabled?: boolean },
+  values: UpdateAppliance,
 ): Promise<Appliance | undefined> {
   const [row] = await db
     .update(appliance)
@@ -101,14 +153,10 @@ export async function updateAppliance(
   return row;
 }
 
-/** The deleted appliance; `undefined` when there was no such. */
+/** A no-op for an unknown id. */
 export async function deleteAppliance(
   db: DbExecutor,
   id: string,
-): Promise<Appliance | undefined> {
-  const [row] = await db
-    .delete(appliance)
-    .where(eq(appliance.id, id))
-    .returning(columns);
-  return row;
+): Promise<void> {
+  await db.delete(appliance).where(eq(appliance.id, id));
 }

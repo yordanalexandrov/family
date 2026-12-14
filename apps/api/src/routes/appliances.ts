@@ -3,6 +3,7 @@ import {
   applianceResponseSchema,
   appliancesResponseSchema,
   createApplianceSchema,
+  removedApplianceResponseSchema,
   updateApplianceSchema,
 } from '@family/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -18,7 +19,11 @@ import { idParamsSchema } from './params.js';
 export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/api/appliances',
-    { schema: { response: { 200: appliancesResponseSchema } } },
+    {
+      schema: { response: { 200: appliancesResponseSchema } },
+      // The kiosk opens the manual from the recipe and from Готвене, without an acting user.
+      config: { actingUser: false },
+    },
     async () => ({ appliances: await getAppliances(app.db) }),
   );
 
@@ -42,7 +47,7 @@ export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         params: idParamsSchema,
         body: updateApplianceSchema,
-        response: { 200: applianceResponseSchema },
+        response: { 200: applianceResponseSchema, 409: applianceExistsSchema },
       },
     },
     async (request) => {
@@ -57,10 +62,12 @@ export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete(
     '/api/appliances/:id',
-    { schema: { params: idParamsSchema } },
-    async (request, reply) => {
-      await removeAppliance(app.db, request.params.id);
-      return reply.code(204).send();
+    {
+      schema: {
+        params: idParamsSchema,
+        response: { 200: removedApplianceResponseSchema },
+      },
     },
+    (request) => removeAppliance(app.db, request.params.id),
   );
 };
