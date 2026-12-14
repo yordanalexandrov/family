@@ -5,6 +5,7 @@ import {
   ingredientsResponseSchema,
   type RecipeInputBody,
   recipeResponseSchema,
+  type UpdateAppliance,
 } from '@family/shared';
 import type { FastifyInstance } from 'fastify';
 import { delay, HttpResponse, http } from 'msw';
@@ -53,7 +54,7 @@ async function seedIngredientId(name: string): Promise<string> {
 }
 
 /** A recipe for 4 with grated tomatoes on step 2 and the oven in its preparation. */
-async function createdRecipe(target = app) {
+async function createdRecipe(target = app, appliance?: string) {
   const input: RecipeInputBody = {
     title: 'Пиле с домати',
     servings: 4,
@@ -82,6 +83,7 @@ async function createdRecipe(target = app) {
       },
     ],
     preparation: [{ kind: 'oven', degrees: 200, fan: 'fan' }],
+    ...(appliance === undefined ? {} : { appliance }),
   };
   const response = await target.inject({
     method: 'POST',
@@ -91,6 +93,20 @@ async function createdRecipe(target = app) {
   });
   expect(response.statusCode).toBe(201);
   return recipeResponseSchema.parse(response.json()).recipe;
+}
+
+/** Two of the seed appliances: „air fryer“ and „пасатор“. */
+const AIR_FRYER_ID = 'a0000000-0000-4000-8000-000000000001';
+const BLENDER_ID = 'a0000000-0000-4000-8000-000000000006';
+
+async function changeAppliance(id: string, payload: UpdateAppliance) {
+  const response = await app.inject({
+    method: 'PUT',
+    url: `/api/appliances/${id}`,
+    headers,
+    payload,
+  });
+  expect(response.statusCode).toBe(200);
 }
 
 const QUESTION = {
@@ -194,13 +210,7 @@ describe('POST /api/recipes/:id/questions', () => {
 
   it('sends the agent the recipe by the shown servings, the current step, the enabled appliances and the question, with no history for the first of a chain', async () => {
     const recipe = await createdRecipe();
-    const disabled = await app.inject({
-      method: 'PUT',
-      url: '/api/appliances/a0000000-0000-4000-8000-000000000006',
-      headers,
-      payload: { enabled: false },
-    });
-    expect(disabled.statusCode).toBe(200);
+    await changeAppliance(BLENDER_ID, { enabled: false });
     const sent = answering();
 
     await finished(await asked(recipe.id));
@@ -230,6 +240,7 @@ describe('POST /api/recipes/:id/questions', () => {
         ],
         preparation: [{ kind: 'oven', degrees: 200, fan: 'fan' }],
         components: [],
+        appliance: null,
       },
       currentStep: 2,
       appliances: expect.any(Array),
@@ -237,12 +248,73 @@ describe('POST /api/recipes/:id/questions', () => {
       question: QUESTION.question,
     });
     expect(input?.appliances).toEqual([
-      'air fryer — Cosori CAF-R121-KEU',
-      'мултикукър — Ninja SmartLid OL750EU; готвене под налягане, на пара, бавно готвене, air fryer',
-      'sous vide',
-      'вакуум машина — само за сухи продукти, не за течности и маринати с течност',
-      'кухненски робот ×2 — Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+      {
+        name: 'air fryer',
+        description: 'Cosori CAF-R121-KEU',
+        manual: null,
+      },
+      {
+        name: 'мултикукър',
+        description:
+          'Ninja SmartLid OL750EU; готвене под налягане, на пара, бавно готвене, air fryer',
+        manual: null,
+      },
+      { name: 'sous vide', description: null, manual: null },
+      {
+        name: 'вакуум машина',
+        description:
+          'само за сухи продукти, не за течности и маринати с течност',
+        manual: null,
+      },
+      {
+        name: 'кухненски робот ×2',
+        description:
+          'Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+        manual: null,
+      },
     ]);
+  });
+
+  it('sends the appliance of the recipe by its name, with its manual as it is now', async () => {
+    const manual = 'Функции: Air Fry, Bake.\nРиба: Bake, 190 °C, ниво 3.';
+    const recipe = await createdRecipe(app, 'air fryer');
+    await changeAppliance(AIR_FRYER_ID, { manual });
+    const sent = answering();
+
+    await finished(await asked(recipe.id));
+
+    const input = sent[0]?.input;
+    expect(input?.recipe.appliance).toBe('air fryer');
+    expect(input?.appliances).toHaveLength(6);
+    expect(input?.appliances[0]).toEqual({
+      name: 'air fryer',
+      description: 'Cosori CAF-R121-KEU',
+      manual,
+    });
+  });
+
+  it('sends the appliance of the recipe even when it is turned off, but no other that is', async () => {
+    const recipe = await createdRecipe(app, 'пасатор');
+    await changeAppliance(BLENDER_ID, { enabled: false });
+    await changeAppliance(AIR_FRYER_ID, { enabled: false });
+    const sent = answering();
+
+    await finished(await asked(recipe.id));
+
+    const input = sent[0]?.input;
+    expect(input?.recipe.appliance).toBe('пасатор');
+    expect(input?.appliances.map(({ name }) => name)).toEqual([
+      'мултикукър',
+      'sous vide',
+      'вакуум машина',
+      'кухненски робот ×2',
+      'пасатор',
+    ]);
+    expect(input?.appliances.at(-1)).toEqual({
+      name: 'пасатор',
+      description: null,
+      manual: null,
+    });
   });
 
   it('is allowed without an acting user, as on the kiosk', async () => {
