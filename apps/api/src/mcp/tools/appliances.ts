@@ -1,4 +1,10 @@
-import { type Appliance, createApplianceSchema } from '@family/shared';
+import {
+  type Appliance,
+  applianceChangeSchema,
+  changesAppliance,
+  createApplianceSchema,
+  NO_APPLIANCE_CHANGE,
+} from '@family/shared';
 import { z } from 'zod';
 import type { Db } from '../../db/client.js';
 import {
@@ -129,23 +135,18 @@ export const applianceTools: ToolGroup = {
       input: z
         .strictObject({
           applianceId,
-          name: applianceName.optional().describe(NAME),
+          name: applianceChangeSchema.shape.name.describe(NAME),
           description: applianceDescription.describe(
             `${DESCRIPTION} Целият нов текст, с това от стария, което остава вярно; null го маха.`,
           ),
           manual: applianceManual.describe(
             `${MANUAL} Винаги целият нов текст, с това от стария, което остава вярно; null го маха.`,
           ),
-          enabled: z.boolean().optional().describe('Дали се ползва сега'),
+          enabled: applianceChangeSchema.shape.enabled.describe(
+            'Дали се ползва сега',
+          ),
         })
-        .refine(
-          ({ name, description, manual, enabled }) =>
-            name !== undefined ||
-            description !== undefined ||
-            manual !== undefined ||
-            enabled !== undefined,
-          'Подай поне едно от `name`, `description`, `manual` и `enabled`.',
-        ),
+        .refine(changesAppliance, NO_APPLIANCE_CHANGE),
       annotations: WRITES,
       run: async ({ db, about }, { applianceId, ...change }) => {
         about({ applianceId });

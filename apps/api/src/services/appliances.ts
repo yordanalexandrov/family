@@ -2,12 +2,12 @@ import type {
   Appliance,
   CreateAppliance,
   ListedAppliance,
+  UpdateAppliance,
 } from '@family/shared';
 import type { Db } from '../db/client.js';
 import { isUniqueViolation } from '../db/errors.js';
 import {
   APPLIANCE_NAME_UNIQUE,
-  type ApplianceChange,
   deleteAppliance,
   findAppliance,
   findApplianceByName,
@@ -76,7 +76,7 @@ export function addAppliance(
 export function changeAppliance(
   db: Db,
   id: string,
-  change: ApplianceChange,
+  change: UpdateAppliance,
 ): Promise<{ appliance: Appliance; previous: Appliance }> {
   return refusingTakenName(() =>
     db.transaction(async (tx) => {

@@ -1,6 +1,7 @@
 import {
   applianceResponseSchema,
   appliancesResponseSchema,
+  type CreateApplianceBody,
   type ListedAppliance,
   removedApplianceResponseSchema,
   type UpdateAppliance,
@@ -114,13 +115,7 @@ export function useUpdateAppliance() {
 export function useAddAppliance() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: {
-      name: string;
-      description?: string | null;
-      manual?: string | null;
-      enabled?: boolean;
-      recipeIds?: string[];
-    }) =>
+    mutationFn: (input: CreateApplianceBody) =>
       apiFetch('/appliances', applianceResponseSchema, {
         method: 'POST',
         headers: JSON_HEADERS,

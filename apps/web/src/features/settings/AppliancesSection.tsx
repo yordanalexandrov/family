@@ -1,6 +1,5 @@
 import type { ListedAppliance, RemovedApplianceResponse } from '@family/shared';
 import { useState } from 'react';
-import { refusalOf } from '../../api/client';
 import { ErrorBox } from '../../components/ErrorBox';
 import { Spinner } from '../../components/Spinner';
 import { Toast } from '../../components/Toast';
@@ -10,7 +9,7 @@ import {
   useAppliances,
   useRemoveAppliance,
 } from '../appliances/queries';
-import { ApplianceForm } from './ApplianceForm';
+import { ApplianceForm, unlessNameTaken } from './ApplianceForm';
 import { ApplianceRow } from './ApplianceRow';
 import { useInPlace } from './use-in-place';
 
@@ -132,11 +131,7 @@ function AddAppliance({
       onSave={(values) =>
         addAppliance.mutate(values, {
           onSuccess: form.close,
-          onError: (error) => {
-            if (!refusalOf(error, 'appliance_exists')) {
-              onError(error);
-            }
-          },
+          onError: unlessNameTaken(onError),
         })
       }
       onCancel={form.close}
