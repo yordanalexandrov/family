@@ -29,7 +29,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `timer.ts:storedTimersSchema`, `StoredTimer` — таймерите на устройството.
 - `step-photo.ts:STEP_PHOTO_MAX_SIDE`, `STEP_PHOTO_MAX_BYTES`, `STEP_PHOTO_MIN_WIDTH`, `stepPhotoResponseSchema`, `stepPhotoQuerySchema`, `stepPhotoUrl` — снимки на стъпки.
 - `source-photo.ts:SOURCE_PHOTO_MAX_SIDE`, `sourcePhotoQuerySchema`, `SourcePhotoQuery`, `sourcePhotoUrl` — снимки на източника на рецепта.
-- `appliance.ts:applianceSchema`, `listedApplianceSchema`, `createApplianceSchema`, `updateApplianceSchema`, `appliancesResponseSchema`, `applianceResponseSchema`, `removedApplianceResponseSchema`, `applianceExistsSchema`, `APPLIANCE_NAME_MAX`, `APPLIANCE_DESCRIPTION_MAX` — Уред.
+- `appliance.ts:applianceSchema`, `listedApplianceSchema`, `createApplianceSchema`, `updateApplianceSchema`, `appliancesResponseSchema`, `applianceResponseSchema`, `removedApplianceResponseSchema`, `applianceExistsSchema`, `APPLIANCE_NAME_MAX`, `APPLIANCE_DESCRIPTION_MAX`, `APPLIANCE_MANUAL_MAX` — Уред и Упътване.
 - `removable-text.ts:removableTextSchema` — текст по избор, който клиентът може да махне (празен и `null` стават `null`); само за схемите тук, не се реекспортира.
 - `ingredient.ts:normalizeIngredientName`, `ingredientNameSchema`, `ingredientSchema`, `createIngredientSchema`, `updateIngredientSchema`, `ingredientsQuerySchema`, `ingredientsResponseSchema`, `ingredientResponseSchema`, `ingredientConflictSchema` — Продукт.
 - `pantry.ts:pantryKindSchema`, `pantryItemSchema`, `useUpSchema`, `PANTRY_NOTE_MAX`, `createPantryItemSchema`, `updatePantryItemSchema`, `pantryResponseSchema`, `pantryItemResponseSchema`, `alreadyInPantrySchema`, `notStapleSchema` — Килер.
@@ -58,7 +58,7 @@ Zod схемите на HTTP API-то (`apps/api`) и на ентитетите,
 - `recipe.ts:ratingSchema` — цяло число от 1 до 5.
 - `recipe.ts:recipeFiltersSchema` — снизходителна по поле: непознати етикети и времена отпадат, другите полета падат към стойност по подразбиране.
 - `timer.ts:storedTimersSchema`, `cooking-memory.ts:rememberedQuestionsSchema` — запис, който не минава, се отказва изцяло.
-- `pantry.ts:PANTRY_NOTE_MAX` — 80, празна бележка става `null`; `shopping.ts:MANUAL_ITEM_TITLE_MAX` — 60; `appliance.ts:APPLIANCE_NAME_MAX` — 200, `APPLIANCE_DESCRIPTION_MAX` — 500, а `updateApplianceSchema` иска поне едно поле; `recipe-import.ts:IMPORT_FIRST_LINE_MAX` — 80.
+- `pantry.ts:PANTRY_NOTE_MAX` — 80, празна бележка става `null`; `shopping.ts:MANUAL_ITEM_TITLE_MAX` — 60; `appliance.ts:APPLIANCE_NAME_MAX` — 200, `APPLIANCE_DESCRIPTION_MAX` — 500, `APPLIANCE_MANUAL_MAX` — 4000, а `updateApplianceSchema` иска поне едно поле; `recipe-import.ts:IMPORT_FIRST_LINE_MAX` — 80.
 - `step-photo.ts:STEP_PHOTO_MAX_SIDE` — 1600 px; `STEP_PHOTO_MAX_BYTES` — 10 MiB; `stepPhotoQuerySchema.w` е от 16 до 1600.
 - `source-photo.ts:SOURCE_PHOTO_MAX_SIDE` — 2000 px; `sourcePhotoQuerySchema.w` е от 16 до 2000.
 - `calendar.ts:CALENDAR_MAX_DAYS` — 14; `dashboard.ts:dashboardResponseSchema.days` е точно 4.

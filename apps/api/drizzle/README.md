@@ -2,7 +2,7 @@
 
 ## Overview
 
-SQL миграциите на базата (57 файла, `0000_users.sql` … `0056_seed_appliance_descriptions.sql`), генерирани от `drizzle-kit generate` по `src/db/schema`. Има и custom data миграции, писани на ръка. API-то ги прилага при старт (`src/db/migrate.ts:runMigrations`) по реда на журнала `meta/_journal.json`. `meta/` е служебна папка на drizzle-kit (snapshots и журнал).
+SQL миграциите на базата (58 файла, `0000_users.sql` … `0057_appliance_manual.sql`), генерирани от `drizzle-kit generate` по `src/db/schema`. Има и custom data миграции, писани на ръка. API-то ги прилага при старт (`src/db/migrate.ts:runMigrations`) по реда на журнала `meta/_journal.json`. `meta/` е служебна папка на drizzle-kit (snapshots и журнал).
 
 ## Interface
 

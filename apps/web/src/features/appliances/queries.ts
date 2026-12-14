@@ -79,7 +79,7 @@ export function useSwitchAppliance() {
 }
 
 /**
- * „Добави уред“, а и „Върни“ след махане: нов запис със същото име, описание и състояние, а `recipeIds` са рецептите, останали без
+ * „Добави уред“, а и „Върни“ след махане: нов запис със същото име, описание, упътване и състояние, а `recipeIds` са рецептите, останали без
  * уред при махането.
  */
 export function useAddAppliance() {
@@ -88,6 +88,7 @@ export function useAddAppliance() {
     mutationFn: (input: {
       name: string;
       description?: string | null;
+      manual?: string | null;
       enabled?: boolean;
       recipeIds?: string[];
     }) =>

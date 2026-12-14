@@ -15,6 +15,8 @@ export const appliance = pgTable(
     name: text('name').notNull(),
     /** The model, what it can do and its limits. */
     description: text('description'),
+    /** GLOSSARY: Упътване. Plain text with new lines. */
+    manual: text('manual'),
     enabled: boolean('enabled').notNull().default(true),
     createdAt: createdAt(),
   },

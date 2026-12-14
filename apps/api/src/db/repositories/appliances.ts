@@ -11,6 +11,7 @@ const columns = {
   id: appliance.id,
   name: appliance.name,
   description: appliance.description,
+  manual: appliance.manual,
   enabled: appliance.enabled,
 };
 
@@ -22,6 +23,20 @@ export function listAppliances(db: DbExecutor): Promise<ListedAppliance[]> {
     .leftJoin(recipe, eq(recipe.applianceId, appliance.id))
     .groupBy(appliance.id)
     .orderBy(asc(appliance.createdAt), asc(appliance.id));
+}
+
+/** One appliance with how many recipes it has, the archived too. */
+export async function findAppliance(
+  db: DbExecutor,
+  id: string,
+): Promise<ListedAppliance | undefined> {
+  const [row] = await db
+    .select({ ...columns, recipeCount: count(recipe.id) })
+    .from(appliance)
+    .leftJoin(recipe, eq(recipe.applianceId, appliance.id))
+    .where(eq(appliance.id, id))
+    .groupBy(appliance.id);
+  return row;
 }
 
 /** An enabled appliance as the AI reads it. */
@@ -68,7 +83,12 @@ export async function holdApplianceByName(
 
 export async function insertAppliance(
   db: DbExecutor,
-  values: { name: string; description?: string | null; enabled: boolean },
+  values: {
+    name: string;
+    description?: string | null;
+    manual?: string | null;
+    enabled: boolean;
+  },
 ): Promise<Appliance> {
   const [row] = await db.insert(appliance).values(values).returning(columns);
   if (!row) {
@@ -93,10 +113,11 @@ export async function lockAppliance(
   return row;
 }
 
-/** The fields to change; `description: null` removes it. */
+/** The fields to change; `null` removes the description or the manual. */
 export interface ApplianceChange {
   name?: string;
   description?: string | null;
+  manual?: string | null;
   enabled?: boolean;
 }
 

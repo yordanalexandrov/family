@@ -8,15 +8,20 @@ export const APPLIANCE_NAME_MAX = 200;
 /** Longest description of an appliance. */
 export const APPLIANCE_DESCRIPTION_MAX = 500;
 
+/** Longest manual of an appliance. */
+export const APPLIANCE_MANUAL_MAX = 4000;
+
 /**
  * A special appliance of the household (GLOSSARY: Уред), household data changed from „Настройки“ or the external chat. `name` is
- * short and in Bulgarian („мултикукър“); `description` is the model, what it can do and its limits, `null` without one.
- * Only enabled ones reach the AI.
+ * short and in Bulgarian („мултикукър“); `description` is the model, what it can do and its limits, `null` without one;
+ * `manual` (GLOSSARY: Упътване) is plain text with new lines, the functions, settings, levels and times, `null` without
+ * one. Only enabled ones reach the AI.
  */
 export const applianceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   description: z.string().nullable(),
+  manual: z.string().nullable(),
   enabled: z.boolean(),
 });
 
@@ -36,21 +41,23 @@ export type ListedAppliance = z.infer<typeof listedApplianceSchema>;
 export const createApplianceSchema = z.object({
   name: z.string().trim().min(1).max(APPLIANCE_NAME_MAX),
   description: removableTextSchema(APPLIANCE_DESCRIPTION_MAX),
+  manual: removableTextSchema(APPLIANCE_MANUAL_MAX),
   enabled: z.boolean().default(true),
   recipeIds: z.array(z.uuid()).default([]),
 });
 
 export type CreateAppliance = z.infer<typeof createApplianceSchema>;
 
-/** `PUT /api/appliances/:id`: changes only the given fields, at least one; `description: null` removes it. */
+/** `PUT /api/appliances/:id`: changes only the given fields, at least one; `null` removes the description or the manual. */
 export const updateApplianceSchema = z
   .object({
     name: createApplianceSchema.shape.name.optional(),
     description: createApplianceSchema.shape.description,
+    manual: createApplianceSchema.shape.manual,
     enabled: z.boolean().optional(),
   })
   .refine((change) => Object.values(change).some((v) => v !== undefined), {
-    message: 'Подай поне едно от name, description и enabled',
+    message: 'Подай поне едно от name, description, manual и enabled',
   });
 
 export type UpdateAppliance = z.infer<typeof updateApplianceSchema>;
