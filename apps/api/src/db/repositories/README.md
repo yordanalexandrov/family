@@ -6,7 +6,7 @@
 
 ## Interface
 
-- `appliances.ts:listAppliances, findAppliance, listEnabledAppliances, findApplianceByName, holdApplianceByName, insertAppliance, lockAppliance, updateAppliance, deleteAppliance, APPLIANCE_NAME_UNIQUE, EnabledAppliance, ApplianceChange` – Уредите (`appliance`), подредени по `createdAt`, после `id`; списъкът и `findAppliance` носят и `recipeCount` (с архивираните). `listEnabledAppliances` е това, което получава AI, без упътването.
+- `appliances.ts:listAppliances, findAppliance, listEnabledAppliances, listCookingAppliances, findApplianceByName, holdApplianceByName, insertAppliance, lockAppliance, updateAppliance, deleteAppliance, APPLIANCE_NAME_UNIQUE, EnabledAppliance, CookingAppliance, ApplianceChange` – Уредите (`appliance`), подредени по `createdAt`, после `id`; списъкът и `findAppliance` носят и `recipeCount` (с архивираните). `listEnabledAppliances` е това, което получава `recipe.suggest`, без упътването; `listCookingAppliances` е за `cooking.ask`: с упътването и с уреда на рецептата, дори да е изключен.
 - `budget-snapshots.ts:insertSnapshot, latestSnapshot` – добавя бюджетна снимка (само добавяне) и чете най-новата.
 - `calendar-events.ts:replaceSourceEvents, listCachedEvents, TimeWindow` – подменя кешираните събития на един източник в прозорец `[from, to)`, после ги чете заедно с източника им.
 - `calendar-sources.ts:upsertCalendarSources, listEnabledSources, EnabledCalendarSource` – привежда `calendar_source` в съответствие с конфигурираните календари.

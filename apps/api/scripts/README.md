@@ -13,8 +13,8 @@
 - `import-smoke.ts` (`import:smoke -- [--case …] [--repeat N] [--kind …] [--parts …] [--text-file] [--source-url] [--url] [--photo] [--save]`) – `recipe.normalize` през `family-import`: вградени текстове, страници по линк (през `src/services/recipe-page`) и снимки.
 - `refine-smoke.ts` (`refine:smoke -- [--recipe] [--url] [--no-source] [--repeat N] [--save]`) – `recipe.refine` през `family-refine`.
 - `revise-smoke.ts` (`revise:smoke -- [--case …] [--recipe --instruction] [--repeat N] [--save]`) – `recipe.revise` през `family-revise`.
-- `ask-smoke.ts` (`ask:smoke -- [--recipe] [--servings N] [--components] [--step N] [--question …] [--expect] [--chain] [--repeat N] [--save]`) – `cooking.ask` през `family-cook`; входът се строи с `src/services/cooking-questions.ts:cookingAskInput`.
-- `household-appliances.ts:HOUSEHOLD_APPLIANCES` – Уредите с име и описание, които пращат `suggest-smoke.ts` и `ask-smoke.ts --recipe`.
+- `ask-smoke.ts` (`ask:smoke -- [--recipe] [--servings N] [--components] [--step N] [--question …] [--expect] [--chain] [--appliance] [--manuals none|short|long] [--timing] [--repeat N] [--save]`) – `cooking.ask` през `family-cook`; с `--recipe` входът се строи с `src/services/cooking-questions.ts:cookingAskInput`. `--appliance` пита само случаите за уреда и упътването му, `--timing` сравнява времето без упътвания и с дълги.
+- `household-appliances.ts:HOUSEHOLD_APPLIANCES, householdAppliances, MANUALS, Manuals` – Уредите с име и описание, които праща `suggest-smoke.ts`; `householdAppliances(manuals)` ги дава на `ask-smoke.ts` и с Упътване: без (`none`), кратко на air fryer-а и мултикукъра (`short`) или около 4000 знака на всички (`long`). Упътванията са измислени за smoke-а.
 - `seed-ingredients.ts` (`pnpm --filter api db:seed-ingredients -- <tag>`) – записва продуктите от `src/db/seed/ingredients.json`, които още не са в seed миграция, в празната custom миграция `<tag>`.
 
 ## Invariants
