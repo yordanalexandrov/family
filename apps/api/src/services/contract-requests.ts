@@ -64,7 +64,7 @@ export interface ContractRequestStore<
    * `prepare`: e.g. the page of an import by link, whose step photo URLs the agent never gets. Throws
    * {@link ContractRequestFailure} to end the run with its code before the agent is asked. No method = `undefined`.
    */
-  load?(db: DbExecutor, request: R): Promise<C>;
+  load?(db: Db, request: R): Promise<C>;
   /**
    * The contract input for the request, built when the run starts from what `load` read. Throws
    * {@link ContractRequestFailure} to end the run with its code before the agent is asked.

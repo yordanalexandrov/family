@@ -139,7 +139,7 @@ export function cookingAskInput(
  * `follows` that is not a question of this recipe (404 `no_earlier_question`), an `applied` that is not a question of
  * this recipe with a change (404 `no_applied_change`, with those ids) and while a question of the chain still waits
  * (409). The run reads the recipe, the last {@link COOKING_HISTORY_MAX} answered questions of the chain and the applied
- * changes from the database when it starts, never from the client; the answer and its change are kept in the request
+ * changes from one snapshot of the database when it starts, never from the client; the answer and its change are kept in the request
  * and the recipe is never changed.
  */
 export function createCookingQuestionStore(): ContractRequestStore<
@@ -188,22 +188,29 @@ export function createCookingQuestionStore(): ContractRequestStore<
 
     find: findCookingQuestion,
 
-    async load(db, request) {
-      const recipe = await findRecipe(db, request.recipeId);
-      if (!recipe) {
-        throw new Error('recipe of a cooking question vanished');
-      }
-      const { applied } = await findAppliedChanges(
-        db,
-        request.recipeId,
-        request.appliedIds,
+    load(db, request) {
+      // One snapshot: the recipe names its appliance, so a rename or a removal between the reads would leave that name
+      // out of `appliances`, which the contract refuses.
+      return db.transaction(
+        async (tx) => {
+          const recipe = await findRecipe(tx, request.recipeId);
+          if (!recipe) {
+            throw new Error('recipe of a cooking question vanished');
+          }
+          const { applied } = await findAppliedChanges(
+            tx,
+            request.recipeId,
+            request.appliedIds,
+          );
+          return {
+            recipe,
+            appliances: await listCookingAppliances(tx, request.recipeId),
+            history: await answeredBefore(tx, request, COOKING_HISTORY_MAX),
+            applied,
+          };
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
       );
-      return {
-        recipe,
-        appliances: await listCookingAppliances(db, request.recipeId),
-        history: await answeredBefore(db, request, COOKING_HISTORY_MAX),
-        applied,
-      };
     },
 
     async buildInput(_db, request, { recipe, appliances, history, applied }) {
