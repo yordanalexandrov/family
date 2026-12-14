@@ -1,6 +1,6 @@
 // Asks questions in Готвене through the real `family-cook` agent via the api's OpenClaw client and prints the answers.
 // Manual check against the gateway (docs/openclaw/README.md → "Smoke преди merge"); not part of `pnpm test`.
-//   pnpm --filter api ask:smoke -- [--recipe <file.json>] [--servings N] [--components N,N] [--step N] [--question "…" ...] [--expect <pattern>] [--chain] [--repeat N] [--save out.json]
+//   pnpm --filter api ask:smoke -- [--recipe <file.json>] [--servings N] [--components N,N] [--step N] [--question "…" ...] [--expect <pattern>] [--chain] [--appliance] [--manuals none|short|long] [--timing] [--repeat N] [--save out.json]
 // Without `--question` it asks the built-in cases of #272 (substitution with pulp and with whole canned tomatoes, a
 // sign of doneness, scaling the servings, a question that needs a search, one outside cooking), each at its own step,
 // and the follow-up questions of #273 after some of them („а колко дълго да я варя тогава?“): a follow-up goes with the
@@ -13,6 +13,13 @@
 // New text of steps (#277): a case may also say whether its change must bring new step text (`steps`: a substitution
 // that changes the method too, as bulgur for rice or onion powder for onion); every answer checks that the number of
 // steps the agent sees never changes (steps are never added or removed), and a mismatch is a failure.
+// Appliances and manuals (#423): the built-in cases of the appliance (`APPLIANCE_CASES`, alone with `--appliance`) are
+// about a recipe for the air fryer and one for the oven: a level and a function from the manual, moving from the oven to
+// the appliance, something the manual does not have and a question that has nothing to do with the appliance. They check
+// the answer by patterns; what is not in the manual is to be read by a person too. Every input carries the household
+// appliances with the manuals of `--manuals` (default `short`; `household-appliances.ts`). `--timing` asks every chain
+// without manuals and with ones of about 4000 characters on all appliances, in turns, and compares the seconds; it
+// leaves out the cases about the appliance and the search, which without a manual take another path, not a shorter input.
 // Without `--recipe` the recipe is the fixture `cooking-ask.input.json` (for 4, shown for 2). `--recipe` is a recipe as
 // `GET /api/recipes/:id` answers it (the body or its `recipe`), built into the input as the api does
 // (`cookingAskInput`) with the household appliances (`household-appliances.ts`); `--servings` and `--step` (from 1) are then the
@@ -40,9 +47,13 @@ import { z } from 'zod';
 import { loadOpenClawConfig } from '../src/config.js';
 import { createOpenClawClient } from '../src/openclaw/client.js';
 import { cookingAskInput } from '../src/services/cooking-questions.js';
-import { HOUSEHOLD_APPLIANCES } from './household-appliances.js';
+import {
+  householdAppliances,
+  MANUALS,
+  type Manuals,
+} from './household-appliances.js';
 
-const USAGE = `Usage: pnpm --filter api ask:smoke -- [--recipe <file.json>] [--servings N] [--components N,N] [--step N] [--question "…" ...] [--expect <pattern>] [--chain] [--repeat N] [--save out.json]
+const USAGE = `Usage: pnpm --filter api ask:smoke -- [--recipe <file.json>] [--servings N] [--components N,N] [--step N] [--question "…" ...] [--expect <pattern>] [--chain] [--appliance] [--manuals none|short|long] [--timing] [--repeat N] [--save out.json]
   no options          the built-in cases on the fixture recipe
   --recipe <file>     a recipe as GET /api/recipes/:id answers it; replaces the fixture recipe
   --servings <N>      the servings on the screen (with --recipe; default: the recipe's)
@@ -51,6 +62,9 @@ const USAGE = `Usage: pnpm --filter api ask:smoke -- [--recipe <file.json>] [--s
   --question "…"      ask this instead of the built-in cases (repeatable)
   --expect <pattern>  every answer must match this regular expression (case-insensitive)
   --chain             the --question's are one chain: each follows the one before
+  --appliance         only the built-in cases about an appliance and its manual
+  --manuals <which>   the manuals of the appliances: none, short (default) or long (about 4000 characters on each)
+  --timing            ask everything without manuals and with long ones, in turns, and compare the seconds
   --repeat <N>        ask every chain N times (default 1)
   --save <file>       every answer by case, as JSON
 `;
@@ -66,6 +80,9 @@ const { values } = parseArgs({
     expect: { type: 'string' },
     question: { type: 'string', multiple: true },
     chain: { type: 'boolean' },
+    appliance: { type: 'boolean' },
+    manuals: { type: 'string' },
+    timing: { type: 'boolean' },
     repeat: { type: 'string' },
     save: { type: 'string' },
     help: { type: 'boolean' },
@@ -114,10 +131,24 @@ const expect =
 if (values.chain && !values.question) {
   usage('--chain needs --question.');
 }
+if (values.appliance && (values.question || values.recipe || values.timing)) {
+  usage('--appliance does not go with --question, --recipe and --timing.');
+}
+const manuals = MANUALS.find((each) => each === (values.manuals ?? 'short'));
+if (!manuals) {
+  usage(`--manuals is one of ${MANUALS.join(', ')}.`);
+}
+if (values.timing && values.manuals) {
+  usage('--timing compares none and long: leave out --manuals.');
+}
+
+type AskRecipe = CookingAskInput['recipe'];
 
 /**
  * One question to ask, at its step (from 1); `change`: whether the answer must bring a change, `steps`: whether that
- * change must bring new text of steps too; unchecked if absent.
+ * change must bring new text of steps too; `expect`: patterns the answer must match when the appliances have manuals,
+ * `reject`: one it must not; unchecked if absent. `recipe`: the recipe it is about, the fixture's if absent. `searches`:
+ * the agent is to search the web, so it is not timed.
  */
 interface Case {
   name: string;
@@ -125,7 +156,97 @@ interface Case {
   step: number;
   change?: boolean;
   steps?: boolean;
+  expect?: RegExp[];
+  reject?: RegExp;
+  recipe?: AskRecipe;
+  searches?: true;
 }
+
+const FIXTURE = cookingAsk.inputSchema.parse(fixtureInput);
+
+/** For the air fryer, but its step names neither the function nor the level. */
+const SALMON: AskRecipe = {
+  title: 'Сьомга с копър в air fryer',
+  servings: 2,
+  shownServings: 2,
+  ingredients: [
+    { index: 0, name: 'филе от сьомга', quantity: 2, unit: 'pcs' },
+    { index: 1, name: 'зехтин', quantity: 1, unit: 'tbsp' },
+    { index: 2, name: 'копър', quantity: 10, unit: 'g' },
+    { index: 3, name: 'сол', quantity: null, unit: 'pinch' },
+  ],
+  steps: [
+    { number: 1, text: 'Подсуши сьомгата, намажи я със зехтина и я посоли.' },
+    { number: 2, text: 'Изпечи сьомгата в air fryer-а до готовност.' },
+    { number: 3, text: 'Поръси с нарязания копър и сервирай.' },
+  ],
+  preparation: [],
+  components: [],
+  appliance: 'air fryer',
+};
+
+/** For the oven, more potatoes than the air fryer takes at once. */
+const POTATOES: AskRecipe = {
+  title: 'Печени картофи с розмарин',
+  servings: 4,
+  shownServings: 4,
+  ingredients: [
+    { index: 0, name: 'картофи', quantity: 1, unit: 'kg' },
+    { index: 1, name: 'зехтин', quantity: 3, unit: 'tbsp' },
+    { index: 2, name: 'розмарин', quantity: 1, unit: 'tsp' },
+    { index: 3, name: 'сол', quantity: null, unit: 'pinch' },
+  ],
+  steps: [
+    {
+      number: 1,
+      text: 'Нарежи картофите на кубчета и ги овкуси със зехтина, розмарина и солта.',
+    },
+    { number: 2, text: 'Печи във фурната 45 минути, докато станат златисти.' },
+  ],
+  preparation: [{ kind: 'oven', degrees: 200, fan: 'fan' }],
+  components: [],
+  appliance: null,
+};
+
+/** The cases of #423, by the short manual of the air fryer (`household-appliances.ts`). */
+const APPLIANCE_CASES: Case[] = [
+  {
+    name: 'уред: ниво и функция',
+    question: 'на коя функция и на кое ниво да я сложа и за колко време',
+    step: 2,
+    recipe: SALMON,
+    change: false,
+    expect: [
+      /Bake/i,
+      /ниво(то)?\s*(е\s*)?2|2[\s-]*(ро|то)?\s*ниво|второ/iu,
+      /185/,
+    ],
+  },
+  {
+    name: 'уред: вместо фурна',
+    question: 'мога ли да ги направя в air fryer-а вместо във фурната',
+    step: 2,
+    recipe: POTATOES,
+    change: false,
+    expect: [/Air Fry/, /195/, /700|две|2 партиди|части/iu],
+  },
+  {
+    name: 'уред: няма го в упътването',
+    question: 'има ли отложен старт и как да го настроя за след 2 часа',
+    step: 2,
+    recipe: SALMON,
+    change: false,
+    expect: [/упътване/iu],
+  },
+  {
+    name: 'уред: без връзка с уреда',
+    question: 'нямам копър с какво да го заменя',
+    step: 3,
+    recipe: SALMON,
+    change: true,
+    reject: /air fryer|Bake|ниво|упътване/iu,
+  },
+];
 
 /** Questions asked one after another, each a follow-up of the ones before; a single question is a chain of one. */
 type Chain = Case[];
@@ -217,6 +338,7 @@ const BUILT_IN: Chain[] = [
       question:
         'колко грама нетно тегло е консервата цели белени домати на Mutti и колко от нея да сложа',
       step: 3,
+      searches: true,
     },
   ],
   [
@@ -239,16 +361,28 @@ const chains: Chain[] = values.question
   ? values.chain
     ? [asked]
     : asked.map((each) => [each])
-  : BUILT_IN.map((chain) =>
+  : builtIn().map((chain) =>
       chain.map((each) => ({ ...each, step: step ?? each.step })),
     );
 
+/** The built-in cases to ask: those of the appliance are about recipes of their own, so not with `--recipe`. */
+function builtIn(): Chain[] {
+  const ofAppliance = APPLIANCE_CASES.map((each) => [each]);
+  if (values.appliance) {
+    return ofAppliance;
+  }
+  if (values.timing) {
+    return BUILT_IN.filter((chain) => !chain.some((each) => each.searches));
+  }
+  return values.recipe ? BUILT_IN : [...BUILT_IN, ...ofAppliance];
+}
+
 type History = CookingAskInput['history'];
 
-/** The fixture's steps with the changes applied in this chain (as the api does): the new text marked `changed`. */
-function fixtureSteps(applied: AppliedCookingChange[]) {
+/** The recipe's steps with the changes applied in this chain (as the api does): the new text marked `changed`. */
+function changedSteps(recipe: AskRecipe, applied: AppliedCookingChange[]) {
   return applyStepChanges(
-    fixtureInput.recipe.steps.map(({ text }) => ({ text })),
+    recipe.steps.map(({ text }) => ({ text })),
     applied,
   ).map(({ text, changed }, index) => ({
     number: index + 1,
@@ -257,13 +391,18 @@ function fixtureSteps(applied: AppliedCookingChange[]) {
   }));
 }
 
-/** The fixture's lines, already for its shown servings, with the changes applied in this chain (as the api does). */
-function fixtureIngredients(applied: AppliedCookingChange[]) {
-  const { shownServings, ingredients } = fixtureInput.recipe;
+/** The recipe's lines, already for its shown servings, with the changes applied in this chain (as the api does). */
+function changedIngredients(
+  { shownServings, ingredients }: AskRecipe,
+  applied: AppliedCookingChange[],
+) {
   const lines = applyCookingChanges(
-    ingredients.map(({ index: _, unit, ...line }) => ({
-      ...line,
-      unit: unit as CookingAskInput['recipe']['ingredients'][number]['unit'],
+    // None of these recipes has a component or a change of its own.
+    ingredients.map(({ name, quantity, unit, note }) => ({
+      name,
+      quantity,
+      unit,
+      ...(note === undefined ? {} : { note }),
       servings: shownServings,
     })),
     applied,
@@ -273,38 +412,42 @@ function fixtureIngredients(applied: AppliedCookingChange[]) {
 
 /**
  * The input for one case after `history` (the answered questions before it in its chain) and with the changes applied
- * in its chain: from the recipe file as the api builds it, or the fixture with the case's question and step; and the
- * number of steps of the recipe, which no change may alter.
+ * in its chain: from the recipe file as the api builds it, or the case's own recipe (or the fixture) with its question and step; and
+ * the number of steps of the recipe, which no change may alter.
  */
 async function inputFor(): Promise<{
   build: (
     each: Case,
     history: History,
     applied: AppliedCookingChange[],
+    manuals: Manuals,
   ) => unknown;
-  stepCount: number;
+  stepCount: (each: Case) => number;
 }> {
   if (!values.recipe) {
     return {
-      build: (each, history, applied) => ({
-        ...fixtureInput,
-        recipe: {
-          ...fixtureInput.recipe,
-          ingredients: fixtureIngredients(applied),
-          steps: fixtureSteps(applied),
-        },
-        currentStep: each.step,
-        history,
-        question: each.question,
-      }),
-      stepCount: fixtureInput.recipe.steps.length,
+      build: (each, history, applied, manuals) => {
+        const recipe = each.recipe ?? FIXTURE.recipe;
+        return {
+          recipe: {
+            ...recipe,
+            ingredients: changedIngredients(recipe, applied),
+            steps: changedSteps(recipe, applied),
+          },
+          currentStep: each.step,
+          appliances: householdAppliances(manuals),
+          history,
+          question: each.question,
+        };
+      },
+      stepCount: (each) => (each.recipe ?? FIXTURE.recipe).steps.length,
     };
   }
   const file: unknown = JSON.parse(await readFile(values.recipe, 'utf8'));
   const body = z.object({ recipe: z.unknown() }).safeParse(file);
   const recipe = recipeSchema.parse(body.success ? body.data.recipe : file);
   return {
-    build: (each, history, applied) =>
+    build: (each, history, applied, manuals) =>
       cookingAskInput(
         recipe,
         {
@@ -313,11 +456,11 @@ async function inputFor(): Promise<{
           servings: servings ?? recipe.servings,
           components,
         },
-        HOUSEHOLD_APPLIANCES,
+        householdAppliances(manuals),
         history,
         applied,
       ),
-    stepCount: recipe.steps.length,
+    stepCount: () => recipe.steps.length,
   };
 }
 
@@ -352,7 +495,7 @@ function changeLine(change: CookingChange | undefined): string {
   ].join('; ');
 }
 
-const { build, stepCount } = await inputFor();
+const { build, stepCount: stepsOf } = await inputFor();
 const config = loadOpenClawConfig();
 // The client logs only agent, attempt, status, duration and usage; the password stays in the Authorization header.
 const log = (level: string) => (details: object, message: string) =>
@@ -370,19 +513,39 @@ if (!client) {
 
 const saved: Record<
   string,
-  { seconds: number; answer: string; change: CookingChange | null }[]
+  {
+    manuals: Manuals;
+    seconds: number;
+    answer: string;
+    change: CookingChange | null;
+  }[]
 > = {};
+/** The seconds of every answered question by the manuals it went with. */
+const times: Record<Manuals, number[]> = { none: [], short: [], long: [] };
 let failed = false;
 for (let attempt = 1; attempt <= repeat; attempt++) {
-  for (const chain of chains) {
+  // In turns, the other first in every next attempt, so that neither gets the slower minutes of the gateway.
+  const modes: Manuals[] = !values.timing
+    ? [manuals]
+    : attempt % 2 === 1
+      ? ['none', 'long']
+      : ['long', 'none'];
+  for (const [chain, mode] of chains.flatMap((chain) =>
+    modes.map((mode) => [chain, mode] as const),
+  )) {
     // The api sends the last COOKING_HISTORY_MAX answered questions of the chain; a failed one is passed over.
     let history: History = [];
     // The changes of the chain applied so far, as „Промени“ does after each answer with one.
     let applied: AppliedCookingChange[] = [];
     for (const each of chain) {
-      const label = repeat > 1 ? `${each.name} #${attempt}` : each.name;
+      const stepCount = stepsOf(each);
+      const label = [
+        each.name,
+        ...(values.timing ? [`упътвания ${mode}`] : []),
+        ...(repeat > 1 ? [`#${attempt}`] : []),
+      ].join(' ');
       const parsed = cookingAsk.inputSchema.safeParse(
-        build(each, history, applied),
+        build(each, history, applied, mode),
       );
       if (!parsed.success) {
         failed = true;
@@ -404,6 +567,7 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
         const seconds = Number(
           ((performance.now() - started) / 1000).toFixed(1),
         );
+        times[mode].push(seconds);
         const brought = output.change !== undefined;
         const expected =
           each.change === undefined
@@ -426,6 +590,26 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
         }
         const matches = expect === undefined || expect.test(output.answer);
         if (!matches) {
+          failed = true;
+        }
+        const patterns =
+          mode === 'none'
+            ? []
+            : [
+                ...(each.expect ?? []).map((pattern) => ({
+                  text: `Очаквано ${pattern}`,
+                  ok: pattern.test(output.answer),
+                })),
+                ...(each.reject
+                  ? [
+                      {
+                        text: `Без ${each.reject}`,
+                        ok: !each.reject.test(output.answer),
+                      },
+                    ]
+                  : []),
+              ];
+        if (patterns.some(({ ok }) => !ok)) {
           failed = true;
         }
         // Steps are never added or removed: those the agent saw after the chain's changes and those its change names.
@@ -471,11 +655,13 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
                   )
                   .join(', ')}`,
             ),
+            `   Уред: ${input.recipe.appliance ?? 'няма'}; упътвания: ${input.appliances.map(({ name, manual }) => `${name} ${manual?.length ?? 0}`).join(', ')} знака`,
             `   Въпрос: ${input.question}`,
             `   Отговор (${output.answer.length}/${COOKING_ANSWER_MAX} знака, ${seconds} s): ${output.answer}`,
             ...(expect === undefined
               ? []
               : [`   Очаквано ${expect}: ${matches ? '✓' : '✗ го няма'}`]),
+            ...patterns.map(({ text, ok }) => `   ${text}: ${ok ? '✓' : '✗'}`),
             `   Промяна: ${changeLine(output.change)}${expected}`,
             `   Стъпки: ${input.recipe.steps.length} от ${stepCount}${sameSteps ? ' ✓' : ` ✗ броят стъпки се смени${outside.length > 0 ? ` (стъпка ${outside.map((entry) => entry.number).join(', ')})` : ''}`}${expectedSteps}`,
             '',
@@ -484,7 +670,12 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
         );
         saved[each.name] = [
           ...(saved[each.name] ?? []),
-          { seconds, answer: output.answer, change: output.change ?? null },
+          {
+            manuals: mode,
+            seconds,
+            answer: output.answer,
+            change: output.change ?? null,
+          },
         ];
         if (output.change) {
           applied = [
@@ -510,6 +701,21 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
         );
       }
     }
+  }
+}
+
+for (const mode of MANUALS) {
+  const seconds = times[mode].toSorted((a, b) => a - b);
+  if (seconds.length > 0) {
+    const middle = seconds.length / 2;
+    const median =
+      ((seconds[Math.ceil(middle) - 1] ?? 0) +
+        (seconds[Math.floor(middle)] ?? 0)) /
+      2;
+    const mean = seconds.reduce((sum, each) => sum + each, 0) / seconds.length;
+    process.stdout.write(
+      `Време, упътвания ${mode}: медиана ${median.toFixed(1)} s, средно ${mean.toFixed(1)} s, от ${seconds[0]} до ${seconds.at(-1)} s, ${seconds.length} отговора\n`,
+    );
   }
 }
 
