@@ -4,7 +4,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { seedAppliances, serveAppliances } from '../../test/appliances';
-import { dani, server } from '../../test/msw';
+import { apiError, dani, server } from '../../test/msw';
 import { chickenWithRice } from '../../test/recipes';
 import { renderApp, setUpDevice } from '../../test/render';
 
@@ -416,6 +416,47 @@ describe('Настройки → Уреди', () => {
         body: expect.objectContaining({ name: 'sous vide', recipeIds }),
       },
     ]);
+  });
+
+  it('неуспешно „Върни“ може да се опита пак със същите данни', async () => {
+    const recipeIds = ['c0000000-0000-4000-8000-000000000001'];
+    const api = serveAppliances(
+      withChange({ manual: 'яйца: 63 °C', enabled: false }),
+      recipeIds,
+    );
+    server.use(
+      http.post(
+        '/api/appliances',
+        () => apiError(500, 'internal_error', 'Сървърът не отговаря'),
+        { once: true },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings');
+
+    const section = await findSection();
+    const form = await openForm(user, section);
+    await user.click(within(form).getByRole('button', { name: 'Махни уреда' }));
+    await user.click(await screen.findByRole('button', { name: 'Върни' }));
+
+    const toast = (await screen.findByText('Сървърът не отговаря'))
+      .parentElement as HTMLElement;
+    await user.click(within(toast).getByRole('button', { name: 'Върни' }));
+
+    expect(
+      await within(section).findByRole('switch', { name: 'sous vide' }),
+    ).not.toBeChecked();
+    expect(api.requests.at(-1)).toEqual({
+      method: 'POST',
+      path: '/api/appliances',
+      body: {
+        name: 'sous vide',
+        description: null,
+        manual: 'яйца: 63 °C',
+        enabled: false,
+        recipeIds,
+      },
+    });
   });
 
   it('една рецепта е в единствено число, а изключен уред не се подсеща за изключване', async () => {

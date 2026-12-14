@@ -49,6 +49,18 @@ export function AppliancesSection() {
 
   const removed = notice?.removed;
 
+  function restore(removed: RemovedApplianceResponse) {
+    const { name, description, manual, enabled } = removed.appliance;
+    restoreAppliance.mutate(
+      { name, description, manual, enabled, recipeIds: removed.recipeIds },
+      {
+        // Само toast-ът пази махнатото: грешката го носи, за да може „Върни“ да се опита пак.
+        onError: (error) =>
+          setNotice({ message: errorMessage(error), removed }),
+      },
+    );
+  }
+
   return (
     <>
       {/* Данните са първи: неуспешно опресняване не маха отворена форма с написаното в нея. */}
@@ -82,21 +94,7 @@ export function AppliancesSection() {
       <Toast
         message={notice?.message ?? null}
         onDone={() => setNotice(null)}
-        undo={
-          removed
-            ? () =>
-                restoreAppliance.mutate(
-                  {
-                    name: removed.appliance.name,
-                    description: removed.appliance.description,
-                    manual: removed.appliance.manual,
-                    enabled: removed.appliance.enabled,
-                    recipeIds: removed.recipeIds,
-                  },
-                  { onError },
-                )
-            : undefined
-        }
+        undo={removed ? () => restore(removed) : undefined}
       />
     </>
   );
