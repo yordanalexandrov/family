@@ -14,6 +14,8 @@
 - `refine-smoke.ts` (`refine:smoke -- [--recipe] [--url] [--no-source] [--repeat N] [--save]`) – `recipe.refine` през `family-refine`.
 - `revise-smoke.ts` (`revise:smoke -- [--case …] [--recipe --instruction] [--repeat N] [--save]`) – `recipe.revise` през `family-revise`.
 - `ask-smoke.ts` (`ask:smoke -- [--recipe] [--servings N] [--components] [--step N] [--question …] [--expect] [--chain] [--appliance] [--manuals none|short|long] [--timing] [--repeat N] [--save]`) – `cooking.ask` през `family-cook`; с `--recipe` входът се строи с `src/services/cooking-questions.ts:cookingAskInput`. `--appliance` пита само случаите за уреда и упътването му, `--timing` сравнява времето без упътвания и с дълги.
+- `ask-cases.ts:builtInChains, FIXTURE_RECIPE, AskRecipe, Case, Chain` – вградените случаи на `ask-smoke.ts` с очакванията им, подбрани по `--appliance`, `--timing` и `--recipe`; случай без своя рецепта е за `FIXTURE_RECIPE`.
+- `ask-times.ts:createManualTimes, timedManuals, ManualTimes` – времето за отговор на `ask-smoke.ts` по вида на упътванията (медиана, средно, обхват) и редът, в който `--timing` ги сменя.
 - `household-appliances.ts:HOUSEHOLD_APPLIANCES, householdAppliances, MANUALS, Manuals` – Уредите с име и описание, които праща `suggest-smoke.ts`; `householdAppliances(manuals)` ги дава на `ask-smoke.ts` и с Упътване: без (`none`), кратко на air fryer-а и мултикукъра (`short`) или около 4000 знака на всички (`long`). Упътванията са измислени за smoke-а.
 - `seed-ingredients.ts` (`pnpm --filter api db:seed-ingredients -- <tag>`) – записва продуктите от `src/db/seed/ingredients.json`, които още не са в seed миграция, в празната custom миграция `<tag>`.
 
