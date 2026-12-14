@@ -11,6 +11,7 @@ import { ErrorBox } from '../../components/ErrorBox';
 import { useNeedsConnection } from '../../components/NeedsConnection';
 import { Spinner } from '../../components/Spinner';
 import { useOnline } from '../../lib/use-online';
+import { useAppliances } from '../appliances/queries';
 import { ApplianceBadge } from '../recipes/ApplianceBadge';
 import { ingredientSearchQuery, useRecipes } from '../recipes/queries';
 import { type AiReplacement, RecipeForm } from '../recipes/RecipeForm';
@@ -188,6 +189,25 @@ function useResolvedIngredients(suggestion: AnyRecipeSuggestion) {
   });
 }
 
+/**
+ * Уредът на предложението (GLOSSARY: Уред) с името му от „Настройки“, и изключен; `undefined`, ако вече го няма.
+ * Неуспешно четене на уредите не спира прегледа: остава името от предложението, а api-то го проверява.
+ */
+function useSuggestedAppliance(suggestion: AnyRecipeSuggestion) {
+  const appliances = useAppliances();
+  const name =
+    suggestion.origin === 'suggest' ? suggestion.payload.appliance : undefined;
+  return {
+    isPending: name !== undefined && appliances.isFetching,
+    appliance:
+      name === undefined || appliances.data === undefined
+        ? name
+        : appliances.data.find(
+            (a) => a.name.toLowerCase() === name.toLowerCase(),
+          )?.name,
+  };
+}
+
 interface ReviewSuggestionProps {
   suggestion: AnyRecipeSuggestion;
   /** Внасяне: продуктите от регистъра, с които са свързани редовете му и тези на отделените му части. */
@@ -223,6 +243,7 @@ export function ReviewSuggestion({
   onCancel,
 }: ReviewSuggestionProps) {
   const { isPending, resolved } = useResolvedIngredients(suggestion);
+  const suggested = useSuggestedAppliance(suggestion);
   const approve = useApproveSuggestion();
   const reject = useRejectSuggestion();
   const imported = suggestion.origin === 'import';
@@ -233,13 +254,16 @@ export function ReviewSuggestion({
   const text = imported ? sourceText : undefined;
   const photos = (imported && sourcePhotos) || [];
   const hasPhotos = photos.length > 0;
-  /** Полетата на основната; `undefined`, докато продуктите на предложението се търсят. */
+  /** Полетата на основната; `undefined`, докато продуктите и уредът на предложението се търсят. */
   const [values, setValues] = useState<RecipeFormValues>();
-  if (values === undefined && !isPending) {
+  if (values === undefined && !isPending && !suggested.isPending) {
     setValues(
       suggestion.origin === 'import'
         ? importToFormValues(suggestion.payload, linked, sourceUrl)
-        : suggestionToFormValues(suggestion.payload, resolved),
+        : suggestionToFormValues(
+            { ...suggestion.payload, appliance: suggested.appliance },
+            resolved,
+          ),
     );
   }
   const changeValues = (next: SetStateAction<RecipeFormValues>) =>

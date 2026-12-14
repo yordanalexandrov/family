@@ -47,6 +47,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { appliance } from './appliance.js';
 import { literals, oneOf } from './checks.js';
 import { contractRequestColumns, createdAt } from './columns.js';
 import { meal } from './menu.js';
@@ -95,10 +96,11 @@ export const recipe = pgTable(
     tags: text('tags').array().$type<Tag[]>().notNull().default(sql`'{}'`),
     nutritionPer100g: jsonb('nutrition_per_100g').$type<Nutrition>(),
     /**
-     * GLOSSARY: Уред. The appliance's name as text, not a reference: removing the appliance keeps it here, renaming it
-     * changes it here too.
+     * GLOSSARY: Уред. `null` for the oven or the hob, and when the appliance is deleted.
      */
-    appliance: text('appliance'),
+    applianceId: uuid('appliance_id').references(() => appliance.id, {
+      onDelete: 'set null',
+    }),
     /** GLOSSARY: Подготовка. A JSON array of `PreparationItem`; recipes from before it have `[]`. */
     preparation: jsonb('preparation')
       .$type<Preparation>()

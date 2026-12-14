@@ -1,4 +1,8 @@
-import { APPLIANCE_NAME_MAX, type Appliance } from '@family/shared';
+import {
+  APPLIANCE_NAME_MAX,
+  type ListedAppliance,
+  type RemovedApplianceResponse,
+} from '@family/shared';
 import { type FormEvent, useState } from 'react';
 import { ErrorBox } from '../../components/ErrorBox';
 import { Spinner } from '../../components/Spinner';
@@ -13,8 +17,8 @@ import {
 
 interface Notice {
   message: string;
-  /** Махнатият уред, който „Върни“ добавя отново. */
-  removed?: Appliance;
+  /** Махнатият уред, който „Върни“ добавя отново, и рецептите, които са били за него. */
+  removed?: RemovedApplianceResponse;
 }
 
 /**
@@ -44,10 +48,10 @@ export function AppliancesSection() {
     );
   }
 
-  function remove(appliance: Appliance) {
+  function remove(appliance: ListedAppliance) {
     removeAppliance.mutate(appliance, {
-      onSuccess: () =>
-        setNotice({ message: `Махнах ${appliance.name}`, removed: appliance }),
+      onSuccess: (removed) =>
+        setNotice({ message: `Махнах ${appliance.name}`, removed }),
       onError,
     });
   }
@@ -133,7 +137,11 @@ export function AppliancesSection() {
           removed
             ? () =>
                 addAppliance.mutate(
-                  { name: removed.name, enabled: removed.enabled },
+                  {
+                    name: removed.appliance.name,
+                    enabled: removed.appliance.enabled,
+                    recipeIds: removed.recipeIds,
+                  },
                   { onError },
                 )
             : undefined

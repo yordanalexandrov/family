@@ -1,4 +1,4 @@
-import type { Appliance, Recipe } from '@family/shared';
+import type { Appliance, ListedAppliance, Recipe } from '@family/shared';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -32,14 +32,24 @@ it('list_appliances gives every appliance and says which are on', async () => {
   }
   const chat = await connectChat(app);
 
-  const { appliances } = await readTool<{ appliances: Appliance[] }>(
+  const { appliances } = await readTool<{ appliances: ListedAppliance[] }>(
     chat,
     'list_appliances',
   );
 
   expect(appliances.slice(-2)).toEqual([
-    { id: expect.any(String), name: 'Мултикукър (пробен)', enabled: true },
-    { id: expect.any(String), name: 'Грил (пробен)', enabled: false },
+    {
+      id: expect.any(String),
+      name: 'Мултикукър (пробен)',
+      enabled: true,
+      recipeCount: 0,
+    },
+    {
+      id: expect.any(String),
+      name: 'Грил (пробен)',
+      enabled: false,
+      recipeCount: 0,
+    },
   ]);
   // The seeded ones are there too.
   expect(appliances.length).toBeGreaterThan(2);
@@ -69,8 +79,8 @@ async function addAppliance(
   return appliance;
 }
 
-async function listAppliances(chat: Client): Promise<Appliance[]> {
-  const { appliances } = await readTool<{ appliances: Appliance[] }>(
+async function listAppliances(chat: Client): Promise<ListedAppliance[]> {
+  const { appliances } = await readTool<{ appliances: ListedAppliance[] }>(
     chat,
     'list_appliances',
   );
@@ -132,8 +142,8 @@ describe('add_appliance', () => {
     });
     expect(grill).toMatchObject({ name: 'грил (пробен)', enabled: false });
     expect((await listAppliances(chat)).slice(-2)).toEqual([
-      waffleMaker,
-      grill,
+      { ...waffleMaker, recipeCount: 0 },
+      { ...grill, recipeCount: 0 },
     ]);
   });
 
@@ -148,7 +158,10 @@ describe('add_appliance', () => {
     expect(answer.refused).toBe(true);
     expect(answer.text).toContain('„Вафленик (пробен)“');
     expect(answer.text).toContain(existing.id);
-    expect(await listAppliances(chat)).toContainEqual(existing);
+    expect(await listAppliances(chat)).toContainEqual({
+      ...existing,
+      recipeCount: 0,
+    });
   });
 });
 
@@ -165,7 +178,10 @@ describe('update_appliance', () => {
       );
 
       expect(appliance).toEqual({ ...added, enabled });
-      expect(await listAppliances(chat)).toContainEqual(appliance);
+      expect(await listAppliances(chat)).toContainEqual({
+        ...appliance,
+        recipeCount: 0,
+      });
     }
   });
 
@@ -193,7 +209,7 @@ describe('update_appliance', () => {
     expect(answer.text).toContain('`name`');
   });
 
-  it('renames the appliance in the recipes that carry it, the archived too, as no edit of theirs', async () => {
+  it('shows the new name in the recipes for the appliance, the archived too, as no edit of theirs', async () => {
     const chat = await connectChat(app);
     const added = await addAppliance(chat, 'вафленик (пробен)');
     const waffles = await createRecipe('Гофрети', added.name);
@@ -211,11 +227,12 @@ describe('update_appliance', () => {
       name,
     });
 
-    expect(answer).toEqual({
-      appliance: { ...added, name },
-      renamedInRecipes: 2,
+    expect(answer).toEqual({ appliance: { ...added, name } });
+    expect(await listAppliances(chat)).toContainEqual({
+      ...added,
+      name,
+      recipeCount: 2,
     });
-    expect(await listAppliances(chat)).toContainEqual({ ...added, name });
     // `updatedAt` is the one from before.
     for (const recipe of [waffles, archived]) {
       expect(await getRecipe(recipe.id)).toEqual({
@@ -243,7 +260,10 @@ describe('update_appliance', () => {
     expect(answer.refused).toBe(true);
     expect(answer.text).toContain('„Грил (пробен)“');
     expect(answer.text).toContain(taken.id);
-    expect(await listAppliances(chat)).toContainEqual(added);
+    expect(await listAppliances(chat)).toContainEqual({
+      ...added,
+      recipeCount: 1,
+    });
     expect(await getRecipe(waffles.id)).toEqual(waffles);
   });
 
@@ -259,14 +279,13 @@ describe('update_appliance', () => {
 
     expect(answer).toEqual({
       appliance: { ...added, name: 'Вафленик (Пробен)' },
-      renamedInRecipes: 1,
     });
     expect((await getRecipe(waffles.id)).appliance).toBe('Вафленик (Пробен)');
   });
 });
 
 describe('delete_appliance', () => {
-  it('removes the appliance; a recipe keeps its name', async () => {
+  it('removes the appliance and says how many recipes are left without one', async () => {
     const chat = await connectChat(app);
     const added = await addAppliance(chat, 'вафленик (пробен)');
     const waffles = await createRecipe('Гофрети', added.name);
@@ -275,11 +294,12 @@ describe('delete_appliance', () => {
       applianceId: added.id,
     });
 
-    expect(answer).toEqual({ deleted: added });
+    expect(answer).toEqual({ deleted: { ...added, recipeCount: 1 } });
     expect((await listAppliances(chat)).map(({ id }) => id)).not.toContain(
       added.id,
     );
-    expect(await getRecipe(waffles.id)).toEqual(waffles);
+    const { appliance: _removed, ...rest } = waffles;
+    expect(await getRecipe(waffles.id)).toEqual(rest);
   });
 
   it('refuses an appliance it does not know', async () => {
@@ -304,4 +324,15 @@ describe('delete_appliance', () => {
     expect(destructive('add_appliance')).toBe(false);
     expect(destructive('update_appliance')).toBe(false);
   });
+});
+
+it('only deleting waits for a yes, with the number of recipes; renaming does not', async () => {
+  const chat = await connectChat(app);
+
+  const instructions = chat.getInstructions() ?? '';
+
+  expect(instructions).toMatch(
+    /Преди изтриване назови уреда и колко рецепти остават без него .*„да“/,
+  );
+  expect(instructions).toMatch(/преименувай.* без въпрос/);
 });

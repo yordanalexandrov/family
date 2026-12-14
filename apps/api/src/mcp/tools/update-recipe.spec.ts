@@ -448,7 +448,7 @@ describe('the photos of the steps', () => {
 });
 
 describe('the appliance of a changed recipe', () => {
-  it('stays when it is turned off or removed, given or not', async () => {
+  it('stays when it is turned off, given or not', async () => {
     const id = await addAppliance('Грил (проба)');
     const { id: recipeId } = await stored({ appliance: 'Грил (проба)' });
 
@@ -457,9 +457,7 @@ describe('the appliance of a changed recipe', () => {
       enabled: false,
     });
     await update(await read(recipeId), { appliance: 'грил (проба)' });
-    await readTool(chat, 'delete_appliance', { applianceId: id });
     await update(await read(recipeId), { title: 'На грил' });
-    await update(await read(recipeId), { appliance: 'Грил (проба)' });
 
     expect((await read(recipeId)).appliance).toBe('Грил (проба)');
   });
@@ -476,16 +474,16 @@ describe('the appliance of a changed recipe', () => {
   });
 });
 
-describe('an appliance renamed while a recipe for it is being written', () => {
+describe('an appliance renamed or deleted while a recipe for it is being written', () => {
   const OLD = 'Грил (проба)';
   const NEW = 'Грил (нов)';
 
   /**
-   * Starts `write`, then the rename, while the row of recipe `heldId` is held, so that both are under way together;
-   * answers when both are done.
+   * Starts `write`, then `change` of the appliance, while the row of recipe `heldId` is held, so that both are under way
+   * together; answers when both are done.
    */
-  async function renamedDuring(
-    applianceId: string,
+  async function changedDuring(
+    change: () => Promise<unknown>,
     heldId: string,
     write: () => Promise<unknown>,
   ): Promise<void> {
@@ -495,21 +493,23 @@ describe('an appliance renamed while a recipe for it is being written', () => {
       );
       const writing = write();
       await waitingForLock(app.db, 1);
-      const renaming = readTool(chat, 'update_appliance', {
-        applianceId,
-        name: NEW,
-      });
-      await Promise.race([renaming, waitingForLock(app.db, 2)]);
-      return [writing, renaming];
+      const changing = change();
+      await Promise.race([changing, waitingForLock(app.db, 2)]);
+      return [writing, changing];
     });
     await Promise.all(running);
   }
+
+  const renamed = (applianceId: string) => () =>
+    readTool(chat, 'update_appliance', { applianceId, name: NEW });
+  const deleted = (applianceId: string) => () =>
+    readTool(chat, 'delete_appliance', { applianceId });
 
   it('gives the new name to a new recipe', async () => {
     const id = await addAppliance(OLD);
     const sauce = await stored({ title: 'Сос', kind: 'sauce' });
 
-    await renamedDuring(id, sauce.id, () =>
+    await changedDuring(renamed(id), sauce.id, () =>
       stored({
         title: 'Пиле на грил',
         appliance: OLD,
@@ -530,7 +530,7 @@ describe('an appliance renamed while a recipe for it is being written', () => {
     const sauce = await stored({ title: 'Сос', kind: 'sauce' });
     const before = await stored();
 
-    await renamedDuring(id, sauce.id, () =>
+    await changedDuring(renamed(id), sauce.id, () =>
       update(before, { appliance: OLD, linkedRecipes: [{ id: sauce.id }] }),
     );
 
@@ -541,7 +541,7 @@ describe('an appliance renamed while a recipe for it is being written', () => {
     const id = await addAppliance(OLD);
     const before = await stored({ appliance: OLD });
 
-    await renamedDuring(id, before.id, () =>
+    await changedDuring(renamed(id), before.id, () =>
       update(before, { title: 'На грил', appliance: OLD }),
     );
 
@@ -549,6 +549,37 @@ describe('an appliance renamed while a recipe for it is being written', () => {
       title: 'На грил',
       appliance: NEW,
     });
+  });
+
+  it('is written first when the appliance is being deleted, and then left without it', async () => {
+    const id = await addAppliance(OLD);
+    const sauce = await stored({ title: 'Сос', kind: 'sauce' });
+    const before = await stored();
+
+    await changedDuring(deleted(id), sauce.id, () =>
+      update(before, { appliance: OLD, linkedRecipes: [{ id: sauce.id }] }),
+    );
+
+    expect(await read(before.id)).toMatchObject({
+      appliance: null,
+      linkedRecipes: [{ id: sauce.id }],
+    });
+  });
+
+  it('does not deadlock with deleting the appliance the recipe has, given or left out', async () => {
+    for (const given of [{ appliance: OLD }, {}]) {
+      const id = await addAppliance(OLD);
+      const before = await stored({ appliance: OLD });
+
+      await changedDuring(deleted(id), before.id, () =>
+        update(before, { title: 'На грил', ...given }),
+      );
+
+      expect(await read(before.id)).toMatchObject({
+        title: 'На грил',
+        appliance: null,
+      });
+    }
   });
 });
 

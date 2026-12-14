@@ -13,6 +13,7 @@ import { HttpResponse, http } from 'msw';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { recipe } from '../db/schema/food.js';
 import type { CloudflareAccessOptions } from '../plugins/cloudflare-access.js';
+import { changeAppliance, removeAppliance } from '../services/appliances.js';
 import { buildTestApp } from '../test/app.js';
 import { rerunMigration, testDb } from '../test/db.js';
 import {
@@ -848,6 +849,46 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
     expect(
       approvedSuggestionResponseSchema.parse(none.json()).recipe,
     ).not.toHaveProperty('appliance');
+  });
+
+  it('without an appliance from the client takes one that is off, and none when it was renamed or removed', async () => {
+    const asked = ['sous vide', 'пасатор', 'air fryer (Cosori CAF-R121-KEU)'];
+    const fixture = suggestFixture();
+    const answer = {
+      ...fixture,
+      suggestions: fixture.suggestions.map((s, index) => ({
+        ...s,
+        appliance: asked[index] ?? null,
+      })),
+    };
+    openclaw.use(
+      http.post(CHAT_COMPLETIONS_URL, () =>
+        HttpResponse.json(completion(JSON.stringify(answer))),
+      ),
+    );
+    const suggestions = (await finished(await requested({ slots: ['dinner'] })))
+      .suggestions as RecipeSuggestion[];
+    const { appliances } = (
+      await app.inject({ method: 'GET', url: '/api/appliances', headers })
+    ).json() as { appliances: { id: string; name: string }[] };
+    const idOf = (name: string | undefined) =>
+      appliances.find((a) => a.name === name)?.id ?? '';
+    await changeAppliance(app.db, idOf(asked[0]), { enabled: false });
+    await changeAppliance(app.db, idOf(asked[1]), { name: 'блендер' });
+    await removeAppliance(app.db, idOf(asked[2]));
+
+    const taken = [];
+    for (const suggestion of suggestions.slice(0, 3)) {
+      const { appliance: _client, ...input } = await editedInput(suggestion);
+      const response = await decide(suggestion.id, 'approve', input);
+      expect(response.statusCode).toBe(201);
+      const { recipe } = approvedSuggestionResponseSchema.parse(
+        response.json(),
+      );
+      taken.push(recipe.appliance);
+    }
+
+    expect(taken).toEqual(['sous vide', undefined, undefined]);
   });
 
   it('the preparation of the suggestion goes into the recipe with approval, as the review sends it', async () => {

@@ -26,6 +26,7 @@ import {
   count,
   eq,
   exists,
+  getTableColumns,
   gt,
   ilike,
   inArray,
@@ -34,13 +35,13 @@ import {
   lt,
   lte,
   max,
-  ne,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { likePattern } from '../like.js';
+import { appliance } from '../schema/appliance.js';
 import {
   ingredient,
   recipe,
@@ -53,7 +54,8 @@ import { ingredientColumns } from './ingredients.js';
 import { followLinks, listRecipeLinks } from './recipe-links.js';
 import { findOpenRevisions } from './recipe-revisions.js';
 
-type RecipeRow = typeof recipe.$inferSelect;
+/** A recipe's row with the name of its appliance. */
+type RecipeRow = typeof recipe.$inferSelect & { appliance: string | null };
 
 /** API shape of a stored recipe: DB nulls of optional fields become absent, dates ISO strings. */
 function toRecipe(
@@ -90,13 +92,21 @@ function toRecipe(
   };
 }
 
+/**
+ * A `RecipeInput` with its appliance (GLOSSARY: Уред) found by the name: `null` is none, left out the recipe keeps the
+ * one it has.
+ */
+export type ResolvedRecipeInput = Omit<RecipeInput, 'appliance'> & {
+  applianceId?: string | null;
+};
+
 /** A recipe to store, with its kind (GLOSSARY: Вид на рецептата) settled. */
-export type RecipeOfKind = RecipeInput & { kind: RecipeKind };
+export type RecipeOfKind = ResolvedRecipeInput & { kind: RecipeKind };
 
 /**
  * The recipe columns that come from `RecipeInput`; the ingredient lines live in `recipe_ingredient`. The source (GLOSSARY:
  * Източник на рецепта) only when the input removes it: left out, the columns keep what they have. So do the yield and
- * the tips (GLOSSARY: Добив, Съвети), which the input may also set.
+ * the tips (GLOSSARY: Добив, Съвети) and the appliance, which the input may also set.
  */
 function recipeValues(input: RecipeOfKind) {
   return {
@@ -104,6 +114,9 @@ function recipeValues(input: RecipeOfKind) {
     ...(input.sourcePhotos === undefined ? {} : { sourcePhotos: [] }),
     ...(input.yieldText === undefined ? {} : { yieldText: input.yieldText }),
     ...(input.tips === undefined ? {} : { tips: input.tips }),
+    ...(input.applianceId === undefined
+      ? {}
+      : { applianceId: input.applianceId }),
     title: input.title,
     kind: input.kind,
     servings: input.servings,
@@ -112,7 +125,6 @@ function recipeValues(input: RecipeOfKind) {
     prepMinutes: input.prepMinutes ?? null,
     tags: input.tags,
     nutritionPer100g: input.nutritionPer100g ?? null,
-    appliance: input.appliance ?? null,
     preparation: input.preparation,
   };
 }
@@ -122,8 +134,9 @@ export async function findRecipe(
   id: string,
 ): Promise<Recipe | undefined> {
   const [row] = await db
-    .select()
+    .select({ ...getTableColumns(recipe), appliance: appliance.name })
     .from(recipe)
+    .leftJoin(appliance, eq(appliance.id, recipe.applianceId))
     .where(eq(recipe.id, id))
     .limit(1);
   if (!row) {
@@ -395,25 +408,37 @@ export async function setRecipeRating(
 }
 
 /**
- * Renames the appliance (GLOSSARY: Уред) in every recipe that carries `from`, in any case, the archived too;
- * `updated_at` stays, it is not an edit of the recipe. Returns how many recipes changed.
+ * Takes the appliance (GLOSSARY: Уред) off every recipe that has it, the archived too; `updated_at` stays, it is not an
+ * edit of the recipe. Returns their ids.
  */
-export async function renameRecipeAppliance(
+export async function clearRecipeAppliance(
   db: DbExecutor,
-  from: string,
-  to: string,
-): Promise<number> {
+  applianceId: string,
+): Promise<string[]> {
   const rows = await db
     .update(recipe)
-    .set({ appliance: to })
-    .where(
-      and(
-        eq(sql`lower(${recipe.appliance})`, sql`lower(${from})`),
-        ne(recipe.appliance, to),
-      ),
-    )
+    .set({ applianceId: null })
+    .where(eq(recipe.applianceId, applianceId))
     .returning({ id: recipe.id });
-  return rows.length;
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Gives the appliance to those of `recipeIds` that have none; `updated_at` stays. A recipe with another appliance, or
+ * one that is gone, is skipped.
+ */
+export async function giveRecipesAppliance(
+  db: DbExecutor,
+  recipeIds: readonly string[],
+  applianceId: string,
+): Promise<void> {
+  if (recipeIds.length === 0) {
+    return;
+  }
+  await db
+    .update(recipe)
+    .set({ applianceId })
+    .where(and(inArray(recipe.id, [...recipeIds]), isNull(recipe.applianceId)));
 }
 
 /**

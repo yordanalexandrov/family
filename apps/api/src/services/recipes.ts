@@ -9,6 +9,7 @@ import {
   tagsOfKind,
 } from '@family/shared';
 import type { Db, DbExecutor } from '../db/client.js';
+import { holdApplianceByName } from '../db/repositories/appliances.js';
 import { existingIngredientIds } from '../db/repositories/ingredients.js';
 import {
   existingRecipeIds,
@@ -18,6 +19,7 @@ import {
   listRecipes,
   lockRecipeKind,
   type RecipeOfKind,
+  type ResolvedRecipeInput,
   replaceLinkedRecipes,
   replaceRecipeLines,
   setRecipeArchivedAt,
@@ -61,17 +63,46 @@ export async function getLockedRecipe(
 }
 
 /** The input as it is stored: of `kind`, unless it names its own, and without the slot tags that kind does not have. */
-function ofKind(input: RecipeInput, kind: RecipeKind): RecipeOfKind {
+function ofKind(input: ResolvedRecipeInput, kind: RecipeKind): RecipeOfKind {
   const settled = input.kind ?? kind;
   return { ...input, kind: settled, tags: tagsOfKind(settled, input.tags) };
 }
 
 /**
- * Adds a recipe to the registry, a `dish` unless the input names its kind; an unknown `ingredientId`, step `photoId` or
- * linked recipe is an `InvalidReferenceError`.
+ * Adds a recipe to the registry, a `dish` unless the input names its kind; an unknown `ingredientId`, step `photoId`,
+ * linked recipe or appliance is an `InvalidReferenceError`.
  */
 export function createRecipe(db: Db, input: RecipeInput): Promise<Recipe> {
-  return db.transaction((tx) => addRecipe(tx, input));
+  return db.transaction(async (tx) => addRecipe(tx, await resolved(tx, input)));
+}
+
+/**
+ * The id of the household's appliance (GLOSSARY: Уред) called `name`, enabled or not, held until the transaction ends;
+ * `null` without a name, and an unknown one is an `InvalidReferenceError`. Call it before the recipe is locked: deleting
+ * an appliance locks in that order.
+ */
+export async function applianceIdOf(
+  tx: DbExecutor,
+  name: string | null | undefined,
+): Promise<string | null> {
+  if (name === undefined || name === null) {
+    return null;
+  }
+  const appliance = await holdApplianceByName(tx, name);
+  if (!appliance) {
+    throw new InvalidReferenceError(
+      `Няма уред „${name}“. Избери друг или остави рецептата без уред.`,
+    );
+  }
+  return appliance.id;
+}
+
+/** The input of a client with its appliance found by {@link applianceIdOf}. */
+async function resolved(
+  tx: DbExecutor,
+  { appliance, ...input }: RecipeInput,
+): Promise<ResolvedRecipeInput> {
+  return { ...input, applianceId: await applianceIdOf(tx, appliance) };
 }
 
 /**
@@ -80,7 +111,7 @@ export function createRecipe(db: Db, input: RecipeInput): Promise<Recipe> {
  */
 export async function addRecipe(
   tx: DbExecutor,
-  input: RecipeInput,
+  input: ResolvedRecipeInput,
   source?: ImportedSource,
 ): Promise<Recipe> {
   await checkReferencesExist(tx, input);
@@ -102,10 +133,11 @@ export function replaceRecipe(
   actingUserId: string,
 ): Promise<Recipe> {
   return db.transaction(async (tx) => {
+    const recipe = await resolved(tx, input);
     if (revisionId !== undefined) {
       await acceptRevision(tx, revisionId, id, actingUserId);
     }
-    return saveRecipe(tx, id, input);
+    return saveRecipe(tx, id, recipe);
   });
 }
 
@@ -113,7 +145,7 @@ export function replaceRecipe(
 export async function saveRecipe(
   tx: DbExecutor,
   id: string,
-  input: RecipeInput,
+  input: ResolvedRecipeInput,
 ): Promise<Recipe> {
   await checkReferencesExist(tx, input);
   if (input.linkedRecipes?.some((linked) => linked.id === id)) {
@@ -163,7 +195,7 @@ export function rateRecipe(
 
 async function checkReferencesExist(
   db: DbExecutor,
-  input: RecipeInput,
+  input: ResolvedRecipeInput,
 ): Promise<void> {
   const ids = [...new Set(input.ingredients.map((line) => line.ingredientId))];
   const existing = await existingIngredientIds(db, ids);

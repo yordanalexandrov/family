@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { expect, vi } from 'vitest';
-import { closeDb, createDb, type Db } from '../db/client.js';
+import { closeDb, createDb, type Db, type DbExecutor } from '../db/client.js';
 import { dataMigrations } from '../db/seed/migrations.js';
 
 /** The throwaway Postgres server from `docker compose -p family-test --profile test up -d postgres-test`. */
@@ -86,9 +86,13 @@ export async function resetDatabase(db: Db): Promise<void> {
 
 /**
  * Runs a migration of `apps/api/drizzle` again, found by the end of its name (`_recipe_step_object`), not its number:
- * the setup ran it once over empty tables, so a spec that stores rows in their old shape runs it over them.
+ * the setup ran it once over empty tables, so a spec that stores rows in their old shape runs it over them. One that has
+ * to bring an old column back first does both in one transaction, so that a failure leaves the migrated schema.
  */
-export async function rerunMigration(db: Db, nameEnd: string): Promise<void> {
+export async function rerunMigration(
+  db: DbExecutor,
+  nameEnd: string,
+): Promise<void> {
   const drizzle = new URL('../../drizzle/', import.meta.url);
   const file = (await readdir(drizzle)).find((name) =>
     name.endsWith(`${nameEnd}.sql`),
