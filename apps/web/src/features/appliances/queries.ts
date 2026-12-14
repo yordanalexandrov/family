@@ -3,6 +3,7 @@ import {
   appliancesResponseSchema,
   type ListedAppliance,
   removedApplianceResponseSchema,
+  type UpdateAppliance,
 } from '@family/shared';
 import {
   type QueryClient,
@@ -75,6 +76,34 @@ export function useSwitchAppliance() {
       (current, { id, enabled }: { id: string; enabled: boolean }) =>
         current.map((a) => (a.id === id ? { ...a, enabled } : a)),
     ),
+  });
+}
+
+/**
+ * Редакцията: сменя само подаденото, `null` чисти описанието или упътването. Не е оптимистична, защото името може да е
+ * заето. Рецептите носят уреда по име, затова се четат наново.
+ */
+export function useUpdateAppliance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: UpdateAppliance }) =>
+      apiFetch(`/appliances/${id}`, applianceResponseSchema, {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(change),
+      }).then((body) => body.appliance),
+    onSuccess: (appliance) => {
+      queryClient.setQueryData<ListedAppliance[]>(
+        applianceKeys.all,
+        (current) =>
+          current?.map((a) =>
+            a.id === appliance.id ? { ...a, ...appliance } : a,
+          ),
+      );
+      void queryClient.invalidateQueries({ queryKey: recipeKeys.all });
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: applianceKeys.all }),
   });
 }
 

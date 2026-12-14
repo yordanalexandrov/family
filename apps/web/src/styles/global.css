@@ -154,6 +154,13 @@ textarea.field__input {
   resize: vertical;
 }
 
+/* `components/GrowingTextarea`: височината следва текста. */
+textarea.field__input--growing {
+  field-sizing: content;
+  resize: none;
+  overflow-y: hidden;
+}
+
 .field__input[aria-invalid="true"] {
   border-color: var(--color-danger);
 }
