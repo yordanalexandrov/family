@@ -7,10 +7,12 @@ import {
   recipeResponseSchema,
   type UpdateAppliance,
 } from '@family/shared';
+import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { delay, HttpResponse, http } from 'msw';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildTestApp } from '../test/app.js';
+import { waitingForLock } from '../test/db.js';
 import {
   CHAT_COMPLETIONS_URL,
   completion,
@@ -316,6 +318,42 @@ describe('POST /api/recipes/:id/questions', () => {
       manual: null,
     });
   });
+
+  it.each([
+    ['renamed', sql`update appliance set name = 'фритюрник'`],
+    ['deleted', sql`delete from appliance`],
+  ])(
+    'sends the appliance as it was when it is %s while the run reads',
+    async (_, change) => {
+      const recipe = await createdRecipe(app, 'air fryer');
+      const sent = answering();
+      const lockLines = sql`lock table recipe_ingredient in access exclusive mode`;
+
+      // The second lock waits in line behind the question and before its run, so the run stops between its reads.
+      let asking: Promise<CookingQuestion> | undefined;
+      let changing: Promise<void> | undefined;
+      await app.db.transaction(async (first) => {
+        await first.execute(lockLines);
+        asking = asked(recipe.id);
+        await waitingForLock(app.db, 1);
+        changing = app.db.transaction(async (second) => {
+          await second.execute(lockLines);
+          await waitingForLock(app.db, 1);
+          await second.execute(sql`${change} where id = ${AIR_FRYER_ID}`);
+        });
+        await waitingForLock(app.db, 2);
+      });
+      await changing;
+
+      expect(await finished((await asking) as CookingQuestion)).toMatchObject({
+        status: 'done',
+      });
+      expect(sent[0]?.input.recipe.appliance).toBe('air fryer');
+      expect(sent[0]?.input.appliances.map(({ name }) => name)).toContain(
+        'air fryer',
+      );
+    },
+  );
 
   it('is allowed without an acting user, as on the kiosk', async () => {
     const recipe = await createdRecipe();

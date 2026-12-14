@@ -15,7 +15,7 @@ export const APPLIANCE_MANUAL_MAX = 4000;
  * A special appliance of the household (GLOSSARY: Уред), household data changed from „Настройки“ or the external chat. `name` is
  * short and in Bulgarian („мултикукър“); `description` is the model, what it can do and its limits, `null` without one;
  * `manual` (GLOSSARY: Упътване) is plain text with new lines, the functions, settings, levels and times, `null` without
- * one. Only enabled ones reach the AI.
+ * one. `recipe.suggest` gets only the enabled ones, `cooking.ask` also the recipe's own when it is turned off.
  */
 export const applianceSchema = z.object({
   id: z.uuid(),
@@ -48,17 +48,35 @@ export const createApplianceSchema = z.object({
 
 export type CreateAppliance = z.infer<typeof createApplianceSchema>;
 
+/** What a client sends to add an appliance: only the name is required. */
+export type CreateApplianceBody = z.input<typeof createApplianceSchema>;
+
+/** What may be changed of an appliance; a schema made of it refuses a change of nothing with {@link changesAppliance}. */
+export const applianceChangeSchema = z.object({
+  name: createApplianceSchema.shape.name.optional(),
+  description: createApplianceSchema.shape.description,
+  manual: createApplianceSchema.shape.manual,
+  enabled: z.boolean().optional(),
+});
+
+/** The refinement for at least one field of {@link applianceChangeSchema}, whatever else the schema has (e.g. an id). */
+export function changesAppliance(
+  change: z.infer<typeof applianceChangeSchema>,
+): boolean {
+  return applianceChangeSchema
+    .keyof()
+    .options.some((field) => change[field] !== undefined);
+}
+
+/** The message of a change refused by {@link changesAppliance}. */
+export const NO_APPLIANCE_CHANGE =
+  'Подай поне едно от `name`, `description`, `manual` и `enabled`.';
+
 /** `PUT /api/appliances/:id`: changes only the given fields, at least one; `null` removes the description or the manual. */
-export const updateApplianceSchema = z
-  .object({
-    name: createApplianceSchema.shape.name.optional(),
-    description: createApplianceSchema.shape.description,
-    manual: createApplianceSchema.shape.manual,
-    enabled: z.boolean().optional(),
-  })
-  .refine((change) => Object.values(change).some((v) => v !== undefined), {
-    message: 'Подай поне едно от name, description, manual и enabled',
-  });
+export const updateApplianceSchema = applianceChangeSchema.refine(
+  changesAppliance,
+  NO_APPLIANCE_CHANGE,
+);
 
 export type UpdateAppliance = z.infer<typeof updateApplianceSchema>;
 

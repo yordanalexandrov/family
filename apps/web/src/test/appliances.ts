@@ -1,5 +1,6 @@
 import type {
   Appliance,
+  CreateApplianceBody,
   ListedAppliance,
   UpdateAppliance,
 } from '@family/shared';
@@ -40,13 +41,7 @@ export function serveAppliances(
       HttpResponse.json({ appliances: api.appliances }),
     ),
     http.post('/api/appliances', async ({ request }) => {
-      const body = (await request.json()) as {
-        name: string;
-        description?: string | null;
-        manual?: string | null;
-        enabled?: boolean;
-        recipeIds?: string[];
-      };
+      const body = (await request.json()) as CreateApplianceBody;
       api.requests.push({ method: 'POST', path: '/api/appliances', body });
       if (nameTaken(body.name)) {
         return refuseTakenName();

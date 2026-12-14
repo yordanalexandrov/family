@@ -1,4 +1,9 @@
-import type { Appliance, ListedAppliance } from '@family/shared';
+import type {
+  Appliance,
+  CreateAppliance,
+  ListedAppliance,
+  UpdateAppliance,
+} from '@family/shared';
 import { asc, count, eq, or, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { appliance } from '../schema/appliance.js';
@@ -42,7 +47,7 @@ export async function findAppliance(
 /** An enabled appliance as the AI reads it. */
 export type EnabledAppliance = Pick<Appliance, 'name' | 'description'>;
 
-/** The enabled appliances, in their order: what the AI gets. */
+/** The enabled appliances, in their order: what `recipe.suggest` gets. */
 export function listEnabledAppliances(
   db: DbExecutor,
 ): Promise<EnabledAppliance[]> {
@@ -109,12 +114,7 @@ export async function holdApplianceByName(
 
 export async function insertAppliance(
   db: DbExecutor,
-  values: {
-    name: string;
-    description?: string | null;
-    manual?: string | null;
-    enabled: boolean;
-  },
+  values: Omit<CreateAppliance, 'recipeIds'>,
 ): Promise<Appliance> {
   const [row] = await db.insert(appliance).values(values).returning(columns);
   if (!row) {
@@ -139,19 +139,11 @@ export async function lockAppliance(
   return row;
 }
 
-/** The fields to change; `null` removes the description or the manual. */
-export interface ApplianceChange {
-  name?: string;
-  description?: string | null;
-  manual?: string | null;
-  enabled?: boolean;
-}
-
 /** Changes the given fields; `undefined` when there is no such appliance. */
 export async function updateAppliance(
   db: DbExecutor,
   id: string,
-  values: ApplianceChange,
+  values: UpdateAppliance,
 ): Promise<Appliance | undefined> {
   const [row] = await db
     .update(appliance)

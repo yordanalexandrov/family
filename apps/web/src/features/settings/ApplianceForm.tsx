@@ -2,6 +2,7 @@ import {
   APPLIANCE_DESCRIPTION_MAX,
   APPLIANCE_MANUAL_MAX,
   APPLIANCE_NAME_MAX,
+  type Appliance,
 } from '@family/shared';
 import {
   type FormEvent,
@@ -14,10 +15,26 @@ import { refusalOf } from '../../api/client';
 import { Field } from '../../components/Field';
 import { GrowingTextarea } from '../../components/GrowingTextarea';
 
-export interface ApplianceValues {
-  name: string;
-  description: string | null;
-  manual: string | null;
+/** Написаното във формата. */
+export type ApplianceValues = Pick<
+  Appliance,
+  'name' | 'description' | 'manual'
+>;
+
+/** Заетото име: формата показва грешката под полето. */
+function isNameTaken(error: unknown): error is Error {
+  return refusalOf(error, 'appliance_exists') !== null;
+}
+
+/** `onError` на записа от формата: всяка грешка освен заетото име, което тя показва сама. */
+export function unlessNameTaken(
+  onError: (error: unknown) => void,
+): (error: unknown) => void {
+  return (error) => {
+    if (!isNameTaken(error)) {
+      onError(error);
+    }
+  };
 }
 
 type Errors = Partial<Record<keyof ApplianceValues, string>>;
@@ -47,7 +64,7 @@ function validate(values: ApplianceValues): Errors {
 
 /**
  * Формата на уред в „Настройки“ → „Уреди“, за нов (`initial` липсва) и за редакция на място. Заетото име от
- * `saveError` е под полето; всяка друга грешка показва извикващият.
+ * `saveError` е под полето; всяка друга грешка показва извикващият ({@link unlessNameTaken}).
  */
 export function ApplianceForm({
   label,
@@ -82,10 +99,7 @@ export function ApplianceForm({
   }, [isNew]);
 
   useEffect(() => {
-    if (
-      refusalOf(saveError, 'appliance_exists') &&
-      saveError instanceof Error
-    ) {
+    if (isNameTaken(saveError)) {
       setErrors({ name: saveError.message });
       nameRef.current?.focus();
     }

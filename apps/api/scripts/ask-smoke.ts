@@ -13,7 +13,7 @@
 // New text of steps (#277): a case may also say whether its change must bring new step text (`steps`: a substitution
 // that changes the method too, as bulgur for rice or onion powder for onion); every answer checks that the number of
 // steps the agent sees never changes (steps are never added or removed), and a mismatch is a failure.
-// Appliances and manuals (#423): the built-in cases of the appliance (`APPLIANCE_CASES`, alone with `--appliance`) are
+// Appliances and manuals (#423): the built-in cases of the appliance (`ask-cases.ts`, alone with `--appliance`) are
 // about a recipe for the air fryer and one for the oven: a level and a function from the manual, moving from the oven to
 // the appliance, something the manual does not have and a question that has nothing to do with the appliance. They check
 // the answer by patterns; what is not in the manual is to be read by a person too. Every input carries the household
@@ -40,13 +40,18 @@ import {
   recipeSchema,
   UNIT_LABELS_BG,
 } from '@family/shared';
-import fixtureInput from '@family/shared/fixtures/cooking-ask.input.json' with {
-  type: 'json',
-};
 import { z } from 'zod';
 import { loadOpenClawConfig } from '../src/config.js';
 import { createOpenClawClient } from '../src/openclaw/client.js';
 import { cookingAskInput } from '../src/services/cooking-questions.js';
+import {
+  type AskRecipe,
+  builtInChains,
+  type Case,
+  type Chain,
+  FIXTURE_RECIPE,
+} from './ask-cases.js';
+import { createManualTimes, timedManuals } from './ask-times.js';
 import {
   householdAppliances,
   MANUALS,
@@ -142,215 +147,6 @@ if (values.timing && values.manuals) {
   usage('--timing compares none and long: leave out --manuals.');
 }
 
-type AskRecipe = CookingAskInput['recipe'];
-
-/**
- * One question to ask, at its step (from 1); `change`: whether the answer must bring a change, `steps`: whether that
- * change must bring new text of steps too; `expect`: patterns the answer must match when the appliances have manuals,
- * `reject`: one it must not; unchecked if absent. `recipe`: the recipe it is about, the fixture's if absent. `searches`:
- * the agent is to search the web, so it is not timed.
- */
-interface Case {
-  name: string;
-  question: string;
-  step: number;
-  change?: boolean;
-  steps?: boolean;
-  expect?: RegExp[];
-  reject?: RegExp;
-  recipe?: AskRecipe;
-  searches?: true;
-}
-
-const FIXTURE = cookingAsk.inputSchema.parse(fixtureInput);
-
-/** For the air fryer, but its step names neither the function nor the level. */
-const SALMON: AskRecipe = {
-  title: 'Сьомга с копър в air fryer',
-  servings: 2,
-  shownServings: 2,
-  ingredients: [
-    { index: 0, name: 'филе от сьомга', quantity: 2, unit: 'pcs' },
-    { index: 1, name: 'зехтин', quantity: 1, unit: 'tbsp' },
-    { index: 2, name: 'копър', quantity: 10, unit: 'g' },
-    { index: 3, name: 'сол', quantity: null, unit: 'pinch' },
-  ],
-  steps: [
-    { number: 1, text: 'Подсуши сьомгата, намажи я със зехтина и я посоли.' },
-    { number: 2, text: 'Изпечи сьомгата в air fryer-а до готовност.' },
-    { number: 3, text: 'Поръси с нарязания копър и сервирай.' },
-  ],
-  preparation: [],
-  components: [],
-  appliance: 'air fryer',
-};
-
-/** For the oven, more potatoes than the air fryer takes at once. */
-const POTATOES: AskRecipe = {
-  title: 'Печени картофи с розмарин',
-  servings: 4,
-  shownServings: 4,
-  ingredients: [
-    { index: 0, name: 'картофи', quantity: 1, unit: 'kg' },
-    { index: 1, name: 'зехтин', quantity: 3, unit: 'tbsp' },
-    { index: 2, name: 'розмарин', quantity: 1, unit: 'tsp' },
-    { index: 3, name: 'сол', quantity: null, unit: 'pinch' },
-  ],
-  steps: [
-    {
-      number: 1,
-      text: 'Нарежи картофите на кубчета и ги овкуси със зехтина, розмарина и солта.',
-    },
-    { number: 2, text: 'Печи във фурната 45 минути, докато станат златисти.' },
-  ],
-  preparation: [{ kind: 'oven', degrees: 200, fan: 'fan' }],
-  components: [],
-  appliance: null,
-};
-
-/** The cases of #423, by the short manual of the air fryer (`household-appliances.ts`). */
-const APPLIANCE_CASES: Case[] = [
-  {
-    name: 'уред: ниво и функция',
-    question: 'на коя функция и на кое ниво да я сложа и за колко време',
-    step: 2,
-    recipe: SALMON,
-    change: false,
-    expect: [
-      /Bake/i,
-      /ниво(то)?\s*(е\s*)?2|2[\s-]*(ро|то)?\s*ниво|второ/iu,
-      /185/,
-    ],
-  },
-  {
-    name: 'уред: вместо фурна',
-    question: 'мога ли да ги направя в air fryer-а вместо във фурната',
-    step: 2,
-    recipe: POTATOES,
-    change: false,
-    expect: [/Air Fry/, /195/, /700|две|2 партиди|части/iu],
-  },
-  {
-    name: 'уред: няма го в упътването',
-    question: 'има ли отложен старт и как да го настроя за след 2 часа',
-    step: 2,
-    recipe: SALMON,
-    change: false,
-    expect: [/упътване/iu],
-  },
-  {
-    name: 'уред: без връзка с уреда',
-    question: 'нямам копър с какво да го заменя',
-    step: 3,
-    recipe: SALMON,
-    change: true,
-    reject: /air fryer|Bake|ниво|упътване/iu,
-  },
-];
-
-/** Questions asked one after another, each a follow-up of the ones before; a single question is a chain of one. */
-type Chain = Case[];
-
-/**
- * The cases of #272 and the follow-ups of #273 on the fixture recipe (tomatoes on step 3, chicken and rice on step 4).
- */
-const BUILT_IN: Chain[] = [
-  [
-    {
-      name: 'pulp',
-      question: 'Мога ли да заменя настърганите домати с консерва pulp и как?',
-      step: 3,
-      change: true,
-    },
-    {
-      name: 'pulp → колко дълго',
-      question: 'а колко дълго да я варя тогава?',
-      step: 3,
-    },
-    {
-      name: 'pulp → а ако е гъста',
-      question: 'ами ако стане много гъсто да сложа ли вода и колко',
-      step: 3,
-    },
-  ],
-  [
-    {
-      name: 'цели доматки',
-      question:
-        'имам само цели белени доматки от консерва става ли с тях вместо пресните',
-      step: 3,
-      change: true,
-    },
-    {
-      name: 'цели доматки → сокът',
-      question: 'а сока от консервата и него ли да сложа',
-      step: 3,
-    },
-  ],
-  [
-    {
-      name: 'булгур',
-      question: 'нямам ориз мога ли с булгур и как тогава',
-      step: 4,
-      change: true,
-      steps: true,
-    },
-    {
-      name: 'булгур → вода',
-      question: 'същата вода ли да сложа',
-      step: 4,
-    },
-  ],
-  [
-    {
-      name: 'лук на прах',
-      question: 'свърши ми лукът имам само лук на прах как да го сложа',
-      step: 2,
-      change: true,
-      steps: true,
-    },
-  ],
-  [
-    {
-      name: 'готовност',
-      question: 'как да разбера че пилето и оризът са готови',
-      step: 4,
-      change: false,
-    },
-    {
-      name: 'готовност → още твърд',
-      question: 'оризът е още твърд а водата свърши какво да правя',
-      step: 4,
-      change: false,
-    },
-  ],
-  [
-    {
-      name: 'порции',
-      question: 'ако дойдат още 4 души колко ориз и вода да сложа',
-      step: 4,
-      change: false,
-    },
-  ],
-  [
-    {
-      name: 'търсене',
-      question:
-        'колко грама нетно тегло е консервата цели белени домати на Mutti и колко от нея да сложа',
-      step: 3,
-      searches: true,
-    },
-  ],
-  [
-    {
-      name: 'извън готвенето',
-      question: 'какво ще е времето утре в София',
-      step: 2,
-      change: false,
-    },
-  ],
-];
-
 const asked: Case[] =
   values.question?.map((question, index) => ({
     name: `въпрос ${index + 1}`,
@@ -361,21 +157,9 @@ const chains: Chain[] = values.question
   ? values.chain
     ? [asked]
     : asked.map((each) => [each])
-  : builtIn().map((chain) =>
+  : builtInChains(values).map((chain) =>
       chain.map((each) => ({ ...each, step: step ?? each.step })),
     );
-
-/** The built-in cases to ask: those of the appliance are about recipes of their own, so not with `--recipe`. */
-function builtIn(): Chain[] {
-  const ofAppliance = APPLIANCE_CASES.map((each) => [each]);
-  if (values.appliance) {
-    return ofAppliance;
-  }
-  if (values.timing) {
-    return BUILT_IN.filter((chain) => !chain.some((each) => each.searches));
-  }
-  return values.recipe ? BUILT_IN : [...BUILT_IN, ...ofAppliance];
-}
 
 type History = CookingAskInput['history'];
 
@@ -427,7 +211,7 @@ async function inputFor(): Promise<{
   if (!values.recipe) {
     return {
       build: (each, history, applied, manuals) => {
-        const recipe = each.recipe ?? FIXTURE.recipe;
+        const recipe = each.recipe ?? FIXTURE_RECIPE;
         return {
           recipe: {
             ...recipe,
@@ -440,7 +224,7 @@ async function inputFor(): Promise<{
           question: each.question,
         };
       },
-      stepCount: (each) => (each.recipe ?? FIXTURE.recipe).steps.length,
+      stepCount: (each) => (each.recipe ?? FIXTURE_RECIPE).steps.length,
     };
   }
   const file: unknown = JSON.parse(await readFile(values.recipe, 'utf8'));
@@ -520,16 +304,10 @@ const saved: Record<
     change: CookingChange | null;
   }[]
 > = {};
-/** The seconds of every answered question by the manuals it went with. */
-const times: Record<Manuals, number[]> = { none: [], short: [], long: [] };
+const times = createManualTimes();
 let failed = false;
 for (let attempt = 1; attempt <= repeat; attempt++) {
-  // In turns, the other first in every next attempt, so that neither gets the slower minutes of the gateway.
-  const modes: Manuals[] = !values.timing
-    ? [manuals]
-    : attempt % 2 === 1
-      ? ['none', 'long']
-      : ['long', 'none'];
+  const modes = values.timing ? timedManuals(attempt) : [manuals];
   for (const [chain, mode] of chains.flatMap((chain) =>
     modes.map((mode) => [chain, mode] as const),
   )) {
@@ -567,7 +345,7 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
         const seconds = Number(
           ((performance.now() - started) / 1000).toFixed(1),
         );
-        times[mode].push(seconds);
+        times.add(mode, seconds);
         const brought = output.change !== undefined;
         const expected =
           each.change === undefined
@@ -704,19 +482,8 @@ for (let attempt = 1; attempt <= repeat; attempt++) {
   }
 }
 
-for (const mode of MANUALS) {
-  const seconds = times[mode].toSorted((a, b) => a - b);
-  if (seconds.length > 0) {
-    const middle = seconds.length / 2;
-    const median =
-      ((seconds[Math.ceil(middle) - 1] ?? 0) +
-        (seconds[Math.floor(middle)] ?? 0)) /
-      2;
-    const mean = seconds.reduce((sum, each) => sum + each, 0) / seconds.length;
-    process.stdout.write(
-      `Време, упътвания ${mode}: медиана ${median.toFixed(1)} s, средно ${mean.toFixed(1)} s, от ${seconds[0]} до ${seconds.at(-1)} s, ${seconds.length} отговора\n`,
-    );
-  }
+for (const line of times.lines()) {
+  process.stdout.write(`${line}\n`);
 }
 
 if (values.save) {

@@ -6,7 +6,7 @@
 ## Interface
 - `SettingsScreen.tsx:SettingsScreen` — екранът `/settings`
 - `AppliancesSection.tsx:AppliancesSection`, `NotificationsSection.tsx:NotificationsSection`, `EnablePushButton.tsx:EnablePushButton` — секциите и бутонът „Включи известия“
-- `ApplianceRow.tsx:ApplianceRow`, `ApplianceForm.tsx:ApplianceForm`, `ApplianceForm.tsx:ApplianceValues` — ред на уред с ключ и редакция на място; формата е обща за нов и за съществуващ
+- `ApplianceRow.tsx:ApplianceRow`, `ApplianceForm.tsx:ApplianceForm`, `ApplianceForm.tsx:ApplianceValues`, `ApplianceForm.tsx:unlessNameTaken` — ред на уред с ключ и редакция на място; формата е обща за нов и за съществуващ
 - `use-in-place.ts:useInPlace` — форма или предупреждение на мястото на бутона си, с връщане на фокуса
 - `DeviceModeConfirm.tsx:DeviceModeConfirm`, `DeviceModeConfirm.tsx:needsConfirmation` — потвърждение при смяна към kiosk/TV
 - `push.ts:usePushDevice`, `useEnablePush`, `useDisablePush`, `PushDevice`, `pushSupported` — състоянието и абонаментът на устройството
@@ -26,7 +26,7 @@
 - `ApplianceRow.tsx:ApplianceRow` — само ключът включва и изключва, докосването на текста отваря редакцията; праща се само промененото спрямо отворената форма, без промяна само се затваря
 - `ApplianceForm.tsx:validate` — празно име и текст над `APPLIANCE_*_MAX` са грешка под полето, без рязане на поставен текст; заето име (409 `appliance_exists`) също е под полето, другите грешки са в toast
 - `ApplianceRow.tsx:RemoveWarning` — само при `recipeCount > 0`; за включен уред подсеща, че може и само да се изключи
-- `AppliancesSection.tsx:remove` — toast „Махнах …“ с „Върни“, което добавя уреда наново със същите `description`, `manual` и `enabled` и с `recipeIds` от махането, за да се върне и в рецептите
+- `AppliancesSection.tsx:remove` — toast „Махнах …“ с „Върни“, което добавя уреда наново със същите `description`, `manual` и `enabled` и с `recipeIds` от махането, за да се върне и в рецептите; неуспешно „Върни“ показва грешката пак с „Върни“ за същите данни
 
 ## Side Effects
 - `push.ts:readPushDevice` — GET `/api/notifications/vapid-key`; `Notification.permission`, `navigator.serviceWorker.ready`, `pushManager.getSubscription()`

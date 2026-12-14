@@ -1,9 +1,12 @@
 import type { ListedAppliance, UpdateAppliance } from '@family/shared';
 import { useEffect, useId, useRef, useState } from 'react';
-import { refusalOf } from '../../api/client';
 import { formatRecipes } from '../../lib/format';
 import { useSwitchAppliance, useUpdateAppliance } from '../appliances/queries';
-import { ApplianceForm, type ApplianceValues } from './ApplianceForm';
+import {
+  ApplianceForm,
+  type ApplianceValues,
+  unlessNameTaken,
+} from './ApplianceForm';
 import { useInPlace } from './use-in-place';
 
 /** Само промененото спрямо отворената форма: промяна на друго поле междувременно (напр. от външния чат) остава. */
@@ -119,11 +122,7 @@ function ApplianceEditor({
       { id: appliance.id, change },
       {
         onSuccess: onClose,
-        onError: (error) => {
-          if (!refusalOf(error, 'appliance_exists')) {
-            onError(error);
-          }
-        },
+        onError: unlessNameTaken(onError),
       },
     );
   }
