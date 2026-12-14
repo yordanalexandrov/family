@@ -579,6 +579,20 @@
   padding-inline: var(--space-4);
 }
 
+/* И уред, и „Върви с“: трите не се събират на един ред, затова „Върви с“ е на свой. */
+.cooking__top:has(> .appliance-badge, > .badge):has(> .cooking-linked) {
+  flex-wrap: wrap;
+}
+
+.cooking__top:has(> .appliance-badge, > .badge) > .cooking-linked {
+  flex-basis: 100%;
+}
+
+/* Редът се пренася, затова дългото име се реже с „…“, вместо значката да мине под „Продукти (N)“. */
+.cooking__top:has(> .cooking-linked) > .appliance-badge {
+  flex: 1 1 0;
+}
+
 /*
  * Текстът на стъпката и снимката ѝ (ако има). На широк екран (kiosk хоризонтално) снимката е до текста, на тесен
  * (телефон) е над него. Без снимка текстът е сам, както преди.

@@ -1,7 +1,7 @@
 # appliances — уреди на домакинството
 
 ## Overview
-Само слой за данни на уредите (вж. „Уред“ в глосара): списък и мутации за включване, добавяне и махане. Ползва се от `features/settings` (секция „Уреди“), от формата за рецепта в `features/recipes`, и от `features/suggestions/SuggestForm.tsx`.
+Само слой за данни на уредите (вж. „Уред“ в глосара): списък и мутации за включване, добавяне и махане. Ползва се от `features/settings` (секция „Уреди“), от формата за рецепта и панела на уреда (`useAppliancePanel`, и в Готвене) в `features/recipes`, и от `features/suggestions/SuggestForm.tsx`.
 
 ## Interface
 - `queries.ts:applianceKeys` — ключ на кеша `['appliances']`

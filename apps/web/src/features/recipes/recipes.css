@@ -161,6 +161,40 @@
   font-size: var(--font-size-sm);
 }
 
+/* Значка на уред с описание или упътване: докосва се и отваря панела му (useAppliancePanel). */
+.appliance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--touch-target);
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.appliance-badge__name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Описанието и упътването са обикновен текст: новите редове са тези, които човекът е написал. */
+.appliance-panel__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
 /* „Поправка чака преглед“ (GLOSSARY: Поправка на рецепта): иска действие, затова е с акцента. */
 .badge--revision {
   background: var(--color-accent);
@@ -230,6 +264,11 @@
   gap: var(--space-2) var(--space-4);
   margin: 0;
   color: var(--color-text-muted);
+}
+
+/* До високата значка на уреда другите остават с височината на текста си. */
+.recipe-view__meta:has(> .appliance-badge) {
+  align-items: center;
 }
 
 .recipe-view__yield {

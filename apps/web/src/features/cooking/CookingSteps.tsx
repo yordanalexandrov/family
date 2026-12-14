@@ -45,6 +45,8 @@ interface CookingStepsProps {
   notice?: ReactNode;
   /** Редът с подготовката (`CookingPreparation`): най-отгоре, над стъпката, на всяка стъпка. */
   preparation?: ReactNode;
+  /** Значката на уреда на рецептата (`useAppliancePanel`): на широк екран, до „Стъпка X от N“. */
+  appliance?: ReactNode;
   /** „Питай“ (`AskButton`): в инструментите горе, преди A−/A+. */
   ask?: ReactNode;
   /** 🔊 (`ReadStepButton`): в инструментите горе, между „Питай“ и A−/A+. */
@@ -72,6 +74,7 @@ export function CookingSteps({
   onDone,
   notice,
   preparation,
+  appliance,
   ask,
   readStep,
   listen,
@@ -156,6 +159,7 @@ export function CookingSteps({
             </button>
           )}
         </div>
+        {appliance}
         <div className="cooking-steps__tools">
           {ask}
           {readStep}

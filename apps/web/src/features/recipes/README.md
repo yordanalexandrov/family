@@ -18,7 +18,7 @@
 - `RecipeSource.tsx:RecipeSource` — „Източник“ (GLOSSARY: Източник на рецепта): линк в нов таб, лист с текста (и с линка) или снимките в `PhotoViewer` с номер „1/3“; ползва се и от `features/suggestions`
 - `RecipeSource.tsx:SourcePhotoThumbnails` — миниатюрите на снимките на източника (`/api/source-photos/:id?w=240`), всяка отваря `PhotoViewer` на своята част; в прегледа на внасяне и във формата (там с „Махни“, което праща `sourcePhotos: []`)
 - `CookingFeedbackSheet.tsx:CookingFeedbackSheet`, `Stars.tsx:RatingStars`, `Stars.tsx:StarsBadge`, `Stars.tsx:ratingText` — „Как мина?“ и оценка
-- `format.ts:formatMinutes`, `formatDateTime`, `sourceDomain`, `productCount`, `componentHeading`, `shorten`, `componentName`, `MINUTES_PER_HOUR`; `stored-filters.ts:useStoredRecipeFilters`; `useDebouncedValue.ts:useDebouncedValue`; `TagChips.tsx:TagChips`, `TimeChips`, `KindChips`, `toggled` (и в `features/suggestions`); `ApplianceBadge.tsx:ApplianceBadge`; `KindBadge.tsx:KindBadge` (видът при всичко без „Ястие“) — помощници
+- `format.ts:formatMinutes`, `formatDateTime`, `sourceDomain`, `productCount`, `componentHeading`, `shorten`, `componentName`, `MINUTES_PER_HOUR`; `stored-filters.ts:useStoredRecipeFilters`; `useDebouncedValue.ts:useDebouncedValue`; `TagChips.tsx:TagChips`, `TimeChips`, `KindChips`, `toggled` (и в `features/suggestions`); `ApplianceBadge.tsx:ApplianceBadge` (с `onOpen` е бутон, без него само текст); `useAppliancePanel.tsx:useAppliancePanel` (значката на уреда и панелът с описанието и упътването му, и в `features/cooking`); `KindBadge.tsx:KindBadge` (видът при всичко без „Ястие“) — помощници
 
 ## Invariants
 - `queries.ts:recipesSearch` — стойностите по подразбиране не влизат в адреса, така че еднакви филтри дават един ключ
@@ -37,6 +37,7 @@
 - `recipe-form-values.ts:toRecipeInput` — „Върви с“ се праща винаги, и `[]` (без полето api-то пази записаните)
 - `RecipeEditor.tsx:useSaveAndView` — 409 `revision_stale` не записва и опреснява поправката
 - `RecipeView.tsx:RecipeDetails` — оценка, редакция и архив искат действащ потребител; „Готви“, „Как мина?“ и „Източник“ само на интерактивно устройство
+- `useAppliancePanel.tsx:useAppliancePanel` — уредът се намира по името в `useAppliances`, и изключеният; без описание и упътване, докато списъкът не е прочетен (и без връзка) и на TV значката е само текст. `panel` се слага извън картата на стъпките: плъзгане в листа иначе сменя стъпката
 - `RecipeView.tsx:RecipeDetails` — „Върви с“ са линкове към рецептите; без свързани секцията я няма. `key` по рецепта: линкът сменя рецептата на същия екран, без да пренася състоянието
 - `RecipeView.tsx:RecipeView` — без връзка показва запазената рецепта (`../recipes-at-hand`) с `OfflineNote`, само за четене: без редакция, архив и смяна на оценката
 - `RecipeView.tsx:RecipeDetails` — добивът е до порциите, а съветите са отделна секция след стъпките; без стойност ги няма

@@ -17,7 +17,6 @@ import { useNow } from '../../lib/use-now';
 import { PreparationList } from '../preparation/PreparationList';
 import { useRecipeAtHand } from '../recipes-at-hand/use-recipe-at-hand';
 import { StepPhotoThumbnail } from '../step-photos/StepPhotoThumbnail';
-import { ApplianceBadge } from './ApplianceBadge';
 import { CookingFeedbackSheet } from './CookingFeedbackSheet';
 import { componentHeading, formatMinutes } from './format';
 import { KindBadge } from './KindBadge';
@@ -26,6 +25,7 @@ import { OpenRevisionBadge } from './OpenRevisionBadge';
 import { useArchiveRecipe, useRateRecipe } from './queries';
 import { RecipeSource } from './RecipeSource';
 import { RatingStars, StarsBadge } from './Stars';
+import { useAppliancePanel } from './useAppliancePanel';
 import './recipes.css';
 
 export function RecipeView() {
@@ -95,6 +95,7 @@ function RecipeDetails({
 }) {
   const archive = useArchiveRecipe();
   const rate = useRateRecipe();
+  const appliance = useAppliancePanel(recipe.appliance);
   const archived = recipe.archivedAt !== null;
   const nutrition = recipe.nutritionPer100g;
   // Оценката, редакцията и архивът пишат от името на потребител; kiosk и TV нямат такъв.
@@ -145,12 +146,13 @@ function RecipeDetails({
               {TAG_LABELS_BG[tag]}
             </span>
           ))}
-          {recipe.appliance && <ApplianceBadge name={recipe.appliance} />}
+          {appliance.badge}
           {archived && <span className="badge">Архивирана</span>}
           {recipe.openRevision && (
             <OpenRevisionBadge recipeId={recipe.id} canEdit={canWrite} />
           )}
         </p>
+        {appliance.panel}
         {canCook && (
           <div className="recipes__actions recipes__actions--fill">
             <Link
