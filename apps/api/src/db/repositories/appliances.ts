@@ -1,5 +1,5 @@
 import type { Appliance, ListedAppliance } from '@family/shared';
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { asc, count, eq, or, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../client.js';
 import { appliance } from '../schema/appliance.js';
 import { recipe } from '../schema/food.js';
@@ -50,6 +50,32 @@ export function listEnabledAppliances(
     .select({ name: appliance.name, description: appliance.description })
     .from(appliance)
     .where(eq(appliance.enabled, true))
+    .orderBy(asc(appliance.createdAt), asc(appliance.id));
+}
+
+/** An appliance as the AI reads it in Готвене, with its manual (GLOSSARY: Упътване). */
+export type CookingAppliance = Pick<
+  Appliance,
+  'name' | 'description' | 'manual'
+>;
+
+/** For a question while cooking the recipe: the enabled appliances and the recipe's own, also turned off, in their order. */
+export function listCookingAppliances(
+  db: DbExecutor,
+  recipeId: string,
+): Promise<CookingAppliance[]> {
+  const ofRecipe = db
+    .select({ id: recipe.applianceId })
+    .from(recipe)
+    .where(eq(recipe.id, recipeId));
+  return db
+    .select({
+      name: appliance.name,
+      description: appliance.description,
+      manual: appliance.manual,
+    })
+    .from(appliance)
+    .where(or(eq(appliance.enabled, true), eq(appliance.id, ofRecipe)))
     .orderBy(asc(appliance.createdAt), asc(appliance.id));
 }
 
