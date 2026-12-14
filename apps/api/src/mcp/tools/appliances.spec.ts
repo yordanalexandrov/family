@@ -19,7 +19,7 @@ afterAll(() => app.close());
 
 it('list_appliances gives every appliance and says which are on', async () => {
   for (const payload of [
-    { name: 'Мултикукър (пробен)' },
+    { name: 'Мултикукър (пробен)', description: 'Ninja; на пара' },
     { name: 'Грил (пробен)', enabled: false },
   ]) {
     const response = await app.inject({
@@ -41,12 +41,14 @@ it('list_appliances gives every appliance and says which are on', async () => {
     {
       id: expect.any(String),
       name: 'Мултикукър (пробен)',
+      description: 'Ninja; на пара',
       enabled: true,
       recipeCount: 0,
     },
     {
       id: expect.any(String),
       name: 'Грил (пробен)',
+      description: null,
       enabled: false,
       recipeCount: 0,
     },
@@ -165,6 +167,43 @@ describe('add_appliance', () => {
   });
 });
 
+describe('the description of an appliance', () => {
+  it('is added, changed and cleared without touching the rest, and update_appliance gives the appliance as it was', async () => {
+    const chat = await connectChat(app);
+    const { appliance: added } = await readTool<{ appliance: Appliance }>(
+      chat,
+      'add_appliance',
+      { name: 'вафленик', description: ' Tefal; 2 гофрети ' },
+    );
+    expect(added).toMatchObject({
+      name: 'вафленик',
+      description: 'Tefal; 2 гофрети',
+    });
+    const update = (change: object) =>
+      readTool(chat, 'update_appliance', { applianceId: added.id, ...change });
+
+    const longer = { ...added, description: 'Tefal SW853; 2 гофрети' };
+    expect(await update({ description: longer.description })).toEqual({
+      appliance: longer,
+      previous: added,
+    });
+    const renamed = { ...longer, name: 'гофретник' };
+    expect(await update({ name: 'гофретник' })).toEqual({
+      appliance: renamed,
+      previous: longer,
+    });
+    const cleared = { ...renamed, description: null };
+    expect(await update({ description: null })).toEqual({
+      appliance: cleared,
+      previous: renamed,
+    });
+    expect(await listAppliances(chat)).toContainEqual({
+      ...cleared,
+      recipeCount: 0,
+    });
+  });
+});
+
 describe('update_appliance', () => {
   it('turns an appliance off and on again', async () => {
     const chat = await connectChat(app);
@@ -206,7 +245,7 @@ describe('update_appliance', () => {
     });
 
     expect(answer.refused).toBe(true);
-    expect(answer.text).toContain('`name`');
+    expect(answer.text).toContain('`description`');
   });
 
   it('shows the new name in the recipes for the appliance, the archived too, as no edit of theirs', async () => {
@@ -217,7 +256,7 @@ describe('update_appliance', () => {
       (await createRecipe('Стари гофрети', added.name)).id,
     );
     const others = [
-      await createRecipe('Пържени картофи', 'air fryer (Cosori CAF-R121-KEU)'),
+      await createRecipe('Пържени картофи', 'air fryer'),
       await createRecipe('Палачинки'),
     ];
     const name = 'вафленик (пробен) — 2 гофрети';
@@ -227,7 +266,10 @@ describe('update_appliance', () => {
       name,
     });
 
-    expect(answer).toEqual({ appliance: { ...added, name } });
+    expect(answer).toEqual({
+      appliance: { ...added, name },
+      previous: added,
+    });
     expect(await listAppliances(chat)).toContainEqual({
       ...added,
       name,
@@ -279,6 +321,7 @@ describe('update_appliance', () => {
 
     expect(answer).toEqual({
       appliance: { ...added, name: 'Вафленик (Пробен)' },
+      previous: added,
     });
     expect((await getRecipe(waffles.id)).appliance).toBe('Вафленик (Пробен)');
   });
@@ -335,4 +378,14 @@ it('only deleting waits for a yes, with the number of recipes; renaming does not
     /Преди изтриване назови уреда и колко рецепти остават без него .*„да“/,
   );
   expect(instructions).toMatch(/преименувай.* без въпрос/);
+});
+
+it('the instructions and the tools ask for a short name and a separate description', async () => {
+  const chat = await connectChat(app);
+
+  const { tools } = await chat.listTools();
+
+  expect(chat.getInstructions()).toMatch(/Името е кратко.*`description`/);
+  const texts = JSON.stringify([chat.getInstructions(), tools]);
+  expect(texts).not.toContain('вид (модел)');
 });

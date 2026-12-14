@@ -6,7 +6,7 @@
 
 ## Interface
 
-- `appliances.ts:listAppliances, listEnabledApplianceNames, findApplianceByName, holdApplianceByName, insertAppliance, lockAppliance, updateAppliance, deleteAppliance, APPLIANCE_NAME_UNIQUE` – Уредите (`appliance`), подредени по `createdAt`, после `id`; списъкът носи и `recipeCount` (с архивираните).
+- `appliances.ts:listAppliances, listEnabledAppliances, findApplianceByName, holdApplianceByName, insertAppliance, lockAppliance, updateAppliance, deleteAppliance, APPLIANCE_NAME_UNIQUE, EnabledAppliance, ApplianceChange` – Уредите (`appliance`), подредени по `createdAt`, после `id`; списъкът носи и `recipeCount` (с архивираните).
 - `budget-snapshots.ts:insertSnapshot, latestSnapshot` – добавя бюджетна снимка (само добавяне) и чете най-новата.
 - `calendar-events.ts:replaceSourceEvents, listCachedEvents, TimeWindow` – подменя кешираните събития на един източник в прозорец `[from, to)`, после ги чете заедно с източника им.
 - `calendar-sources.ts:upsertCalendarSources, listEnabledSources, EnabledCalendarSource` – привежда `calendar_source` в съответствие с конфигурираните календари.
@@ -50,7 +50,7 @@
 - `notification-log.ts:claimNotification` – `onConflictDoNothing` по ключа на дневника. От две едновременни изпълнения напомнянето изпраща само едното.
 - `menu-activity.ts:takeQuietMenuActivity` – един `DELETE … RETURNING` по групите (седмица, човек) с `max(at)` преди тишината, за да не се загуби действие, дошло междувременно.
 - `shopping.ts:setComputedItemOverlay` – записът на изчислен ред се изтрива, когато не му остане нито отметка, нито `hidden`. `ensureShoppingList` е безопасна при паралелни извиквания (`onConflictDoNothing`).
-- `appliances.ts:holdApplianceByName` държи уреда с `FOR SHARE`, докато рецептата за него се запише; преименуването, изключването и `lockAppliance` (`FOR UPDATE`) на изтриването я изчакват. Ред на заключване: уред, после рецепта.
+- `appliances.ts:holdApplianceByName` държи уреда с `FOR SHARE`, докато рецептата за него се запише; преименуването, изключването и изтриването (`lockAppliance`, `FOR UPDATE`) я изчакват. Ред на заключване: уред, после рецепта.
 - `recipes.ts:lockRecipeKind` заключва реда до края на транзакцията с `FOR NO KEY UPDATE`: с пълно заключване две рецепти, които се свързват взаимно по едно и също време, биха се блокирали. `findRecipe` носи свързаните рецепти (и архивираните), но не обхожда техните връзки (ADR-0019); `replaceLinkedRecipes` без подаден списък не пипа записаните. `recipes.ts:setRecipeArchivedAt` пази по-ранна `archived_at`; `setRecipeRating`, `clearRecipeAppliance` и `giveRecipesAppliance` не местят `updated_at`; `replaceRecipeLines` трябва да се вика в транзакция.
 - `recipe-links.ts:followLinks` е единственото място, което обхожда връзки: всяка рецепта най-много веднъж, без основната, до `MEAL_EXTRAS_MAX`; архивирана не се взима и връзките ѝ не се следват. При добавяне към ястие (`meal-extras.ts:addMealExtra`) така е и с основната и вече закачените (`taken`), а границата е свободните места. `meal-extras.ts:copyLinkedRecipes` го вика за `menu.ts:insertPlan` и `services/menu.ts:changeRecipe`, а `recipes.ts:listMenuRecipes` – за имената на продуктите към AI; `copyLinkedRecipes`, `replaceMealExtras` и `addMealExtra` трябва да се викат в транзакция.
 - `recipe-revisions.ts:isOpen` – отворена е поправка `pending` или `done` с поправена рецепта и без решение. `recipe-revisions.ts:stale` – поправката е остаряла, когато рецептата е записана след `base_updated_at` (сравнение до милисекунда); връща се като поле `stale` на всяка поправка.

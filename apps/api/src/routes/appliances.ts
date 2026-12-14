@@ -43,12 +43,17 @@ export const appliancesRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         params: idParamsSchema,
         body: updateApplianceSchema,
-        response: { 200: applianceResponseSchema },
+        response: { 200: applianceResponseSchema, 409: applianceExistsSchema },
       },
     },
-    async (request) => ({
-      appliance: await changeAppliance(app.db, request.params.id, request.body),
-    }),
+    async (request) => {
+      const { appliance } = await changeAppliance(
+        app.db,
+        request.params.id,
+        request.body,
+      );
+      return { appliance };
+    },
   );
 
   app.delete(

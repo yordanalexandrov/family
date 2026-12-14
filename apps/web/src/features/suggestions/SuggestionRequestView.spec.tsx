@@ -300,7 +300,7 @@ describe('SuggestionRequestView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
 
-  it('предложение за наш уред има значка с краткото име на уреда; другите нямат', async () => {
+  it('предложение за наш уред има значка с цялото име на уреда; другите нямат', async () => {
     setUpDevice('phone', dani.id);
     serveDetail({
       request: doneRequest,
@@ -309,7 +309,7 @@ describe('SuggestionRequestView', () => {
           ...skewersSuggestion,
           payload: {
             ...skewersSuggestion.payload,
-            appliance: 'air fryer (Cosori CAF-R121-KEU)',
+            appliance: 'грил (Tefal) — до 6 порции',
           },
         },
         ...suggestions.slice(1),
@@ -321,10 +321,9 @@ describe('SuggestionRequestView', () => {
     const card = await screen.findByRole('article', {
       name: 'Пилешки шишчета',
     });
-    expect(within(card).getByText('🔌 air fryer')).toHaveAttribute(
-      'title',
-      'air fryer (Cosori CAF-R121-KEU)',
-    );
+    expect(
+      within(card).getByText('🔌 грил (Tefal) — до 6 порции'),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('article', { name: 'Леща чорба' }),
     ).not.toHaveTextContent('🔌');

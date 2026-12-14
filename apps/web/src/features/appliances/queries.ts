@@ -28,11 +28,6 @@ export function useAppliances() {
   });
 }
 
-/** Кратко име за реда „Уреди: …“: видът без модела и възможностите („мултикукър (Ninja …) — …“ → „мултикукър“). */
-export function applianceShortName(name: string): string {
-  return name.split(/ \(| — /)[0]?.trim() || name;
-}
-
 /**
  * Оптимистичната част на промяна в списъка: `change` се вижда веднага, при грешка се връща предишният списък, а
  * накрая списъкът се чете наново.
@@ -84,7 +79,7 @@ export function useSwitchAppliance() {
 }
 
 /**
- * „Добави уред“, а и „Върни“ след махане: нов запис със същото име и състояние, а `recipeIds` са рецептите, останали без
+ * „Добави уред“, а и „Върни“ след махане: нов запис със същото име, описание и състояние, а `recipeIds` са рецептите, останали без
  * уред при махането.
  */
 export function useAddAppliance() {
@@ -92,6 +87,7 @@ export function useAddAppliance() {
   return useMutation({
     mutationFn: (input: {
       name: string;
+      description?: string | null;
       enabled?: boolean;
       recipeIds?: string[];
     }) =>

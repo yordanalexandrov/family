@@ -14,6 +14,7 @@
 - `refine-smoke.ts` (`refine:smoke -- [--recipe] [--url] [--no-source] [--repeat N] [--save]`) – `recipe.refine` през `family-refine`.
 - `revise-smoke.ts` (`revise:smoke -- [--case …] [--recipe --instruction] [--repeat N] [--save]`) – `recipe.revise` през `family-revise`.
 - `ask-smoke.ts` (`ask:smoke -- [--recipe] [--servings N] [--components] [--step N] [--question …] [--expect] [--chain] [--repeat N] [--save]`) – `cooking.ask` през `family-cook`; входът се строи с `src/services/cooking-questions.ts:cookingAskInput`.
+- `household-appliances.ts:HOUSEHOLD_APPLIANCES` – Уредите с име и описание, които пращат `suggest-smoke.ts` и `ask-smoke.ts --recipe`.
 - `seed-ingredients.ts` (`pnpm --filter api db:seed-ingredients -- <tag>`) – записва продуктите от `src/db/seed/ingredients.json`, които още не са в seed миграция, в празната custom миграция `<tag>`.
 
 ## Invariants
@@ -26,7 +27,7 @@
 ## Side Effects
 
 - Мрежа: заявки към OpenClaw gateway (`OPENCLAW_URL`). `import-smoke.ts` и `refine-smoke.ts` с `--url` теглят и страниците и снимките на сайтове.
-- Файлове: четат `src/db/seed/ingredients.json` и fixtures от `@family/shared/fixtures`; `suggest-smoke.ts` чете Уредите от `drizzle/0023_seed_appliances.sql` (`migrationPath`) и излиза с 2, ако не може да ги разпарсва; `import-smoke.ts --photo/--text-file`, `refine-smoke.ts`, `revise-smoke.ts` и `ask-smoke.ts` с `--recipe` четат локални файлове (`readFile`). `--save out.json` записва отговорите (`writeFile`). `seed-ingredients.ts` пише в `drizzle/<tag>.sql`.
+- Файлове: четат `src/db/seed/ingredients.json` и fixtures от `@family/shared/fixtures`; `import-smoke.ts --photo/--text-file`, `refine-smoke.ts`, `revise-smoke.ts` и `ask-smoke.ts` с `--recipe` четат локални файлове (`readFile`). `--save out.json` записва отговорите (`writeFile`). `seed-ingredients.ts` пише в `drizzle/<tag>.sql`.
 - `rework-smoke.ts --week` чете базата на `DATABASE_URL`.
 - stdout/stderr; не пишат в базата.
 

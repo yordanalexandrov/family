@@ -15,7 +15,10 @@ const INPUT: RecipeSuggestInput = {
   hint: 'нещо в air fryer',
   existingRecipeTitles: [],
   ingredientNames: ['сол'],
-  appliances: ['air fryer (Cosori CAF-R121-KEU)', 'sous vide'],
+  appliances: [
+    { name: 'air fryer', description: 'Cosori CAF-R121-KEU' },
+    { name: 'sous vide', description: null },
+  ],
 };
 
 /** What the OpenClaw client checks an answer with, for the input of the fixture. */
@@ -229,7 +232,7 @@ describe('recipeSuggest.outputSchema: preparation', () => {
 describe('recipeSuggest.outputSchema: appliance', () => {
   it('accepts a suggestion for one of the appliances of the input, by its exact name', () => {
     const output = validOutput();
-    output.suggestions[0].appliance = 'air fryer (Cosori CAF-R121-KEU)';
+    output.suggestions[0].appliance = 'air fryer';
     delete output.suggestions[1].appliance;
 
     expect(outputSchema.parse(output)).toEqual(output);
@@ -244,17 +247,28 @@ describe('recipeSuggest.outputSchema: appliance', () => {
     );
   });
 
-  it('rejects an appliance that is not one of the input', () => {
-    const output = validOutput();
-    output.suggestions[2].appliance = 'тенджера под налягане';
+  it.each([
+    'тенджера под налягане',
+    'air fryer (Cosori CAF-R121-KEU)',
+    'Cosori CAF-R121-KEU',
+    'Air Fryer',
+  ])(
+    'rejects „%s“, which is not a name of the input, and gives the names',
+    (appliance) => {
+      const output = validOutput();
+      output.suggestions[2].appliance = appliance;
 
-    const result = outputSchema.safeParse(output);
+      const result = outputSchema.safeParse(output);
 
-    expect(result.success).toBe(false);
-    expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual([
-      'suggestions.2.appliance',
-    ]);
-  });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(
+        ['suggestions.2.appliance'],
+      );
+      expect(result.error?.issues[0]?.message).toContain(
+        '„air fryer“, „sous vide“',
+      );
+    },
+  );
 
   it('rejects any appliance when the household has none enabled', () => {
     const output = validOutput();
@@ -380,7 +394,10 @@ describe('recipeSuggest.inputSchema', () => {
     hint: 'нещо с риба',
     existingRecipeTitles: ['Леща яхния'],
     ingredientNames: ['леща', 'сьомга'],
-    appliances: ['air fryer', 'sous vide'],
+    appliances: [
+      { name: 'air fryer', description: 'Cosori CAF-R121-KEU' },
+      { name: 'sous vide', description: null },
+    ],
   };
 
   it('accepts the client request together with the registry context added by the API', () => {

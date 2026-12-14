@@ -12,7 +12,7 @@ import {
 import type { Db, DbExecutor } from '../db/client.js';
 import {
   holdApplianceByName,
-  listEnabledApplianceNames,
+  listEnabledAppliances,
 } from '../db/repositories/appliances.js';
 import {
   findSameRecipes,
@@ -440,12 +440,12 @@ async function enabledApplianceId(
   held: Appliance | undefined,
 ): Promise<string> {
   if (!held?.enabled) {
-    const enabled = await listEnabledApplianceNames(tx);
+    const enabled = await listEnabledAppliances(tx);
     throw new InvalidReferenceError(
       `Няма включен уред „${name}“. ${
         enabled.length === 0
           ? 'Няма нито един включен: подай appliance: null.'
-          : `Подай точно едно от тези имена, или null, ако рецептата не е за уред:\n${enabled.map((other) => `- ${other}`).join('\n')}`
+          : `Подай точно едно от тези имена, или null, ако рецептата не е за уред:\n${enabled.map((other) => `- ${other.name}`).join('\n')}`
       }`,
     );
   }

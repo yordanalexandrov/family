@@ -15,6 +15,7 @@ import {
 } from '../food/units.js';
 import { APPLIANCE_NAME_MAX } from './appliance.js';
 import { ingredientSchema } from './ingredient.js';
+import { removableTextSchema } from './removable-text.js';
 
 /** Approximate nutrition per 100 g, shown with "≈". */
 export const nutritionSchema = z.object({
@@ -73,17 +74,6 @@ export const YIELD_TEXT_MAX = 60;
 
 /** Longest tips of a recipe. */
 export const TIPS_MAX = 500;
-
-/** An optional text a client may set or remove: trimmed, blank and `null` mean none (`null`), left out stays left out. */
-function removableTextSchema(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max)
-    .nullable()
-    .transform((text) => text || null)
-    .optional();
-}
 
 /** At most this many linked recipes (GLOSSARY: Свързана рецепта) in one recipe. */
 export const LINKED_RECIPES_MAX = 5;

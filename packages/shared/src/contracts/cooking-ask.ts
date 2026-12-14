@@ -118,7 +118,7 @@ const cookingAskInputSchema = z
     recipe: askRecipeSchema,
     /** The number of the step on the screen. */
     currentStep: z.int().min(1),
-    /** The enabled household appliances (GLOSSARY: Уред), by name. */
+    /** The enabled household appliances (GLOSSARY: Уред), each its name and description in one text. */
     appliances: z.array(z.string()),
     /** The earlier questions of the chain with their answers, oldest first; empty for the first question. */
     history: z.array(askHistorySchema).max(COOKING_HISTORY_MAX),

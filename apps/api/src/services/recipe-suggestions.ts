@@ -16,7 +16,7 @@ import {
 import type { Db, DbExecutor } from '../db/client.js';
 import {
   holdApplianceByName,
-  listEnabledApplianceNames,
+  listEnabledAppliances,
 } from '../db/repositories/appliances.js';
 import { listIngredientNames } from '../db/repositories/ingredients.js';
 import { findMeal } from '../db/repositories/menu.js';
@@ -138,7 +138,7 @@ export const suggestionRequestStore: ContractRequestStore<
       meal: request.meal && (await mealOfRequest(db, request.meal.id)),
       existingRecipeTitles: await listActiveRecipeTitles(db),
       ingredientNames: await listIngredientNames(db),
-      appliances: await listEnabledApplianceNames(db),
+      appliances: await listEnabledAppliances(db),
     };
   },
 

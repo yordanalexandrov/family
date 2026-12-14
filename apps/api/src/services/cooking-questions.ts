@@ -12,7 +12,10 @@ import {
   recipeCookingLines,
   scaleCookingLine,
 } from '@family/shared';
-import { listEnabledApplianceNames } from '../db/repositories/appliances.js';
+import {
+  type EnabledAppliance,
+  listEnabledAppliances,
+} from '../db/repositories/appliances.js';
 import {
   answeredBefore,
   findAppliedChanges,
@@ -64,7 +67,7 @@ export type AskedBefore = CookingAskInput['history'][number];
 /** What the run read when it started. */
 interface Loaded {
   recipe: Recipe;
-  appliances: string[];
+  appliances: EnabledAppliance[];
   history: AskedBefore[];
   applied: AppliedCookingChange[];
 }
@@ -75,7 +78,7 @@ interface Loaded {
  * `scaleCookingLine`: a line of a component to the component's counter in `components`, or the counter Готвене starts
  * it with when none was sent), its components with those counters (GLOSSARY: Компонент), its steps after the same changes numbered from 1 (the ones with new text marked) with the
  * current one by its number, its preparation, the enabled
- * appliances, the earlier questions of the chain with their answers (`history`, oldest first) and the question. Shared
+ * appliances (name and description in one text), the earlier questions of the chain with their answers (`history`, oldest first) and the question. Shared
  * with `ask:smoke`.
  */
 export function cookingAskInput(
@@ -87,7 +90,7 @@ export function cookingAskInput(
     components = [],
   }: Pick<AskCookingQuestion, 'question' | 'step' | 'servings'> &
     Partial<Pick<AskCookingQuestion, 'components'>>,
-  appliances: string[],
+  appliances: EnabledAppliance[],
   history: AskedBefore[] = [],
   applied: readonly AppliedCookingChange[] = [],
 ): CookingAskInput {
@@ -124,7 +127,9 @@ export function cookingAskInput(
     },
     // The recipe may have lost steps since the question was asked.
     currentStep: Math.min(step, recipe.steps.length - 1) + 1,
-    appliances,
+    appliances: appliances.map(({ name, description }) =>
+      description === null ? name : `${name} — ${description}`,
+    ),
     history,
     question,
   };
@@ -196,7 +201,7 @@ export function createCookingQuestionStore(): ContractRequestStore<
       );
       return {
         recipe,
-        appliances: await listEnabledApplianceNames(db),
+        appliances: await listEnabledAppliances(db),
         history: await answeredBefore(db, request, COOKING_HISTORY_MAX),
         applied,
       };

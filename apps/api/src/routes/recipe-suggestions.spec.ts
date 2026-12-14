@@ -192,7 +192,7 @@ describe('the recipe.suggest run', () => {
     expect(input.ingredientNames).toContain('сол');
   });
 
-  it('tells the agent only the enabled household appliances, in their order', async () => {
+  it('tells the agent the name and the description of only the enabled household appliances, in their order', async () => {
     const appliances = (
       await app.inject({ method: 'GET', url: '/api/appliances', headers })
     ).json().appliances as { id: string; name: string }[];
@@ -215,12 +215,24 @@ describe('the recipe.suggest run', () => {
 
     const body = calls.bodies[0] as { messages: { content: string }[] };
     expect(JSON.parse(body.messages[0]?.content ?? '').appliances).toEqual([
-      'air fryer (Cosori CAF-R121-KEU)',
-      'мултикукър (Ninja SmartLid OL750EU) — готвене под налягане, на пара, бавно готвене, air fryer',
-      'вакуум машина — само за сухи продукти, не за течности и маринати с течност',
-      'кухненски робот ×2 (Bosch MUM5, Philips 7778) — месене, разбиване, рендосване, нарязване',
-      'пасатор',
-      'хлебопекарна',
+      { name: 'air fryer', description: 'Cosori CAF-R121-KEU' },
+      {
+        name: 'мултикукър',
+        description:
+          'Ninja SmartLid OL750EU; готвене под налягане, на пара, бавно готвене, air fryer',
+      },
+      {
+        name: 'вакуум машина',
+        description:
+          'само за сухи продукти, не за течности и маринати с течност',
+      },
+      {
+        name: 'кухненски робот ×2',
+        description:
+          'Bosch MUM5, Philips 7778; месене, разбиване, рендосване, нарязване',
+      },
+      { name: 'пасатор', description: null },
+      { name: 'хлебопекарна', description: null },
     ]);
   });
 
@@ -777,7 +789,7 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
   });
 
   it('keeps the appliance of a suggestion for one of our appliances in the recipe', async () => {
-    const airFryer = 'air fryer (Cosori CAF-R121-KEU)';
+    const airFryer = 'air fryer';
     const fixture = suggestFixture();
     const answer = {
       ...fixture,
@@ -811,7 +823,7 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
   });
 
   it('takes the appliance from the suggestion when the client sends none, and none when it sends null', async () => {
-    const airFryer = 'air fryer (Cosori CAF-R121-KEU)';
+    const airFryer = 'air fryer';
     const fixture = suggestFixture();
     const answer = {
       ...fixture,
@@ -852,7 +864,7 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
   });
 
   it('without an appliance from the client takes one that is off, and none when it was renamed or removed', async () => {
-    const asked = ['sous vide', 'пасатор', 'air fryer (Cosori CAF-R121-KEU)'];
+    const asked = ['sous vide', 'пасатор', 'air fryer'];
     const fixture = suggestFixture();
     const answer = {
       ...fixture,
@@ -889,6 +901,49 @@ describe('POST /api/recipe-suggestions/:id/approve', () => {
     }
 
     expect(taken).toEqual(['sous vide', undefined, undefined]);
+  });
+
+  it('the migration to short names gives a waiting suggestion the short name of its appliance, and leaves a decided one', async () => {
+    for (const name of ['Грил (Tefal) — до 6 порции', 'уок (Ikea)', 'уок']) {
+      const added = await app.inject({
+        method: 'POST',
+        url: '/api/appliances',
+        headers,
+        payload: { name },
+      });
+      expect(added.statusCode).toBe(201);
+    }
+    const { suggestions } = (await finished(
+      await requested({ slots: ['dinner'] }),
+    )) as { suggestions: RecipeSuggestion[] };
+    const [waiting, rejected, shared] = suggestions;
+    if (!waiting || !rejected || !shared) {
+      throw new Error('expected three suggestions');
+    }
+    expect((await decide(rejected.id, 'reject')).statusCode).toBe(200);
+    for (const [id, name] of [
+      [waiting.id, 'грил (Tefal) — до 6 порции'],
+      [rejected.id, 'Грил (Tefal) — до 6 порции'],
+      [shared.id, 'уок (Ikea)'],
+    ]) {
+      await testDb().execute(
+        sql`update recipe_suggestion set payload = jsonb_set(payload, '{appliance}', to_jsonb(${name}::text)) where id = ${id}`,
+      );
+    }
+
+    await rerunMigration(testDb(), '_seed_appliance_descriptions');
+
+    const detail = (await getRequest(waiting.requestId)).json() as {
+      suggestions: RecipeSuggestion[];
+    };
+    expect(detail.suggestions.map(({ payload }) => payload.appliance)).toEqual([
+      'Грил',
+      'Грил (Tefal) — до 6 порции',
+      'уок (Ikea)',
+    ]);
+    const { appliance: _client, ...input } = await editedInput(waiting);
+    const approved = await decide(waiting.id, 'approve', input);
+    expect(approved.json().recipe.appliance).toBe('Грил');
   });
 
   it('the preparation of the suggestion goes into the recipe with approval, as the review sends it', async () => {

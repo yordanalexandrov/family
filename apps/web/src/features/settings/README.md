@@ -22,7 +22,7 @@
 - `SettingsScreen.tsx:SettingsScreen` — „Кой си“, „Известия“ и „Уреди“ само при `isPersonalDevice(mode)`; долу показва `Версия {__APP_VERSION__}`; държи котвата `#appliances` (от „Поискай предложения“) горе с `useKeepHashTargetInView`
 - `NotificationsSection.tsx:Device` — при `unready` има „Опитай пак“; при `denied` и `off` видовете известия са приглушени (`muted`); „Изпрати пробно“ и „Изключи на това устройство“ само при `on`
 - `AppliancesSection.tsx:add` — празно име не се праща; `maxLength` е `APPLIANCE_NAME_MAX`
-- `AppliancesSection.tsx:remove` — toast „Махнах …“ с „Върни“, което добавя уреда наново със същото `enabled` и с `recipeIds` от махането, за да се върне и в рецептите
+- `AppliancesSection.tsx:remove` — toast „Махнах …“ с „Върни“, което добавя уреда наново със същите `description` и `enabled` и с `recipeIds` от махането, за да се върне и в рецептите
 
 ## Side Effects
 - `push.ts:readPushDevice` — GET `/api/notifications/vapid-key`; `Notification.permission`, `navigator.serviceWorker.ready`, `pushManager.getSubscription()`

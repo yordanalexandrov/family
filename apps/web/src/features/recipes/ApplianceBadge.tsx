@@ -1,10 +1,4 @@
-import { applianceShortName } from '../appliances/queries';
-
-/** Значка „🔌 air fryer“: рецептата (или предложението) е за наш уред (GLOSSARY: Уред); пълното име е в подсказката. */
+/** Значка „🔌 air fryer“: рецептата (или предложението) е за наш уред (GLOSSARY: Уред). */
 export function ApplianceBadge({ name }: { name: string }) {
-  return (
-    <span className="badge" title={name}>
-      🔌 {applianceShortName(name)}
-    </span>
-  );
+  return <span className="badge">🔌 {name}</span>;
 }
