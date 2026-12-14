@@ -7,6 +7,7 @@
 - `settings-theme` region „Тема“: radios „Светла“, „Тъмна“, „Автоматично по часа“; sets `data-theme` on `<html>`.
 - `settings-effects` region „Ефекти“: radios „Пълни“, „Леки“, „Автоматично“.
 - `settings-notifications` region „Известия“ (phone and browser only): in a run it says „Известията не са включени на сървъра.“ and shows no switches.
+- `settings-appliances` region „Уреди“ (phone and browser only): a switch per appliance; its text (button „Редактирай <име>“) opens the form in place; „Добави уред“ opens the same form empty.
 
 ## How to get to it (user POV)
 
@@ -22,6 +23,7 @@ Preconditions:
 - **Theme.** `tap(getByRole('region', { name: 'Тема' }).getByRole('radio', { name: 'Тъмна' }))` → `document.documentElement.dataset.theme === 'dark'`; `shot('dark')`. Put it back with „Автоматично по часа“.
 - **Effects.** `tap` radio „Леки“ in region „Ефекти“ → checked; back with „Автоматично“.
 - **Notifications.** `see(getByRole('region', { name: 'Известия' }).getByText(/Известията не са включени на сървъра/))`. Turning reminders on needs VAPID keys and a real push service: not verifiable in a run.
+- **Appliances.** In region „Уреди“ `tap(getByRole('button', { name: 'Редактирай мултикукър' }))` → form with „Име“, „Описание (по избор)“, „Упътване (по избор)“; „Запази“ → the row shows „📖 Упътване“. „Махни уреда“ warns in an `alertdialog` only when recipes use it, then a toast with „Върни“; second view: `psql` on `appliance` and `recipe.appliance_id`.
 
 ## Gotchas
 

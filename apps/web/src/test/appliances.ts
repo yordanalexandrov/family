@@ -1,7 +1,11 @@
-import type { Appliance, ListedAppliance } from '@family/shared';
+import type {
+  Appliance,
+  ListedAppliance,
+  UpdateAppliance,
+} from '@family/shared';
 import { HttpResponse, http } from 'msw';
 import { seedAppliances } from './fixtures/appliances';
-import { server } from './msw';
+import { apiError, server } from './msw';
 
 export { seedAppliances };
 
@@ -14,7 +18,7 @@ export interface AppliancesApi {
   requests: { method: string; path: string; body?: unknown }[];
 }
 
-/** `/api/appliances` в паметта: четене, превключване, добавяне и махане. */
+/** `/api/appliances` в паметта: четене, промяна само на подаденото, добавяне, махане и 409 при заето име. */
 export function serveAppliances(
   initial: ListedAppliance[] = seedAppliances,
   recipeIds: string[] = [],
@@ -25,6 +29,12 @@ export function serveAppliances(
     requests: [],
   };
   let next = 1;
+  const nameTaken = (name: string | undefined, id?: unknown) =>
+    api.appliances.some(
+      (a) => a.id !== id && a.name.toLowerCase() === name?.trim().toLowerCase(),
+    );
+  const refuseTakenName = () =>
+    apiError(409, 'conflict', 'Този уред вече е в списъка', 'appliance_exists');
   server.use(
     http.get('/api/appliances', () =>
       HttpResponse.json({ appliances: api.appliances }),
@@ -38,6 +48,9 @@ export function serveAppliances(
         recipeIds?: string[];
       };
       api.requests.push({ method: 'POST', path: '/api/appliances', body });
+      if (nameTaken(body.name)) {
+        return refuseTakenName();
+      }
       const appliance: Appliance = {
         id: `b0000000-0000-4000-8000-${String(next++).padStart(12, '0')}`,
         name: body.name.trim(),
@@ -52,7 +65,7 @@ export function serveAppliances(
       return HttpResponse.json({ appliance }, { status: 201 });
     }),
     http.put('/api/appliances/:id', async ({ request, params }) => {
-      const body = (await request.json()) as { enabled: boolean };
+      const body = (await request.json()) as UpdateAppliance;
       const path = `/api/appliances/${params.id}`;
       api.requests.push({ method: 'PUT', path, body });
       const appliance = api.appliances.find((a) => a.id === params.id);
@@ -62,7 +75,10 @@ export function serveAppliances(
           { status: 404 },
         );
       }
-      appliance.enabled = body.enabled;
+      if (nameTaken(body.name, params.id)) {
+        return refuseTakenName();
+      }
+      Object.assign(appliance, body);
       return HttpResponse.json({ appliance });
     }),
     http.delete('/api/appliances/:id', ({ params }) => {
