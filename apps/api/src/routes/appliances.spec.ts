@@ -75,6 +75,26 @@ describe('/api/appliances', () => {
     expect(appliances.every((a) => a.enabled)).toBe(true);
   });
 
+  it('is read without an acting user, as the kiosk does, but only changed with one', async () => {
+    const read = await app.inject({ method: 'GET', url: '/api/appliances' });
+    expect(read.statusCode).toBe(200);
+    const [first] = appliancesResponseSchema.parse(read.json()).appliances;
+
+    for (const [method, url] of [
+      ['POST', '/api/appliances'],
+      ['PUT', `/api/appliances/${first?.id}`],
+      ['DELETE', `/api/appliances/${first?.id}`],
+    ] as const) {
+      const change = await app.inject({
+        method,
+        url,
+        ...(method === 'DELETE' ? {} : { payload: { name: 'скара' } }),
+      });
+      expect(change.statusCode).toBe(400);
+      expect(change.json().error).toBe('missing_acting_user');
+    }
+  });
+
   it('turns an appliance off and on again', async () => {
     const sousVide = await byName('sous vide');
 
