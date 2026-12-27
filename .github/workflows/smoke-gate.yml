@@ -43,11 +43,13 @@ jobs:
           echo "Smoke коментар: има."
 
   # Коментарът не е събитие на PR-а, затова пуска отново последната проверка на клона му.
+  # Само за хора с достъп до repo-то: коментарите не минават през одобрението на PR от fork (infra/README.md → GitHub).
   rerun:
     if: >-
       github.event_name == 'issue_comment'
       && github.event.issue.pull_request
       && startsWith(github.event.comment.body, '## Smoke преди merge')
+      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
